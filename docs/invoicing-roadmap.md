@@ -70,3 +70,9 @@ The owner may charge for optional features, especially bank integration. No pric
 - [UStG section 19: small-business exemption](https://www.gesetze-im-internet.de/ustg_1980/__19.html)
 - [GPL v3 licence text](https://opensource.org/license/gpl-3.0)
 - [Deferred privacy safeguards](development-backlog.md)
+
+## Encryption and future bank imports
+
+Business records now live in a browser-encrypted workspace; see [the encryption architecture](encryption.md#future-banking-imports). Bank statement files can be parsed and matched to invoices/expenses in the unlocked browser, then saved encrypted. Wise CSV/CAMT.053 imports remain feasible and unimplemented. This does not change the GBP invoice / EUR receipt reconciliation decisions above.
+
+Unattended bank synchronization needs a separate privacy decision. A connector fetching readable bank transactions can see those incoming records, while the current server cannot decrypt existing invoices or match them in the background. Review provider permissions, token storage, browser constraints and where matching occurs before implementing an API connection. Do not silently give a server the workspace key or promise zero-access background reconciliation. Large bank histories may also require encrypted records/chunks instead of the current whole-workspace snapshot.

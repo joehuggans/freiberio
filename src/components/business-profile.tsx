@@ -1,4 +1,6 @@
 "use client";
+
+import { workspaceRequest } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -84,7 +86,7 @@ export function BusinessProfileForm({
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    void fetch("/api/business-profile", {
+    void workspaceRequest("/api/business-profile", {
       cache: "no-store",
       signal: controller.signal,
     })
@@ -161,7 +163,7 @@ export function BusinessProfileForm({
         setError("");
         setSaved(false);
         try {
-          const response = await fetch("/api/business-profile", {
+          const response = await workspaceRequest("/api/business-profile", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({

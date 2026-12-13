@@ -1,0 +1,262 @@
+import { z } from "zod";
+import { type WorkspaceBackup } from "../workspace-backup";
+import { effectiveRate, type CurrencyCode } from "../billing";
+import {
+  calculateLine,
+  draftSchema,
+  invoiceTotals,
+  MAX_INVOICE_ENTRIES,
+  type SourceEntry,
+} from "../invoices";
+import { calculateVat, vatRateInput } from "../vat";
+import { idSchema, invalid, nowISO } from "./workspace";
+
+export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
+  if (params.get("id")) {
+    const invoice = data.invoices.find(
+      (i) => i.id === idSchema.parse(params.get("id")),
+    );
+    if (!invoice) invalid("Draft not found.", 404);
+    return { invoice };
+  }
+  if (params.get("view") === "entries") {
+    const clientId = idSchema.parse(params.get("client"));
+    const client = data.clients.find((c) => c.id === clientId);
+    if (!client) invalid("Client not found.", 404);
+    let from: string | undefined, to: string | undefined;
+    if (params.has("from") || params.has("to")) {
+      from = z.iso.datetime().parse(params.get("from"));
+      to = z.iso.datetime().parse(params.get("to"));
+      if (Date.parse(from) >= Date.parse(to))
+        invalid("Choose a valid date range.");
+    }
+    const entries = data.entries
+      .filter(
+        (e) =>
+          data.projects.find((p) => p.id === e.projectId)?.clientId ===
+            clientId &&
+          e.status === "UNBILLED" &&
+          e.endedAt &&
+          (!from || Date.parse(e.startedAt) >= Date.parse(from)) &&
+          (!to || Date.parse(e.startedAt) < Date.parse(to)),
+      )
+      .sort(
+        (a, b) =>
+          a.startedAt.localeCompare(b.startedAt) || a.id.localeCompare(b.id),
+      );
+    if (entries.length > MAX_INVOICE_ENTRIES)
+      invalid("More than 500 entries match. Narrow the date range.");
+    return {
+      entries: entries.map((e) => {
+        const p = data.projects.find((p) => p.id === e.projectId)!;
+        const profile = data.businessProfile;
+        const currencyCode = p.currencyCode as CurrencyCode;
+        const rate = effectiveRate(currencyCode, {
+          project: p.hourlyRateMinor,
+          client: {
+            amount: client.hourlyRateMinor,
+            currency: client.billingCurrency as CurrencyCode,
+          },
+          business: profile
+            ? {
+                amount: profile.defaultHourlyRateMinor,
+                currency: profile.currencyCode as CurrencyCode,
+              }
+            : undefined,
+        });
+        return {
+          id: e.id,
+          updatedAt: e.updatedAt,
+          description: e.description,
+          projectId: p.id,
+          projectName: p.name,
+          startedAt: e.startedAt,
+          durationSeconds: e.durationSeconds,
+          currencyCode,
+          hourlyRateMinor: rate?.amount ?? null,
+          rateSource: rate?.source ?? null,
+          invoiceId:
+            data.invoices.find((i) =>
+              i.lines.some((l) => l.id === e.invoiceLineId),
+            )?.id ?? null,
+        };
+      }),
+    };
+  }
+  const page = z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100000)
+    .parse(params.get("page") || 1);
+  return {
+    invoices: [...data.invoices]
+      .sort(
+        (a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
+      )
+      .slice((page - 1) * 25, page * 25),
+    count: data.invoices.length,
+  };
+}
+export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
+  const request = z.record(z.string(), z.unknown()).parse(body);
+  const action = z.enum(["save", "delete"]).parse(request.action);
+  const timestamp = nowISO();
+  function release(lineIds: string[]) {
+    data.entries.forEach((e) => {
+      if (e.invoiceLineId && lineIds.includes(e.invoiceLineId)) {
+        e.invoiceLineId = null;
+        e.updatedAt = timestamp;
+      }
+    });
+  }
+  if (action === "delete") {
+    const id = idSchema.parse(request.id),
+      version = z.number().int().positive().parse(request.version);
+    const invoice = data.invoices.find(
+      (i) => i.id === id && i.version === version,
+    );
+    if (!invoice)
+      invalid(
+        "This draft changed or is no longer available. Reload the draft list.",
+        409,
+      );
+    release(invoice.lines.map((l) => l.id));
+    data.invoices = data.invoices.filter((i) => i.id !== id);
+    return { ok: true };
+  }
+  const input = draftSchema.parse(body);
+  const entryIds = input.lines.flatMap((l) => l.entries.map((e) => e.id));
+  if (entryIds.length > MAX_INVOICE_ENTRIES)
+    invalid("Use at most 500 time entries in one draft.");
+  if (new Set(entryIds).size !== entryIds.length)
+    invalid("A time entry can only appear once in a draft.");
+  const lineIds = input.lines.flatMap((l) => (l.id ? [l.id] : []));
+  if (new Set(lineIds).size !== lineIds.length)
+    invalid("A line can only appear once in a draft.");
+  const client = data.clients.find((c) => c.id === input.clientId);
+  if (!client) invalid("Choose a client from your workspace.");
+  const existing = data.invoices.find((i) => i.id === input.id);
+  if (input.id && !existing) invalid("Draft not found.", 404);
+  if (existing) {
+    if (
+      existing.clientId !== input.clientId ||
+      existing.currencyCode !== input.currencyCode
+    )
+      invalid(
+        "The client and currency of a saved draft cannot be changed. Create a new draft instead.",
+      );
+    if (input.version === undefined)
+      invalid("Reload the draft before saving.", 409);
+    if (input.version !== existing.version)
+      invalid(
+        "This draft changed in another window. Reload it before saving again.",
+        409,
+      );
+  } else if (lineIds.length) invalid("New drafts cannot reuse saved line IDs.");
+  const oldLines = new Map((existing?.lines ?? []).map((l) => [l.id, l]));
+  for (const id of lineIds)
+    if (!oldLines.has(id)) invalid("Select lines from this draft.");
+  release(
+    (existing?.lines ?? [])
+      .filter((l) => !lineIds.includes(l.id))
+      .map((l) => l.id),
+  );
+  const lines = input.lines.map((line, position) => {
+    const old = line.id ? oldLines.get(line.id) : undefined;
+    let sourceEntries: SourceEntry[];
+    if (old) {
+      sourceEntries = old.sourceEntries;
+      if (
+        sourceEntries.length !== line.entries.length ||
+        sourceEntries.some((s) => !line.entries.some((e) => e.id === s.id))
+      )
+        invalid(
+          "Remove the line and add the desired time entries again to change its linked work.",
+        );
+    } else {
+      sourceEntries = line.entries.map((source) => {
+        const entry = data.entries.find((e) => e.id === source.id);
+        const project =
+          entry && data.projects.find((p) => p.id === entry.projectId);
+        if (!entry || !project || project.clientId !== client.id)
+          invalid(
+            "Select time entries belonging to this client and workspace.",
+          );
+        if (entry.invoiceLineId)
+          invalid(
+            "Some selected time is already in another draft. Refresh the available entries.",
+            409,
+          );
+        if (
+          !entry.endedAt ||
+          entry.status !== "UNBILLED" ||
+          !entry.durationSeconds
+        )
+          invalid("Only completed Billable entries can be added.");
+        if (project.currencyCode !== input.currencyCode)
+          invalid(
+            "All selected work must use the invoice currency. Currency conversion is not applied.",
+          );
+        if (source.updatedAt !== entry.updatedAt)
+          invalid(
+            "Some selected time changed. Refresh the entries and add them again.",
+            409,
+          );
+        return {
+          id: entry.id,
+          updatedAt: entry.updatedAt,
+          description: entry.description,
+          projectId: project.id,
+          projectName: project.name,
+          startedAt: entry.startedAt,
+          durationSeconds: entry.durationSeconds,
+        };
+      });
+    }
+    if (sourceEntries.length && line.unit !== "HOUR")
+      invalid("Tracked work must use hours.");
+    const net = calculateLine({ ...line, sourceEntries }, input.currencyCode);
+    const vat = calculateVat(net.amountMinor, {
+      vatRate: line.vatRate ?? vatRateInput(old?.vatRateBasisPoints ?? null),
+      vatReason: line.vatReason ?? old?.vatReasonCode ?? "",
+      vatReasonText: line.vatReasonText ?? old?.vatReasonText ?? "",
+    });
+    const id = old?.id ?? crypto.randomUUID();
+    if (!old)
+      sourceEntries.forEach((s) => {
+        const entry = data.entries.find((e) => e.id === s.id)!;
+        entry.invoiceLineId = id;
+        entry.updatedAt = timestamp;
+      });
+    return {
+      id,
+      position,
+      description: line.description,
+      quantity: line.quantity.replace(",", "."),
+      unit: line.unit,
+      ...net,
+      ...vat,
+      sourceEntries,
+    };
+  });
+  const invoice = {
+    id: existing?.id ?? crypto.randomUUID(),
+    clientId: client.id,
+    clientName: existing?.clientName ?? client.name,
+    title: existing?.clientName ?? client.name,
+    currencyCode: input.currencyCode,
+    notes: input.notes,
+    periodFrom: input.periodFrom ?? existing?.periodFrom ?? null,
+    periodTo: input.periodTo ?? existing?.periodTo ?? null,
+    createdAt: existing?.createdAt ?? timestamp,
+    updatedAt: timestamp,
+    version: (existing?.version ?? 0) + 1,
+    lines,
+    ...invoiceTotals(lines),
+  };
+  if (existing) data.invoices[data.invoices.indexOf(existing)] = invoice;
+  else data.invoices.push(invoice);
+  return { invoice };
+}

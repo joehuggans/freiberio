@@ -29,6 +29,7 @@ test-results/
 *.pfx
 .qa-*
 .local-backups/
+freiberio-backup-*.json
 /docs/local/
 
 # Editor and operating-system files
@@ -41,3 +42,6 @@ Thumbs.db
 /.ddev/*
 !/.ddev/config.yaml
 !/.ddev/config.next.yaml
+
+freiberio-recovery-key-*.txt
+freiberio-encrypted-*.json

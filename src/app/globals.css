@@ -1611,6 +1611,8 @@ p {
 }
 .auth-intro h1 {
   font-size: clamp(2.5rem, 4vw, 4.5rem);
+  overflow-wrap: anywhere;
+  hyphens: auto;
   font-weight: 500;
   line-height: 1.12;
   letter-spacing: -2px;
@@ -1690,17 +1692,6 @@ p {
   border-color: light-dark(#8197b2, #263c58);
   padding: 12px;
 }
-.password-field {
-  position: relative;
-}
-.password-field > input {
-  padding-right: 44px;
-}
-.password-field .icon-button {
-  position: absolute;
-  top: 8px;
-  right: 7px;
-}
 .auth-submit {
   margin-top: 3px;
   padding: 13px;
@@ -1711,13 +1702,29 @@ p {
   text-align: center;
   font-size: 0.82rem;
 }
+.auth-passkey-options {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.auth-passkey-options .auth-submit {
+  margin: 0;
+}
+.auth-passkey-options .field-note {
+  margin: 0;
+  line-height: 1.6;
+  text-align: center;
+}
+.auth-passkey-options .auth-switch {
+  margin-top: 8px;
+}
 .auth-form-wrap .auth-note {
   font-size: 0.76rem;
   color: light-dark(#52657c, #6a819f);
   margin: 25px 0 0;
 }
 .auth-form-wrap .error-message {
-  margin: 0;
+  margin: 16px 0 0;
 }
 @media (min-width: 1600px) {
   .main-content {
@@ -2099,7 +2106,7 @@ p {
     padding: 35px 0 12px;
   }
   .auth-intro h1 {
-    font-size: 2.6rem;
+    font-size: clamp(2rem, 9vw, 2.6rem);
     line-height: 1.12;
     margin: 18px 0;
   }
@@ -3256,3 +3263,145 @@ label,
     display: none;
   }
 }
+.workspace-backups {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  max-width: 860px;
+}
+.workspace-backups .profile-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+.workspace-backups p,
+.workspace-backups h2,
+.workspace-backups h3 {
+  margin: 0;
+}
+.workspace-backups .button {
+  justify-self: start;
+  max-width: 100%;
+  white-space: normal;
+  text-align: left;
+}
+.workspace-backups .button svg {
+  flex: 0 0 auto;
+}
+.backup-warning {
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--raised);
+  overflow-wrap: anywhere;
+}
+.backup-warning p {
+  margin-top: 6px;
+}
+.workspace-backups .backup-check {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+}
+.backup-check input {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}
+.workspace-backups input[type="file"] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 8px;
+}
+.backup-preview dl {
+  display: grid;
+  gap: 8px;
+}
+.backup-preview dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.backup-preview dd {
+  margin: 0;
+}
+.backup-reminder {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 18px;
+  margin-top: 24px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.backup-reminder p {
+  margin: 0;
+  flex: 1 1 240px;
+}
+
+.encryption-gate {
+  width: min(100% - 32px, 680px);
+  margin: 32px auto;
+}
+.encryption-gate header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.encryption-gate header strong {
+  margin-right: auto;
+}
+.encryption-gate .profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.encryption-gate textarea {
+  width: 100%;
+  overflow-wrap: anywhere;
+  min-height: 90px;
+}
+.encryption-gate .button {
+  white-space: normal;
+  max-width: 100%;
+}
+.encryption-gate input[type="file"] {
+  min-width: 0;
+  width: 100%;
+}
+.encryption-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.encryption-setup-help {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.encryption-setup-help ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+}
+.encryption-setup-help li + li {
+  margin-top: 6px;
+}
+.encryption-setup-help p {
+  margin: 0;
+}
+
+.account-access h2 { margin-top: 1.5rem; }
+.account-access .profile-card > .button { margin: .35rem .5rem .35rem 0; }
+.passkey-list { padding: 0; list-style: none; }
+.passkey-list li { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.passkey-list li > div { min-width: 0; overflow-wrap: anywhere; }
+.passkey-list small { display: block; color: var(--muted); margin-top: .2rem; }
+.account-access .profile-card > p { overflow-wrap: anywhere; }

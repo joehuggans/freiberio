@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
-import { db } from "@/lib/db";
+import { EncryptionGate } from "./encryption-gate";
 import {
   invoicePath,
   workspacePaths,
@@ -25,20 +25,15 @@ export async function WorkspacePage({
       : workspacePaths[section];
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session) redirect(`/signin?next=${encodeURIComponent(path)}`);
-  if (invoiceId) {
-    const invoice = await db.draftInvoice.findFirst({
-      where: { id: invoiceId, workspace: { ownerId: session.user.id } },
-      select: { id: true },
-    });
-    if (!invoice) notFound();
-  }
   return (
-    <WorkspaceApp
-      key={path}
-      user={{ name: session.user.name, email: session.user.email }}
-      section={section}
-      invoiceId={invoiceId}
-      newInvoice={newInvoice}
-    />
+    <EncryptionGate owner={session.user.id}>
+      <WorkspaceApp
+        key={path}
+        user={{ name: session.user.name, email: session.user.email }}
+        section={section}
+        invoiceId={invoiceId}
+        newInvoice={newInvoice}
+      />
+    </EncryptionGate>
   );
 }

@@ -1,0 +1,222 @@
+import { z } from "zod";
+import {
+  MAX_BACKUP_BYTES,
+  readWorkspaceBackup,
+  type WorkspaceBackup,
+} from "../workspace-backup";
+import { envelopeSchema, decryptMessage, type VaultEnvelope } from "./format";
+
+const encoder = new TextEncoder();
+const decoder = new TextDecoder("utf-8", { fatal: true });
+export const WRAP_ITERATIONS = 600_000;
+export function encode(bytes: Uint8Array): string {
+  let value = "";
+  for (let offset = 0; offset < bytes.length; offset += 8192)
+    value += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
+  return btoa(value)
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+export function decode(value: string): Uint8Array<ArrayBuffer> {
+  if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(decryptMessage);
+  const bytes = Uint8Array.from(
+    atob(value.replaceAll("-", "+").replaceAll("_", "/")),
+    (c) => c.charCodeAt(0),
+  );
+  if (encode(bytes) !== value) throw new Error(decryptMessage);
+  return bytes;
+}
+export function generateRecoveryKey() {
+  return `freiberio-key-v1:${encode(crypto.getRandomValues(new Uint8Array(32)))}`;
+}
+function secretBytes(secret: string) {
+  const match = /^freiberio-key-v1:([A-Za-z0-9_-]{43})$/.exec(secret.trim());
+  if (!match) throw new Error(decryptMessage);
+  const bytes = decode(match[1]);
+  if (bytes.length !== 32) throw new Error(decryptMessage);
+  return bytes;
+}
+export async function importRecoveryKey(secret: string) {
+  const bytes = secretBytes(secret);
+  try {
+    return await crypto.subtle.importKey("raw", bytes, "HKDF", false, [
+      "deriveKey",
+    ]);
+  } finally {
+    bytes.fill(0);
+  }
+}
+function context(
+  envelope: Pick<VaultEnvelope, "workspaceId" | "keyId" | "revision">,
+) {
+  return encoder.encode(
+    JSON.stringify([
+      "freiberio-encrypted-workspace",
+      1,
+      envelope.workspaceId,
+      envelope.keyId,
+      envelope.revision,
+    ]),
+  );
+}
+async function dataKey(
+  root: CryptoKey,
+  salt: Uint8Array<ArrayBuffer>,
+  info: Uint8Array<ArrayBuffer>,
+) {
+  return crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt, info },
+    root,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+export async function encryptWorkspace(
+  root: CryptoKey,
+  backup: WorkspaceBackup,
+  metadata: Pick<VaultEnvelope, "workspaceId" | "keyId" | "revision">,
+): Promise<VaultEnvelope> {
+  const plaintext = encoder.encode(JSON.stringify(backup));
+  if (plaintext.length > MAX_BACKUP_BYTES)
+    throw new Error("This backup exceeds the 64 MB size limit.");
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const additionalData = context(metadata);
+  try {
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData, tagLength: 128 },
+      await dataKey(root, salt, additionalData),
+      plaintext,
+    );
+    return {
+      format: "freiberio-encrypted-workspace",
+      version: 1,
+      ...metadata,
+      salt: encode(salt),
+      iv: encode(iv),
+      ciphertext: encode(new Uint8Array(ciphertext)),
+    };
+  } finally {
+    plaintext.fill(0);
+  }
+}
+export async function decryptWorkspace(
+  root: CryptoKey,
+  input: unknown,
+): Promise<WorkspaceBackup> {
+  try {
+    const envelope = envelopeSchema.parse(input);
+    const additionalData = context(envelope);
+    const plaintext = new Uint8Array(
+      await crypto.subtle.decrypt(
+        {
+          name: "AES-GCM",
+          iv: decode(envelope.iv),
+          additionalData,
+          tagLength: 128,
+        },
+        await dataKey(root, decode(envelope.salt), additionalData),
+        decode(envelope.ciphertext),
+      ),
+    );
+    try {
+      return readWorkspaceBackup(decoder.decode(plaintext));
+    } finally {
+      plaintext.fill(0);
+    }
+  } catch {
+    throw new Error(decryptMessage);
+  }
+}
+const wrappedSchema = z.strictObject({
+  version: z.literal(1),
+  iterations: z.literal(WRAP_ITERATIONS),
+  salt: z.string().length(22),
+  iv: z.string().length(16),
+  ciphertext: z.string().max(200),
+});
+async function passphraseKey(
+  passphrase: string,
+  salt: Uint8Array<ArrayBuffer>,
+) {
+  const material = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(passphrase),
+    "PBKDF2",
+    false,
+    ["deriveKey"],
+  );
+  return crypto.subtle.deriveKey(
+    { name: "PBKDF2", hash: "SHA-256", salt, iterations: WRAP_ITERATIONS },
+    material,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"],
+  );
+}
+export async function wrapRecoveryKey(
+  secret: string,
+  passphrase: string,
+  deviceContext: string,
+) {
+  if (passphrase.length < 16 || passphrase.length > 1024)
+    throw new Error(
+      "Use a separate local passphrase of at least 16 characters.",
+    );
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const bytes = secretBytes(secret);
+  try {
+    const ciphertext = await crypto.subtle.encrypt(
+      {
+        name: "AES-GCM",
+        iv,
+        additionalData: encoder.encode(deviceContext),
+        tagLength: 128,
+      },
+      await passphraseKey(passphrase, salt),
+      bytes,
+    );
+    return JSON.stringify({
+      version: 1,
+      iterations: WRAP_ITERATIONS,
+      salt: encode(salt),
+      iv: encode(iv),
+      ciphertext: encode(new Uint8Array(ciphertext)),
+    });
+  } finally {
+    bytes.fill(0);
+  }
+}
+export async function unwrapRecoveryKey(
+  value: string,
+  passphrase: string,
+  deviceContext: string,
+) {
+  try {
+    if (passphrase.length > 1024 || value.length > 1024) throw new Error();
+    const wrapped = wrappedSchema.parse(JSON.parse(value));
+    const bytes = new Uint8Array(
+      await crypto.subtle.decrypt(
+        {
+          name: "AES-GCM",
+          iv: decode(wrapped.iv),
+          additionalData: encoder.encode(deviceContext),
+          tagLength: 128,
+        },
+        await passphraseKey(passphrase, decode(wrapped.salt)),
+        decode(wrapped.ciphertext),
+      ),
+    );
+    try {
+      if (bytes.length !== 32) throw new Error();
+      return `freiberio-key-v1:${encode(bytes)}`;
+    } finally {
+      bytes.fill(0);
+    }
+  } catch {
+    throw new Error(decryptMessage);
+  }
+}

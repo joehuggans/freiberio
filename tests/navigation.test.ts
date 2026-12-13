@@ -75,7 +75,7 @@ function browserHistory() {
     },
   };
 }
-test("sign-in returns only to internal workspace routes", () => {
+test("sign-in returns only to supported workspace and account routes", () => {
   for (const path of [
     "/",
     "/tracker",
@@ -85,6 +85,7 @@ test("sign-in returns only to internal workspace routes", () => {
     "/clients",
     "/projects",
     "/business-profile",
+    "/account",
   ])
     assert.equal(safeReturnPath(path), path);
   for (const path of [

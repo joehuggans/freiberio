@@ -6,54 +6,68 @@ import {
   Layers3,
   ReceiptText,
   Download,
-  Eye,
-  EyeOff,
   Github,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 import { LanguageSwitcher } from "./language-switcher";
+import { accountPath } from "@/lib/auth-policy";
+
 export function SignIn({
-  firstUser,
-  allowSignup,
-  returnTo,
+  firstUser, allowSignup, returnTo, emailAvailable, linkError,
 }: {
   firstUser: boolean;
   allowSignup: boolean;
   returnTo: string;
+  emailAvailable: boolean;
+  linkError: boolean;
 }) {
   const { t, errorText } = useLanguage();
-  const [signup, setSignup] = useState(firstUser),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [show, setShow] = useState(false);
+  const [mode, setMode] = useState<"passkey" | "email" | "signup">(firstUser ? "signup" : "passkey");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(linkError ? "This sign-in link is invalid or expired. Request a new one." : "");
+  const [notice, setNotice] = useState("");
+  const signup = mode === "signup";
+  function choose(next: typeof mode) {
+    setMode(next);
+    setError("");
+    setNotice("");
+  }
+  async function signInWithPasskey() {
+    setBusy(true);
+    setError("");
+    try {
+      if (!window.isSecureContext || !window.PublicKeyCredential)
+        throw new Error("Passkeys are unavailable in this browser. Use a compatible browser or an email link.");
+      const result = await authClient.signIn.passkey();
+      if (result.error)
+        throw new Error("Passkey sign-in was not completed. Try again or use an email link.");
+      window.location.assign(returnTo);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to sign in. Please try again.");
+    } finally { setBusy(false); }
+  }
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setNotice("");
     const form = new FormData(e.currentTarget);
+    const email = String(form.get("email")).trim().toLowerCase();
     try {
-      const args = {
-        email: String(form.get("email")),
-        password: String(form.get("password")),
-      };
-      const result = signup
-        ? await authClient.signUp.email({
-            ...args,
-            name: String(form.get("name")),
-          })
-        : await authClient.signIn.email(args);
-      if (result.error)
-        setError(
-          result.error.message || "Unable to sign in. Please try again.",
-        );
-      else window.location.assign(returnTo);
-    } catch {
-      setError("Could not connect. Please try again.");
-    } finally {
-      setBusy(false);
-    }
+      const result = await authClient.signIn.magicLink({
+        email,
+        ...(signup ? { name: String(form.get("name")).trim() } : {}),
+        callbackURL: accountPath(returnTo),
+        newUserCallbackURL: accountPath(returnTo),
+        errorCallbackURL: `/signin?next=${encodeURIComponent(returnTo)}&error=link`,
+      });
+      if (result.error) throw new Error("Could not request a sign-in link. Please try again later.");
+      setNotice("If this address is eligible, a sign-in link will arrive shortly. Check your inbox and spam folder.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not connect. Please try again.");
+    } finally { setBusy(false); }
   }
   return (
     <div className="auth-page">
@@ -108,86 +122,34 @@ export function SignIn({
         <div className="auth-form-wrap">
           <span className="eyebrow">{t("YOUR WORKSPACE")}</span>
           <h2>{signup ? t("Make yourself at home.") : t("Welcome back.")}</h2>
-          <p>
-            {signup
-              ? t("Create your account to start tracking with Freiberio.")
-              : t("Sign in to pick up where you left off.")}
-          </p>
-          <form onSubmit={submit}>
-            {signup && (
-              <label>
-                {t("Your name")}
-                <input
-                  name="name"
-                  autoComplete="name"
-                  required
-                  maxLength={120}
-                  placeholder="Joe"
-                />
-              </label>
-            )}
-            <label>
-              {t("Email address")}
-              <input
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-                placeholder="you@example.com"
-              />
-            </label>
-            <label>
-              {t("Password")}
-              <div className="password-field">
-                <input
-                  name="password"
-                  type={show ? "text" : "password"}
-                  autoComplete={signup ? "new-password" : "current-password"}
-                  required
-                  minLength={signup ? 12 : 1}
-                  maxLength={128}
-                  placeholder={
-                    signup
-                      ? t("At least 12 characters")
-                      : t("Enter your password")
-                  }
-                />
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => setShow(!show)}
-                  aria-label={show ? t("Hide password") : t("Show password")}
-                >
-                  {show ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-            </label>
-            {error && (
-              <div className="error-message" role="alert">
-                {errorText(error)}
-              </div>
-            )}
-            <button className="button primary auth-submit" disabled={busy}>
-              {busy
-                ? t("Please wait…")
-                : signup
-                  ? t("Create account")
-                  : t("Sign in")}
-            </button>
-          </form>
-          {allowSignup && !firstUser && (
-            <button
-              className="text-button auth-switch"
-              onClick={() => {
-                setSignup(!signup);
-                setError("");
-              }}
-            >
-              {signup
-                ? t("Already have an account? Sign in")
-                : t("New here? Create an account")}
-            </button>
+          <p>{t("Sign in to your account, then unlock your encrypted workspace on this device.")}</p>
+          {mode === "passkey" ? (
+            <div className="auth-passkey-options">
+              <button className="button primary auth-submit" disabled={busy} onClick={() => void signInWithPasskey()}>
+                {t(busy ? "Please wait…" : "Sign in with a passkey")}
+              </button>
+              <p className="field-note">{t("Use your device’s fingerprint, face recognition, PIN or security key. Your encryption recovery key is separate.")}</p>
+              <button className="text-button auth-switch" disabled={busy || !emailAvailable} onClick={() => choose("email")}>
+                {t("Lost your passkey? Email me a sign-in link")}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={submit}>
+              {signup && <label>{t("Your name")}<input name="name" autoComplete="name" required maxLength={120} /></label>}
+              <label>{t("Email address")}<input name="email" type="email" autoComplete="email" required maxLength={254} placeholder="you@example.com" /></label>
+              <p className="field-note">{t(signup
+                ? "Verify your email, add a passkey, then set up workspace encryption. No account password is needed."
+                : "Email recovery works only for a verified account email. It restores account access, not your encryption key.")}</p>
+              <button className="button primary auth-submit" disabled={busy || !emailAvailable}>
+                {t(busy ? "Please wait…" : "Send sign-in link")}
+              </button>
+            </form>
           )}
+          {error && <div className="error-message" role="alert">{errorText(error)}</div>}
+          {notice && <p role="status">{t("If this address is eligible, a sign-in link will arrive shortly. Check your inbox and spam folder.")}</p>}
+          {!emailAvailable && <p className="field-note">{t("Email sign-in is currently unavailable. Use a registered passkey.")}</p>}
+          {mode !== "passkey" && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("passkey")}>{t("Back to passkey sign-in")}</button>}
+          {allowSignup && !firstUser && !signup && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("signup")}>{t("New here? Create an account")}</button>}
           {firstUser && (
             <p className="auth-note">
               {t(
