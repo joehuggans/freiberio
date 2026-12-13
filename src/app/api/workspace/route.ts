@@ -1,0 +1,408 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z, ZodError } from "zod";
+import { db } from "@/lib/db";
+import { getWorkspace } from "@/lib/workspace";
+import { statusLabels } from "@/lib/types";
+import { Prisma } from "@/generated/prisma/client";
+import {
+  clientSchema,
+  projectSchema,
+  entrySchema,
+  manualSchema,
+  editSchema,
+  statusSchema,
+  idsSchema,
+  duration,
+  csvCell,
+} from "@/lib/validation";
+export const dynamic = "force-dynamic";
+const include = { project: { include: { client: true } } } as const;
+function fail(error: unknown) {
+  if (error instanceof ZodError)
+    return NextResponse.json(
+      { error: error.issues[0]?.message ?? "Invalid input." },
+      { status: 400 },
+    );
+  if (error instanceof Prisma.PrismaClientKnownRequestError) {
+    if (error.code === "P2002")
+      return NextResponse.json(
+        {
+          error:
+            "That name already exists, or you already have a timer running.",
+        },
+        { status: 409 },
+      );
+    if (error.code === "P2025")
+      return NextResponse.json(
+        { error: "This item no longer exists." },
+        { status: 404 },
+      );
+    console.error("Database operation failed:", error.code);
+    return NextResponse.json(
+      { error: "Could not save your changes. Please try again." },
+      { status: 500 },
+    );
+  }
+  if (error instanceof Error && error.name === "InputError")
+    return NextResponse.json({ error: error.message }, { status: 400 });
+  console.error("Workspace request failed:", error);
+  return NextResponse.json(
+    { error: "Something went wrong. Please try again." },
+    { status: 500 },
+  );
+}
+function invalid(message: string): never {
+  const e = new Error(message);
+  e.name = "InputError";
+  throw e;
+}
+function entryDuration(a: string | Date, b: string | Date) {
+  try {
+    return duration(a, b);
+  } catch (e) {
+    invalid((e as Error).message);
+  }
+}
+export async function GET(req: NextRequest) {
+  try {
+    const ctx = await getWorkspace(req.headers);
+    if (!ctx)
+      return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+    const s = req.nextUrl.searchParams;
+    const date = (key: string) =>
+      s.get(key) ? new Date(z.iso.datetime().parse(s.get(key))) : undefined;
+    const from = date("from"),
+      to = date("to"),
+      today = date("today"),
+      week = date("week");
+    if (from && to && from >= to) invalid("Choose a valid date range.");
+    const page = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100000)
+      .parse(s.get("page") || 1);
+    const status = s.get("status")
+      ? statusSchema.parse(s.get("status"))
+      : undefined;
+    const billable = s.get("billable");
+    const where: Prisma.TimeEntryWhereInput = {
+      workspaceId: ctx.workspaceId,
+      ...(s.get("completed") === "true" ? { endedAt: { not: null } } : {}),
+      ...(s.get("project") ? { projectId: s.get("project")! } : {}),
+      ...(s.get("client") ? { project: { clientId: s.get("client")! } } : {}),
+      ...(s.get("q")
+        ? {
+            description: {
+              contains: s.get("q")!.slice(0, 200),
+            },
+          }
+        : {}),
+      ...(status
+        ? { status }
+        : billable === "yes"
+          ? { status: { in: ["UNBILLED", "BILLED"] } }
+          : billable === "no"
+            ? { status: "NON_BILLABLE" }
+            : {}),
+      ...(from || to ? { startedAt: { gte: from, lt: to } } : {}),
+    };
+    if (s.get("export") === "csv") {
+      const entries = await db.timeEntry.findMany({
+        where,
+        include,
+        orderBy: { startedAt: "desc" },
+        take: 100001,
+      });
+      if (entries.length > 100000)
+        invalid("Narrow the date range to export fewer than 100,000 entries.");
+      const rows = [
+        [
+          "Description",
+          "Client",
+          "Project",
+          "Billing status",
+          "Start (UTC)",
+          "End (UTC)",
+          "Duration (seconds)",
+        ],
+        ...entries.map((e) => [
+          e.description,
+          e.project.client.name,
+          e.project.name,
+          statusLabels[e.status],
+          e.startedAt.toISOString(),
+          e.endedAt?.toISOString() ?? "",
+          e.durationSeconds ?? "",
+        ]),
+      ];
+      return new NextResponse(
+        "\uFEFF" + rows.map((row) => row.map(csvCell).join(",")).join("\r\n"),
+        {
+          headers: {
+            "Content-Type": "text/csv; charset=utf-8",
+            "Content-Disposition": 'attachment; filename="freiberio-report.csv"',
+            "Cache-Control": "no-store",
+          },
+        },
+      );
+    }
+    const scope = { workspaceId: ctx.workspaceId };
+    const [
+      entries,
+      count,
+      clients,
+      projects,
+      running,
+      groups,
+      projectTotals,
+      todayTotal,
+      weekTotal,
+    ] = await Promise.all([
+      db.timeEntry.findMany({
+        where,
+        include,
+        orderBy: [{ startedAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * 50,
+        take: 50,
+      }),
+      db.timeEntry.count({ where }),
+      db.client.findMany({
+        where: scope,
+        orderBy: { name: "asc" },
+        include: { _count: { select: { projects: true } } },
+      }),
+      db.project.findMany({
+        where: scope,
+        include: { client: true, _count: { select: { entries: true } } },
+        orderBy: { name: "asc" },
+      }),
+      db.timeEntry.findFirst({
+        where: { ...scope, userId: ctx.userId, endedAt: null },
+        include,
+      }),
+      db.timeEntry.groupBy({
+        by: ["status"],
+        where: { ...where, endedAt: { not: null } },
+        _sum: { durationSeconds: true },
+        _count: true,
+      }),
+      db.timeEntry.groupBy({
+        by: ["projectId"],
+        where: { ...where, endedAt: { not: null } },
+        _sum: { durationSeconds: true },
+        orderBy: { _sum: { durationSeconds: "desc" } },
+      }),
+      db.timeEntry.aggregate({
+        where: {
+          ...scope,
+          startedAt: {
+            gte: today ?? new Date(new Date().setUTCHours(0, 0, 0, 0)),
+          },
+          endedAt: { not: null },
+        },
+        _sum: { durationSeconds: true },
+      }),
+      db.timeEntry.aggregate({
+        where: {
+          ...scope,
+          startedAt: { gte: week ?? new Date(Date.now() - 7 * 86400_000) },
+          endedAt: { not: null },
+        },
+        _sum: { durationSeconds: true },
+      }),
+    ]);
+    return NextResponse.json(
+      {
+        entries,
+        count,
+        clients,
+        projects,
+        running,
+        groups,
+        projectTotals,
+        todaySeconds: todayTotal._sum.durationSeconds ?? 0,
+        weekSeconds: weekTotal._sum.durationSeconds ?? 0,
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (e) {
+    return fail(e);
+  }
+}
+export async function POST(req: NextRequest) {
+  try {
+    if (
+      req.headers.get("origin") !== new URL(process.env.BETTER_AUTH_URL!).origin
+    )
+      return NextResponse.json(
+        { error: "Invalid request origin." },
+        { status: 403 },
+      );
+    const ctx = await getWorkspace(req.headers);
+    if (!ctx)
+      return NextResponse.json({ error: "Please sign in." }, { status: 401 });
+    const body = await req.json();
+    const scope = { workspaceId: ctx.workspaceId };
+    const id = () => z.string().min(1).max(100).parse(body.id);
+    async function project(projectId: string, allowArchived = false) {
+      const p = await db.project.findFirst({
+        where: { id: projectId, ...scope },
+        include: { client: true },
+      });
+      if (!p) invalid("Choose a project from your workspace.");
+      if (!allowArchived && (p.archived || p.client.archived))
+        invalid("Choose an active project and client.");
+      return p;
+    }
+    switch (body.action) {
+      case "save-client": {
+        const { id: clientId, ...data } = clientSchema.parse(body);
+        if (clientId)
+          await db.client.update({ where: { id: clientId, ...scope }, data });
+        else await db.client.create({ data: { ...scope, ...data } });
+        break;
+      }
+      case "save-project": {
+        const { id: projectId, ...data } = projectSchema.parse(body);
+        const client = await db.client.findFirst({
+          where: { id: data.clientId, ...scope },
+        });
+        if (!client) invalid("Choose a client from your workspace.");
+        if (projectId) {
+          const existing = await db.project.findFirst({
+            where: { id: projectId, ...scope },
+            include: { _count: { select: { entries: true } } },
+          });
+          if (!existing) invalid("Project not found.");
+          if (existing.clientId !== data.clientId && existing._count.entries)
+            invalid(
+              "A project with time entries cannot be moved to another client.",
+            );
+          await db.project.update({ where: { id: projectId, ...scope }, data });
+        } else {
+          if (client.archived) invalid("Choose an active client.");
+          await db.project.create({ data: { ...scope, ...data } });
+        }
+        break;
+      }
+      case "archive-client":
+      case "archive-project": {
+        const archived = z.boolean().parse(body.archived);
+        const itemId = id();
+        const runningWhere =
+          body.action === "archive-client"
+            ? { project: { clientId: itemId } }
+            : { projectId: itemId };
+        if (
+          archived &&
+          (await db.timeEntry.count({
+            where: { ...scope, ...runningWhere, endedAt: null },
+          }))
+        )
+          invalid("Stop the running timer before archiving.");
+        if (body.action === "archive-client")
+          await db.client.update({
+            where: { id: itemId, ...scope },
+            data: { archived },
+          });
+        else
+          await db.project.update({
+            where: { id: itemId, ...scope },
+            data: { archived },
+          });
+        break;
+      }
+      case "start": {
+        const data = entrySchema.parse(body);
+        await project(data.projectId);
+        await db.timeEntry.create({
+          data: {
+            ...scope,
+            userId: ctx.userId,
+            ...data,
+            startedAt: new Date(),
+          },
+        });
+        break;
+      }
+      case "stop": {
+        // Conditional update ensures another tab cannot stop the same timer twice.
+        const entry = await db.timeEntry.findFirst({
+          where: { id: id(), ...scope, userId: ctx.userId, endedAt: null },
+        });
+        if (!entry) invalid("This timer has already been stopped.");
+        const endedAt = new Date(
+          Math.max(Date.now(), entry.startedAt.getTime() + 1000),
+        );
+        const result = await db.timeEntry.updateMany({
+          where: { id: entry.id, ...scope, endedAt: null },
+          data: {
+            endedAt,
+            durationSeconds: Math.max(
+              1,
+              Math.floor(
+                (endedAt.getTime() - entry.startedAt.getTime()) / 1000,
+              ),
+            ),
+          },
+        });
+        if (!result.count) invalid("This timer has already been stopped.");
+        break;
+      }
+      case "manual": {
+        const data = manualSchema.parse(body);
+        await project(data.projectId);
+        const durationSeconds = entryDuration(data.startedAt, data.endedAt);
+        await db.timeEntry.create({
+          data: { ...scope, userId: ctx.userId, ...data, durationSeconds },
+        });
+        break;
+      }
+      case "edit-entry": {
+        const { id: entryId, ...data } = editSchema.parse(body);
+        const existing = await db.timeEntry.findFirst({
+          where: { id: entryId, ...scope },
+        });
+        if (!existing) invalid("Time entry not found.");
+        await project(data.projectId, data.projectId === existing.projectId);
+        if (!data.endedAt && existing.endedAt)
+          invalid("Use the play button to start a new timer.");
+        if (!data.endedAt && new Date(data.startedAt) > new Date())
+          invalid("A running timer must start in the past.");
+        const durationSeconds = data.endedAt
+          ? entryDuration(data.startedAt, data.endedAt)
+          : null;
+        await db.timeEntry.update({
+          where: { id: entryId, ...scope, updatedAt: existing.updatedAt },
+          data: { ...data, durationSeconds },
+        });
+        break;
+      }
+      case "delete-entry":
+        await db.timeEntry.delete({ where: { id: id(), ...scope } });
+        break;
+      case "set-status": {
+        const ids = idsSchema.parse(body.ids),
+          status = statusSchema.parse(body.status);
+        await db.$transaction(async (tx) => {
+          const count = await tx.timeEntry.count({
+            where: { ...scope, id: { in: ids } },
+          });
+          if (count !== new Set(ids).size)
+            invalid("Select entries from your workspace.");
+          await tx.timeEntry.updateMany({
+            where: { ...scope, id: { in: ids } },
+            data: { status },
+          });
+        });
+        break;
+      }
+      default:
+        invalid("Unknown action.");
+    }
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    return fail(e);
+  }
+}

@@ -1,0 +1,43 @@
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+src/generated/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+test-results/
+*.log
+
+# Local configuration and private data
+.env
+.env.*
+!.env.example
+*.sql
+*.sql.*
+!prisma/migrations/**/migration.sql
+*.dump
+*.dump.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.qa-*
+.local-backups/
+/docs/local/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keep only the shared DDEV project configuration
+/.ddev/*
+!/.ddev/config.yaml
+!/.ddev/config.next.yaml
