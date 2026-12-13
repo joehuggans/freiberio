@@ -1,3 +1,5 @@
+import { intlLocale, type Locale } from "./i18n";
+
 // Store integer minor units with an ISO currency code; never convert or round silently.
 export const MAX_HOURLY_RATE_MINOR = 999_999_999;
 export const currencyCodes = [
@@ -20,11 +22,13 @@ export const currencyCodes = [
   "TND",
 ] as const;
 export type CurrencyCode = (typeof currencyCodes)[number];
-const currencyNames = new Intl.DisplayNames(["en"], { type: "currency" });
-export const currencyOptions = currencyCodes.map((value) => ({
-  value,
-  label: `${value} · ${currencyNames.of(value)}`,
-}));
+export function getCurrencyOptions(locale: Locale) {
+  const names = new Intl.DisplayNames([locale], { type: "currency" });
+  return currencyCodes.map((value) => ({
+    value,
+    label: `${value} · ${names.of(value)}`,
+  }));
+}
 export function currencyDigits(currency: CurrencyCode) {
   return new Intl.NumberFormat("en", {
     style: "currency",
@@ -62,8 +66,12 @@ export function rateInput(
   return minor == null ? "" : (minor / 10 ** digits).toFixed(digits);
 }
 
-export function formatRate(minor: number, currency: CurrencyCode): string {
-  return new Intl.NumberFormat("en-GB", {
+export function formatRate(
+  minor: number,
+  currency: CurrencyCode,
+  locale: Locale = "en",
+): string {
+  return new Intl.NumberFormat(intlLocale(locale), {
     style: "currency",
     currency,
     currencyDisplay: "code",
@@ -86,22 +94,24 @@ export function effectiveRate(
   return null;
 }
 
-// ISO 3166-1 alpha-2 codes. Display names follow the English interface.
+// ISO 3166-1 alpha-2 codes; names and sorting follow the selected language.
 export const countryCodes =
   "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(
     " ",
   );
-const regionNames = new Intl.DisplayNames(["en"], { type: "region" });
-export const countryOptions = countryCodes
-  .map((value) => ({ value, label: regionNames.of(value) || value }))
-  .sort((a, b) => a.label.localeCompare(b.label, "en"));
+export function getCountryOptions(locale: Locale) {
+  const names = new Intl.DisplayNames([locale], { type: "region" });
+  return countryCodes
+    .map((value) => ({ value, label: names.of(value) || value }))
+    .sort((a, b) => a.label.localeCompare(b.label, locale));
+}
 
 export const vatStatusOptions = [
   { value: "NOT_SET", label: "Not set yet" },
   { value: "REGULAR", label: "Regular VAT" },
   { value: "SMALL_BUSINESS", label: "Small business (Kleinunternehmer)" },
   { value: "OTHER_EXEMPT", label: "Other / tax-exempt" },
-];
+] as const;
 
 export const vatFrequencies = [
   "NOT_SET",
@@ -120,14 +130,15 @@ export const vatFrequencyOptions = [
   {
     value: "QUARTERLY",
     label: "Quarterly",
-    description: "A VAT return every quarter, plus an annual VAT return (UStE).",
+    description:
+      "A VAT return every quarter, plus an annual VAT return (UStE).",
   },
   {
     value: "YEARLY",
     label: "Yearly",
     description: "Only an annual VAT return (UStE).",
   },
-];
+] as const;
 
 export function validIban(iban: string): boolean {
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;

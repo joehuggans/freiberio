@@ -1,13 +1,8 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  CalendarDays,
-  CirclePlus,
-  Clock3,
-  List,
-  Square,
-} from "lucide-react";
+import { CalendarDays, CirclePlus, Clock3, List, Square } from "lucide-react";
 import {
   type Entry,
   type Project,
@@ -40,6 +35,7 @@ export function TimeEntryBar({
   busy: boolean;
   onSave: (body: Record<string, unknown>) => Promise<boolean>;
 }) {
+  const { t, errorText, dateLocale } = useLanguage();
   const [description, setDescription] = useState("");
   const [projectId, setProjectId] = useState("");
   const [status, setStatus] = useState<Status>("UNBILLED");
@@ -117,13 +113,13 @@ export function TimeEntryBar({
   const today = dates.date ? localDate(new Date()) : "";
   const dateLabel =
     dates.date === today
-      ? "Today"
+      ? t("Today")
       : dates.date
-        ? new Date(`${dates.date}T12:00:00`).toLocaleDateString(undefined, {
+        ? new Date(`${dates.date}T12:00:00`).toLocaleDateString(dateLocale, {
             day: "numeric",
             month: "short",
           })
-        : "Date";
+        : t("Date");
   const otherDay = dates.date && dates.endDate && dates.date !== dates.endDate;
 
   async function submit(event: React.FormEvent) {
@@ -166,7 +162,7 @@ export function TimeEntryBar({
   }
 
   return (
-    <section className="entry-composer" aria-label="Add time">
+    <section className="entry-composer" aria-label={t("Add time")}>
       <form
         className={`entry-bar ${mode === "timer" ? "entry-bar-timer" : ""} ${live ? "entry-bar-live" : ""}`}
         onSubmit={submit}
@@ -181,11 +177,11 @@ export function TimeEntryBar({
           <input
             ref={descriptionInput}
             className="entry-bar-description"
-            aria-label="Work description"
+            aria-label={t("Work description")}
             placeholder={
               mode === "manual"
-                ? "What have you worked on?"
-                : "What are you working on?"
+                ? t("What have you worked on?")
+                : t("What are you working on?")
             }
             value={description}
             onChange={(event) => setDescription(event.target.value)}
@@ -204,11 +200,11 @@ export function TimeEntryBar({
             </span>
           ) : (
             <SelectField
-              aria-label="Project for time entry"
+              aria-label={t("Project for time entry")}
               value={projectId}
               required
               searchable
-              placeholder="Project"
+              placeholder={t("Project")}
               disabled={busy || !projects.length}
               onChange={(projectId) => {
                 setProjectId(projectId);
@@ -228,7 +224,7 @@ export function TimeEntryBar({
         </div>
         <SelectField
           className={`entry-bar-billing ${billingStatus !== "NON_BILLABLE" ? "selected" : ""}`}
-          aria-label="Billing status for time entry"
+          aria-label={t("Billing status for time entry")}
           value={billingStatus}
           disabled={busy}
           onChange={async (value) => {
@@ -246,10 +242,12 @@ export function TimeEntryBar({
               setStatus(next);
             }
           }}
-          options={(["UNBILLED", "NON_BILLABLE", "BILLED"] as const).map((value) => ({
-            value,
-            label: statusLabels[value],
-          }))}
+          options={(["UNBILLED", "NON_BILLABLE", "BILLED"] as const).map(
+            (value) => ({
+              value,
+              label: t(statusLabels[value]),
+            }),
+          )}
         />
         {mode === "manual" ? (
           <>
@@ -257,7 +255,7 @@ export function TimeEntryBar({
               <input
                 type="time"
                 step="60"
-                aria-label="Start time"
+                aria-label={t("Start time")}
                 value={dates.start}
                 onChange={(event) => changeDates({ start: event.target.value })}
                 required
@@ -267,7 +265,7 @@ export function TimeEntryBar({
               <input
                 type="time"
                 step="60"
-                aria-label="End time"
+                aria-label={t("End time")}
                 value={dates.end}
                 onChange={(event) => changeDates({ end: event.target.value })}
                 required
@@ -279,7 +277,7 @@ export function TimeEntryBar({
                 type="button"
                 ref={dateButton}
                 className="entry-date-button"
-                aria-label="Choose entry dates"
+                aria-label={t("Choose entry dates")}
                 aria-expanded={dateOpen}
                 aria-controls="entry-date-picker"
                 disabled={busy}
@@ -293,10 +291,10 @@ export function TimeEntryBar({
                   className="entry-date-popover"
                   id="entry-date-picker"
                   role="dialog"
-                  aria-label="Entry dates"
+                  aria-label={t("Entry dates")}
                 >
                   <label>
-                    Start date
+                    {t("Start date")}
                     <input
                       type="date"
                       autoFocus
@@ -309,7 +307,7 @@ export function TimeEntryBar({
                     />
                   </label>
                   <label>
-                    End date
+                    {t("End date")}
                     <input
                       type="date"
                       value={dates.endDate}
@@ -321,7 +319,7 @@ export function TimeEntryBar({
                       required
                     />
                   </label>
-                  <p>Times use your device’s timezone.</p>
+                  <p>{t("Times use your device’s timezone.")}</p>
                   <button
                     type="button"
                     className="button secondary small"
@@ -330,7 +328,7 @@ export function TimeEntryBar({
                       dateButton.current?.focus();
                     }}
                   >
-                    Done
+                    {t("Done")}
                   </button>
                 </div>
               )}
@@ -339,13 +337,18 @@ export function TimeEntryBar({
         ) : (
           <span className="entry-bar-started">
             {live
-              ? `Started ${new Date(running.startedAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`
+              ? t("Started {time}", {
+                  time: new Date(running.startedAt).toLocaleTimeString(
+                    dateLocale,
+                    { hour: "2-digit", minute: "2-digit" },
+                  ),
+                })
               : null}
           </span>
         )}
         <output
           className="entry-bar-duration"
-          aria-label={live ? "Elapsed time" : "Entry duration"}
+          aria-label={live ? t("Elapsed time") : t("Entry duration")}
         >
           {live
             ? formatDuration(runningSeconds)
@@ -361,22 +364,22 @@ export function TimeEntryBar({
         >
           {live && <Square size={12} fill="currentColor" aria-hidden="true" />}
           {busy
-            ? "Saving…"
+            ? t("Saving…")
             : live
-              ? "Stop"
+              ? t("Stop")
               : mode === "manual"
-                ? "Add"
-                : "Start"}
+                ? t("Add")
+                : t("Start")}
         </button>
         <div
           className="entry-bar-modes"
           role="group"
-          aria-label="Time entry mode"
+          aria-label={t("Time entry mode")}
         >
           <button
             type="button"
-            aria-label="Timer mode"
-            title="Timer mode"
+            aria-label={t("Timer mode")}
+            title={t("Timer mode")}
             aria-pressed={mode === "timer"}
             disabled={busy}
             onClick={() => changeMode("timer")}
@@ -385,8 +388,8 @@ export function TimeEntryBar({
           </button>
           <button
             type="button"
-            aria-label="Manual entry mode"
-            title="Manual entry mode"
+            aria-label={t("Manual entry mode")}
+            title={t("Manual entry mode")}
             aria-pressed={mode === "manual"}
             disabled={busy}
             onClick={() => changeMode("manual")}
@@ -397,14 +400,18 @@ export function TimeEntryBar({
       </form>
       {mode === "manual" && otherDay && (
         <p className="entry-bar-note">
-          Ends{" "}
-          {new Date(`${dates.endDate}T12:00:00`).toLocaleDateString(undefined, {
-            weekday: "short",
-            day: "numeric",
-            month: "short",
-            year: "numeric",
-          })}{" "}
-          at {dates.end}.
+          {t("Ends {date} at {time}.", {
+            date: new Date(`${dates.endDate}T12:00:00`).toLocaleDateString(
+              dateLocale,
+              {
+                weekday: "short",
+                day: "numeric",
+                month: "short",
+                year: "numeric",
+              },
+            ),
+            time: dates.end,
+          })}
         </p>
       )}
       {mode === "manual" && running && (
@@ -413,12 +420,14 @@ export function TimeEntryBar({
           onClick={() => changeMode("timer")}
         >
           <span className="running-dot" />
-          Timer running · {formatDuration(runningSeconds)} · Return to timer
+          {t("Timer running · {time} · Return to timer", {
+            time: formatDuration(runningSeconds),
+          })}
         </button>
       )}
       {error && (
         <p className="error-message entry-bar-error" role="alert">
-          {error}
+          {errorText(error)}
         </p>
       )}
     </section>

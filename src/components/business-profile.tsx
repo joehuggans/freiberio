@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import { useEffect, useRef, useState } from "react";
 import {
   Building2,
@@ -9,7 +10,6 @@ import {
 } from "lucide-react";
 import type { BusinessProfile } from "@/lib/types";
 import {
-  currencyOptions,
   rateInput,
   vatStatusOptions,
   vatFrequencyOptions,
@@ -70,6 +70,7 @@ export function BusinessProfileForm({
   onSaved: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const { t, errorText, currencyOptions } = useLanguage();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [busy, setBusy] = useState(false);
@@ -136,16 +137,16 @@ export function BusinessProfileForm({
       <div className="profile-loading" role="status">
         {error ? (
           <>
-            <p className="error-message">{error}</p>
+            <p className="error-message">{errorText(error)}</p>
             <button
               className="button secondary"
               onClick={() => setRetry((v) => v + 1)}
             >
-              Try again
+              {t("Try again")}
             </button>
           </>
         ) : (
-          "Loading business profile…"
+          t("Loading business profile…")
         )}
       </div>
     );
@@ -194,28 +195,28 @@ export function BusinessProfileForm({
     >
       {error && (
         <div className="error-message" role="alert" tabIndex={-1} ref={alert}>
-          {error}
+          {errorText(error)}
         </div>
       )}
       <div className="profile-grid">
         <fieldset className="profile-card" disabled={busy}>
           <legend>
             <Building2 size={19} />
-            Business details
+            {t("Business details")}
           </legend>
           {field(
             "legalName",
-            "Full legal name / registered business name",
+            t("Full legal name / registered business name"),
             200,
             { required: true, autoComplete: "organization" },
           )}
-          {field("tradingName", "Trading name (optional)", 200)}
+          {field("tradingName", t("Trading name (optional)"), 200)}
           <div className="form-two">
-            {field("email", "Business email (optional)", 254, {
+            {field("email", t("Business email (optional)"), 254, {
               type: "email",
               autoComplete: "email",
             })}
-            {field("phone", "Phone (optional)", 50, {
+            {field("phone", t("Phone (optional)"), 50, {
               type: "tel",
               autoComplete: "tel",
             })}
@@ -231,12 +232,12 @@ export function BusinessProfileForm({
           <fieldset className="profile-card" disabled={busy}>
             <legend>
               <SlidersHorizontal size={19} />
-              Billing defaults
+              {t("Billing defaults")}
             </legend>
             <label>
-              Billing currency
+              {t("Billing currency")}
               <SelectField
-                aria-label="Billing currency"
+                aria-label={t("Billing currency")}
                 searchable
                 options={currencyOptions}
                 value={draft.currencyCode}
@@ -255,44 +256,52 @@ export function BusinessProfileForm({
               />
             </label>
             <p className="field-note">
-              Default for new clients and projects. Existing project currencies
-              stay unchanged.
+              {t(
+                "Default for new clients and projects. Existing project currencies stay unchanged.",
+              )}
             </p>
             {field(
               "defaultHourlyRate",
-              `Default hourly rate (${draft.currencyCode}, excluding VAT)`,
+              t("Default hourly rate ({currency}, excluding VAT)", {
+                currency: draft.currencyCode,
+              }),
               13,
-              { inputMode: "decimal", placeholder: "Not set" },
+              { inputMode: "decimal", placeholder: t("Not set") },
             )}
             <p className="field-note">
-              Used when neither the project nor its client has a rate in the
-              same currency. Leave blank to set rates individually.
+              {t(
+                "Used when neither the project nor its client has a rate in the same currency. Leave blank to set rates individually.",
+              )}
             </p>
             {currencyChanged && (
               <p className="field-note" role="status">
-                Currency changed. Re-enter your rate; no currency conversion has
-                been applied.
+                {t(
+                  "Currency changed. Re-enter your rate; no currency conversion has been applied.",
+                )}
               </p>
             )}
-            {field("paymentTermsDays", "Payment due within (days)", 3, {
+            {field("paymentTermsDays", t("Payment due within (days)"), 3, {
               type: "number",
               min: 0,
               max: 365,
               step: 1,
               required: true,
             })}
-            <p className="field-note">0 means due on receipt.</p>
+            <p className="field-note">{t("0 means due on receipt.")}</p>
           </fieldset>
           <fieldset className="profile-card" disabled={busy}>
             <legend>
               <ReceiptText size={19} />
-              Tax details
+              {t("Tax details")}
             </legend>
             <label>
-              VAT status
+              {t("VAT status")}
               <SelectField
-                aria-label="VAT status"
-                options={vatStatusOptions}
+                aria-label={t("VAT status")}
+                options={vatStatusOptions.map((option) => ({
+                  ...option,
+                  label: t(option.label),
+                }))}
                 value={draft.vatStatus}
                 disabled={busy}
                 onChange={(value) =>
@@ -301,14 +310,20 @@ export function BusinessProfileForm({
               />
             </label>
             <p className="field-note">
-              Your business status. The VAT treatment of each invoice will be
-              set separately.
+              {t(
+                "Your business status. The VAT treatment of each invoice will be set separately.",
+              )}
             </p>
             <label>
-              VAT frequency
+              {t("VAT frequency")}
               <SelectField
-                aria-label="VAT frequency"
-                options={vatFrequencyOptions}
+                aria-label={t("VAT frequency")}
+                options={vatFrequencyOptions.map((option) => ({
+                  ...option,
+                  label: t(option.label),
+                  description:
+                    "description" in option ? t(option.description) : undefined,
+                }))}
                 value={draft.vatFrequency}
                 disabled={busy}
                 onChange={(value) =>
@@ -317,28 +332,29 @@ export function BusinessProfileForm({
               />
             </label>
             <p className="field-note">
-              Choose your filing frequency to include VAT in your homepage tax
-              date reminders.
+              {t(
+                "Choose your filing frequency to include VAT in your homepage tax date reminders.",
+              )}
             </p>
-            {field("taxNumber", "Tax number (Steuernummer, optional)", 50)}
-            {field("vatId", "VAT ID (USt-IdNr., optional)", 50)}
+            {field("taxNumber", t("Tax number (Steuernummer, optional)"), 50)}
+            {field("vatId", t("VAT ID (USt-IdNr., optional)"), 50)}
           </fieldset>
         </div>
         <fieldset className="profile-card profile-payment" disabled={busy}>
           <legend>
             <CreditCard size={19} />
-            Payment details
+            {t("Payment details")}
           </legend>
           <p className="field-note">
-            Optional account details to show on future invoices.
+            {t("Optional account details to show on future invoices.")}
           </p>
-          {field("accountHolder", "Account holder", 200)}
+          {field("accountHolder", t("Account holder"), 200)}
           <div className="form-two">
-            {field("iban", "IBAN", 50, {
+            {field("iban", t("IBAN"), 50, {
               autoCapitalize: "characters",
               spellCheck: false,
             })}
-            {field("bic", "BIC / SWIFT (optional)", 20, {
+            {field("bic", t("BIC / SWIFT (optional)"), 20, {
               autoCapitalize: "characters",
               spellCheck: false,
             })}
@@ -348,20 +364,20 @@ export function BusinessProfileForm({
       <footer className="profile-actions">
         <span role="status">
           {busy ? (
-            "Saving…"
+            t("Saving…")
           ) : saved ? (
             <>
               <Check size={16} />
-              Business profile saved
+              {t("Business profile saved")}
             </>
           ) : dirty ? (
-            "Unsaved changes"
+            t("Unsaved changes")
           ) : (
             ""
           )}
         </span>
         <button className="button primary" disabled={busy || !dirty}>
-          {busy ? "Saving…" : "Save business profile"}
+          {busy ? t("Saving…") : t("Save business profile")}
         </button>
       </footer>
     </form>

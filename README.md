@@ -7,12 +7,13 @@ Free, open-source time tracking and invoicing for freelancers in Germany.
 
 Freiberio brings clients, projects, billable time and invoice drafts into one workspace, focused on German **Freiberufler**.
 
-**Status:** early development. Time tracking and invoice drafts are available today. Issuing invoices, PDF exports, bookkeeping and tax reports are still in development or planned. The interface is currently in English, with German localisation to follow.
+**Status:** early development. Time tracking and invoice drafts are available today. Issuing invoices, PDF exports, bookkeeping and tax reports are still in development or planned. The interface supports English and German; all future features will support both languages.
 
 Planned home: **freiberio.de**.
 
 ## Available today
 
+- English and German interfaces with a remembered language preference and localized dates, currency displays and CSV headings.
 - A signed-in home overview with draft invoices, estimated earnings by currency, time ready to invoice and general German tax dates.
 - Clients and projects, with archiving that preserves past work.
 - Persistent timers and manual time entry, including overnight work.

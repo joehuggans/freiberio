@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 export function Dialog({
@@ -12,6 +13,7 @@ export function Dialog({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const { t } = useLanguage();
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const dialog = ref.current!;
@@ -45,7 +47,7 @@ export function Dialog({
         <button
           className="icon-button"
           type="button"
-          aria-label="Close dialog"
+          aria-label={t("Close dialog")}
           onClick={onClose}
         >
           <X size={20} />

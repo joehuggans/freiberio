@@ -1,6 +1,15 @@
+"use client";
+import { WorkspaceLink } from "./navigation";
+import { useLanguage } from "./language-provider";
+
 export function Brand({ small = false }: { small?: boolean }) {
+  const { t } = useLanguage();
   return (
-    <div className={`brand ${small ? "brand-small" : ""}`}>
+    <WorkspaceLink
+      href="/"
+      className={`brand ${small ? "brand-small" : ""}`}
+      aria-label={`Freiberio · ${t("Home")}`}
+    >
       <span className="brand-mark" aria-hidden="true">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
           <path
@@ -12,6 +21,6 @@ export function Brand({ small = false }: { small?: boolean }) {
         </svg>
       </span>
       <span>Freiberio</span>
-    </div>
+    </WorkspaceLink>
   );
 }

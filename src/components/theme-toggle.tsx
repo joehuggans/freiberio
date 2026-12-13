@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useRef, useState } from "react";
 import { Moon, Sun } from "lucide-react";
@@ -16,6 +17,7 @@ function savedTheme(): Theme | null {
 }
 
 export function ThemeToggle() {
+  const { t } = useLanguage();
   const [theme, setTheme] = useState<Theme | null>(null);
   const preference = useRef<Theme | null>(null);
 
@@ -60,8 +62,10 @@ export function ThemeToggle() {
   }
 
   const label = theme
-    ? `Switch to ${theme === "dark" ? "light" : "dark"} theme`
-    : "Change color theme";
+    ? theme === "dark"
+      ? t("Switch to light theme")
+      : t("Switch to dark theme")
+    : t("Change color theme");
   return (
     <button
       type="button"

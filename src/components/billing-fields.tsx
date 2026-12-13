@@ -1,5 +1,5 @@
 "use client";
-import { countryOptions } from "@/lib/billing";
+import { useLanguage } from "@/components/language-provider";
 import { SelectField } from "./select-field";
 
 export type AddressValues = {
@@ -21,6 +21,7 @@ export function AddressFields({
   showCountry?: boolean;
   onChange?: (key: keyof AddressValues, value: string) => void;
 }) {
+  const { t, countryOptions } = useLanguage();
   const field = (
     key: keyof AddressValues,
     label: string,
@@ -46,21 +47,26 @@ export function AddressFields({
   );
   return (
     <>
-      {field("addressLine1", "Street address", 200, "address-line1")}
-      {field("addressLine2", "Address line 2 (optional)", 200, "address-line2")}
+      {field("addressLine1", t("Street address"), 200, "address-line1")}
+      {field(
+        "addressLine2",
+        t("Address line 2 (optional)"),
+        200,
+        "address-line2",
+      )}
       <div className="form-two billing-address-row">
-        {field("postalCode", "Postal code", 20, "postal-code")}
-        {field("city", "City", 100, "address-level2")}
+        {field("postalCode", t("Postal code"), 20, "postal-code")}
+        {field("city", t("City"), 100, "address-level2")}
       </div>
       {showCountry && (
         <label>
-          Country
+          {t("Country")}
           <SelectField
             name="countryCode"
-            aria-label="Country"
+            aria-label={t("Country")}
             searchable
             disabled={disabled}
-            placeholder="Select a country"
+            placeholder={t("Select a country")}
             options={countryOptions}
             {...(onChange
               ? {

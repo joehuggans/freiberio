@@ -81,17 +81,19 @@ export type BusinessProfile = {
   defaultHourlyRateMinor: number | null;
   paymentTermsDays: number;
 };
-export const statusLabels: Record<Status, string> = {
+export const statusLabels = {
   NON_BILLABLE: "Non-billable",
   UNBILLED: "Billable",
   BILLED: "Billed",
-};
+} as const;
 export function formatDuration(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
-export function hours(seconds: number) {
-  return `${Math.floor(seconds / 3600)}h ${String(Math.floor((seconds % 3600) / 60)).padStart(2, "0")}m`;
+export function hours(seconds: number, locale: "en" | "de" = "en") {
+  const h = Math.floor(seconds / 3600),
+    m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
+  return locale === "de" ? `${h} Std. ${m} Min.` : `${h}h ${m}m`;
 }
 export function localInput(value: string | Date) {
   const d = new Date(value);

@@ -3,6 +3,7 @@ import { z, ZodError } from "zod";
 import { db } from "@/lib/db";
 import { getWorkspace } from "@/lib/workspace";
 import { summarizeWork } from "@/lib/dashboard";
+import { getLocale } from "@/lib/locale-server";
 import { nextTaxReminders } from "@/lib/tax-reminders";
 import type { CurrencyCode } from "@/lib/billing";
 
@@ -132,7 +133,11 @@ export async function GET(req: NextRequest) {
       })),
       drafts,
       vatFrequency: defaults?.vatFrequency ?? "NOT_SET",
-      taxReminders: nextTaxReminders(now, defaults?.vatFrequency),
+      taxReminders: nextTaxReminders(
+        now,
+        defaults?.vatFrequency,
+        await getLocale(),
+      ),
     });
   } catch (error) {
     if (error instanceof ZodError)
