@@ -25,3 +25,7 @@ See [the invoicing roadmap](docs/invoicing-roadmap.md) for the agreed GBP hourly
 ## Continuing development
 
 Read [the development handover](docs/development-handover.md) for the architecture, route/authentication behaviour, invoice invariants, validation commands and remaining release work. The project is not ready for use; preserve the prominent README warning until release requirements are met.
+
+## English and German
+
+English and German are the only supported languages; no additional languages are planned. All future work must support both from the start, including visible text, accessible labels, validation messages, exports and generated documents. Use the typed catalogue and locale-aware formatting described in [the translation guide](docs/translations.md). Do not hard-code new English UI text or translate user-entered content. Keep language switching independent of currencies, tax rules, stored invoice snapshots and workspace URLs.

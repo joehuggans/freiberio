@@ -1,12 +1,18 @@
 import type { MetadataRoute } from "next";
+import { getLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/i18n";
 
-export default function manifest(): MetadataRoute.Manifest {
+export default async function manifest(): Promise<MetadataRoute.Manifest> {
+  const locale = await getLocale();
+  const t = translator(locale);
   return {
     id: "/",
     name: "Freiberio",
     short_name: "Freiberio",
-    description: "Free time tracking and invoicing for freelancers in Germany.",
-    lang: "en",
+    description: t(
+      "Free time tracking and invoicing for freelancers in Germany.",
+    ),
+    lang: locale,
     start_url: "/",
     scope: "/",
     display: "standalone",

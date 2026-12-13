@@ -1,36 +1,50 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { NavigationProvider } from "@/components/navigation";
-export const metadata: Metadata = {
-  applicationName: "Freiberio",
-  appleWebApp: { capable: true, title: "Freiberio", statusBarStyle: "default" },
-  icons: {
-    icon: [
-      { url: "/icons/favicon-96.png", type: "image/png", sizes: "96x96" },
-      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
-    ],
-    apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
-  },
-  other: {
-    "msapplication-TileColor": "#2475bf",
-    "msapplication-TileImage": "/icons/tile-144.png",
-    "msapplication-config": "/browserconfig.xml",
-  },
-  title: "Freiberio · Free time tracking and invoicing",
-  description:
-    "Free time tracking and invoicing for freelancers in Germany. Manage clients, hourly rates and VAT, and export invoices as PDF.",
-};
+import { LanguageProvider } from "@/components/language-provider";
+import { getLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/i18n";
+export async function generateMetadata(): Promise<Metadata> {
+  const t = translator(await getLocale());
+  return {
+    applicationName: "Freiberio",
+    appleWebApp: {
+      capable: true,
+      title: "Freiberio",
+      statusBarStyle: "default",
+    },
+    icons: {
+      icon: [
+        { url: "/icons/favicon-96.png", type: "image/png", sizes: "96x96" },
+        { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+      ],
+      apple: [{ url: "/apple-icon.png", type: "image/png", sizes: "180x180" }],
+    },
+    other: {
+      "msapplication-TileColor": "#2475bf",
+      "msapplication-TileImage": "/icons/tile-144.png",
+      "msapplication-config": "/browserconfig.xml",
+    },
+    title: t(
+      "Freiberio · Free time tracking and invoicing for freelancers in Germany",
+    ),
+    description: t(
+      "Free time tracking and invoicing for freelancers in Germany. Manage clients, hourly rates and VAT, and export invoices as PDF.",
+    ),
+  };
+}
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#edf4fc" },
     { media: "(prefers-color-scheme: dark)", color: "#15243a" },
   ],
 };
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const locale = await getLocale();
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang={locale} suppressHydrationWarning>
       <head>
         <script
           id="navigation-history"
@@ -47,7 +61,9 @@ export default function RootLayout({
         />
       </head>
       <body>
-        <NavigationProvider>{children}</NavigationProvider>
+        <LanguageProvider initialLocale={locale}>
+          <NavigationProvider>{children}</NavigationProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

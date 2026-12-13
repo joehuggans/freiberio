@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 
 import { useState } from "react";
 import { Check } from "lucide-react";
@@ -11,25 +12,32 @@ export function ProjectColorPicker({
   value: string;
   disabled: boolean;
 }) {
+  const { t } = useLanguage();
   const initial = value.toLowerCase();
   const [choice, setChoice] = useState(
-    PROJECT_COLORS.some((color) => color.value === initial) ? initial : "custom",
+    PROJECT_COLORS.some((color) => color.value === initial)
+      ? initial
+      : "custom",
   );
   const [custom, setCustom] = useState(initial);
   const selected = choice === "custom" ? custom : choice;
 
   return (
     <fieldset className="project-palette" disabled={disabled}>
-      <legend>Project colour</legend>
+      <legend>{t("Project colour")}</legend>
       <input type="hidden" name="color" value={selected} />
       <div className="project-palette-grid">
         {PROJECT_COLORS.map((color) => (
-          <label className="project-swatch" key={color.value} title={color.name}>
+          <label
+            className="project-swatch"
+            key={color.value}
+            title={t(color.name)}
+          >
             <input
               type="radio"
               name="projectColorChoice"
               value={color.value}
-              aria-label={color.name}
+              aria-label={t(color.name)}
               checked={choice === color.value}
               onChange={() => setChoice(color.value)}
             />
@@ -47,12 +55,12 @@ export function ProjectColorPicker({
           checked={choice === "custom"}
           onChange={() => setChoice("custom")}
         />
-        Custom colour
+        {t("Custom colour")}
       </label>
       {choice === "custom" && (
         <div className="project-custom-color">
           <label>
-            Choose colour
+            {t("Choose colour")}
             <input
               type="color"
               value={custom}
@@ -63,10 +71,10 @@ export function ProjectColorPicker({
             className="project-custom-preview"
             style={{ color: projectColorCss(custom) }}
           >
-            Project colour preview
+            {t("Project colour preview")}
           </span>
           <p className="field-note">
-            Shades adjust for readability in light and dark themes.
+            {t("Shades adjust for readability in light and dark themes.")}
           </p>
         </div>
       )}

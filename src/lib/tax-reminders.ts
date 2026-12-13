@@ -1,3 +1,4 @@
+import { intlLocale, translator, type Locale } from "./i18n";
 import type { VatFrequency } from "./billing";
 
 export type TaxReminder = {
@@ -56,7 +57,9 @@ export function nextGermanWorkingDay(date: Date): Date {
 export function nextTaxReminders(
   now: Date,
   vatFrequency: VatFrequency = "NOT_SET",
+  locale: Locale = "en",
 ): TaxReminder[] {
+  const t = translator(locale);
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
   }).format(now);
@@ -66,7 +69,7 @@ export function nextTaxReminders(
     for (let month = 0; month < 12; month++) {
       const date = iso(nextGermanWorkingDay(new Date(Date.UTC(y, month, 10))));
       const period = new Date(Date.UTC(y, month - 1, 1));
-      const monthly = new Intl.DateTimeFormat("en-GB", {
+      const monthly = new Intl.DateTimeFormat(intlLocale(locale), {
         month: "long",
         year: "numeric",
         timeZone: "UTC",
@@ -75,25 +78,30 @@ export function nextTaxReminders(
         candidates.push({
           id: "vat-monthly",
           date,
-          title: "Monthly VAT return & payment",
-          detail: `${monthly}. No permanent extension included.`,
+          title: t("Monthly VAT return & payment"),
+          detail: t("{period}. No permanent extension included.", {
+            period: monthly,
+          }),
           source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
         });
       if (vatFrequency === "QUARTERLY" && month % 3 === 0)
         candidates.push({
           id: "vat-quarterly",
           date,
-          title: "Quarterly VAT return & payment",
-          detail: `Q${Math.floor(period.getUTCMonth() / 3) + 1} ${period.getUTCFullYear()}. No permanent extension included.`,
+          title: t("Quarterly VAT return & payment"),
+          detail: t("{period}. No permanent extension included.", {
+            period: `Q${Math.floor(period.getUTCMonth() / 3) + 1} ${period.getUTCFullYear()}`,
+          }),
           source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
         });
       if (month % 3 === 2)
         candidates.push({
           id: "income-tax",
           date,
-          title: "Quarterly income-tax advance payment",
-          detail:
+          title: t("Quarterly income-tax advance payment"),
+          detail: t(
             "Only if your Finanzamt has assessed advance payments. Check your notice for the amount.",
+          ),
           source: "https://www.gesetze-im-internet.de/estg/__37.html",
         });
     }
@@ -101,17 +109,19 @@ export function nextTaxReminders(
       candidates.push({
         id: "vat-annual",
         date: iso(nextGermanWorkingDay(new Date(Date.UTC(y, 6, 31)))),
-        title: `${y - 1} annual VAT return (UStE)`,
-        detail:
+        title: t("{year} annual VAT return (UStE)", { year: y - 1 }),
+        detail: t(
           "Standard deadline for a required return filed without a tax adviser or individual extension.",
+        ),
         source: "https://www.gesetze-im-internet.de/ao_1977/__149.html",
       });
     candidates.push({
       id: "annual-return",
       date: iso(nextGermanWorkingDay(new Date(Date.UTC(y, 6, 31)))),
-      title: `${y - 1} income-tax return`,
-      detail:
+      title: t("{year} income-tax return", { year: y - 1 }),
+      detail: t(
         "Standard deadline for a required return filed without a tax adviser or individual extension.",
+      ),
       source: "https://www.gesetze-im-internet.de/ao_1977/__149.html",
     });
   }

@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import {
   isZeroVat,
   vatRateOptions,
@@ -19,10 +20,21 @@ export function InvoiceVatFields({
   disabled: boolean;
   onChange: (patch: Partial<EditorLine>) => void;
 }) {
+  const { t, number: numberValue } = useLanguage();
   // Show a previously saved percentage without allowing arbitrary new rates.
-  const rateOptions = vatRateOptions.some((option) => option.value === line.vatRate)
+  const rateOptions = vatRateOptions.some(
+    (option) => option.value === line.vatRate,
+  )
     ? vatRateOptions
-    : [...vatRateOptions, { value: line.vatRate, label: `${line.vatRate}% (saved rate)` }];
+    : [
+        ...vatRateOptions,
+        {
+          value: line.vatRate,
+          label: t("{rate}% (saved rate)", {
+            rate: numberValue(Number(line.vatRate)),
+          }),
+        },
+      ];
   const zero = isZeroVat(line.vatRate);
   const reason = vatReasons.find((reason) => reason.value === line.vatReason);
   const explanationRequired =
@@ -41,11 +53,14 @@ export function InvoiceVatFields({
     <div className="invoice-line-vat">
       <div className="invoice-vat-rate">
         <label>
-          VAT rate
+          {t("VAT rate")}
           <SelectField
-            aria-label={`Line ${number} VAT rate`}
+            aria-label={t("Line {number} VAT rate", { number })}
             value={line.vatRate}
-            options={rateOptions}
+            options={rateOptions.map((option) => ({
+              ...option,
+              label: option.value === "" ? t("Not set yet") : option.label,
+            }))}
             disabled={disabled}
             onChange={(value) =>
               onChange({
@@ -60,15 +75,19 @@ export function InvoiceVatFields({
       {zero && (
         <div className="invoice-vat-reason">
           <label>
-            Why is there no VAT on this item?
+            {t("Why is there no VAT on this item?")}
             <SelectField
-              aria-label={`Line ${number} no-VAT reason`}
+              aria-label={t("Line {number} no-VAT reason", { number })}
               required
               searchable
               disabled={disabled}
-              placeholder="Select a reason"
+              placeholder={t("Select a reason")}
               maxMenuHeight={600}
-              options={vatReasonOptions(line.vatReason)}
+              options={vatReasonOptions(line.vatReason).map((option) => ({
+                ...option,
+                label: t(option.label),
+                description: t(option.description),
+              }))}
               value={line.vatReason}
               onChange={(value) =>
                 onChange({ vatReason: value, vatReasonText: "" })
@@ -78,10 +97,10 @@ export function InvoiceVatFields({
           {reason && showExplanation && (
             <>
               <label>
-                Explanation / legal basis
-                {explanationRequired ? "" : " (optional)"}
+                {t("Explanation / legal basis")}
+                {explanationRequired ? "" : t(" (optional)")}
                 <input
-                  aria-label={`Line ${number} VAT explanation`}
+                  aria-label={t("Line {number} VAT explanation", { number })}
                   required={explanationRequired}
                   disabled={disabled}
                   maxLength={500}

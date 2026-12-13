@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useId, useRef, useState } from "react";
 import Select from "react-select";
@@ -15,7 +16,7 @@ export function SelectField({
   defaultValue = "",
   onChange,
   name,
-  placeholder = "Select…",
+  placeholder,
   required = false,
   disabled = false,
   searchable = false,
@@ -36,6 +37,7 @@ export function SelectField({
   className?: string;
   "aria-label"?: string;
 }) {
+  const { t } = useLanguage();
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState(defaultValue);
@@ -80,8 +82,23 @@ export function SelectField({
           setSelected(next);
           onChange?.(next);
         }}
-        placeholder={placeholder}
-        noOptionsMessage={() => "No matches found"}
+        placeholder={placeholder ?? t("Select…")}
+        noOptionsMessage={() => t("No matches found")}
+        loadingMessage={() => t("Please wait…")}
+        ariaLiveMessages={{
+          guidance: ({ isSearchable }) =>
+            t(
+              isSearchable
+                ? "Type to search. Use Up and Down to choose, Enter to select, Escape to close."
+                : "Select an option, then press Enter.",
+            ),
+          onChange: ({ label }) => t("{label} selected.", { label }),
+          onFocus: ({ label }) => t("{label} focused.", { label }),
+          onFilter: ({ resultsMessage }) => resultsMessage,
+        }}
+        screenReaderStatus={({ count }) =>
+          t("{count} results available.", { count })
+        }
         components={{ IndicatorSeparator: null }}
         tabSelectsValue={false}
         menuPlacement="auto"

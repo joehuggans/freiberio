@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import { invoicePath } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
@@ -6,12 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Plus, ReceiptText, RefreshCw, Trash2 } from "lucide-react";
 import type { Client } from "@/lib/types";
 import { formatDuration, localDate } from "@/lib/types";
-import {
-  currencyOptions,
-  formatRate,
-  rateInput,
-  type CurrencyCode,
-} from "@/lib/billing";
+import { rateInput, type CurrencyCode } from "@/lib/billing";
 import {
   calculateLine,
   calculateInvoiceLine,
@@ -101,6 +97,14 @@ export function Invoices({
   onChanged: () => void;
   onDirtyChange: (dirty: boolean) => void;
 }) {
+  const {
+    t,
+    errorText,
+    dateLocale,
+    formatRate,
+    currencyOptions,
+    number: numberValue,
+  } = useLanguage();
   const router = useRouter();
   const [invoices, setInvoices] = useState<DraftSummary[]>([]);
   const [count, setCount] = useState(0);
@@ -207,7 +211,9 @@ export function Invoices({
   ]);
 
   function discardAllowed() {
-    return !dirty || window.confirm("Discard unsaved invoice draft changes?");
+    return (
+      !dirty || window.confirm(t("Discard unsaved invoice draft changes?"))
+    );
   }
   function install(invoice: DraftInvoice) {
     const next = fromInvoice(invoice);
@@ -337,55 +343,57 @@ export function Invoices({
     }
   }
   return (
-    <section className="invoices-section" aria-label="Invoice drafts">
+    <section className="invoices-section" aria-label={t("Invoice drafts")}>
       {error && (
         <div className="error-message" role="alert">
-          {error}
+          {errorText(error)}
         </div>
       )}
       {notice && (
         <p className="invoice-notice" role="status">
-          {notice}
+          {errorText(notice)}
         </p>
       )}
       {mode !== "list" && !editor ? (
         <div className="invoice-empty">
-          {!error && <p role="status">Loading draft…</p>}
+          {!error && <p role="status">{t("Loading draft…")}</p>}
           <WorkspaceLink className="button secondary small" href="/invoices">
-            Back to invoices
+            {t("Back to invoices")}
           </WorkspaceLink>
         </div>
       ) : !editor ? (
         <>
           <div className="invoice-toolbar">
             <p>
-              {count} {count === 1 ? "draft" : "drafts"}
+              {t(count === 1 ? "{count} draft" : "{count} drafts", { count })}
             </p>
             <div className="invoice-actions">
               <button
                 type="button"
                 className="icon-button"
-                aria-label="Refresh drafts"
+                aria-label={t("Refresh drafts")}
                 disabled={busy || loading}
                 onClick={() => setListKey((key) => key + 1)}
               >
                 <RefreshCw size={17} />
               </button>
               <WorkspaceLink className="button primary" href="/invoices/new">
-                <Plus size={17} /> New draft
+                <Plus size={17} /> {t("New draft")}
               </WorkspaceLink>
             </div>
           </div>
           {loading ? (
-            <p role="status">Loading drafts…</p>
+            <p role="status">{t("Loading drafts…")}</p>
           ) : !invoices.length ? (
             <div className="invoice-empty">
               <ReceiptText size={30} />
-              <h2>No invoice drafts yet</h2>
+              <h2>{t("No invoice drafts yet")}</h2>
               <p>
                 {clients.length
-                  ? "Choose a client and add billable time or manual line items."
-                  : "Add a client to start drafting invoices."}
+                  ? t(
+                      "Choose a client and add billable time or manual line items.",
+                    )
+                  : t("Add a client to start drafting invoices.")}
               </p>
             </div>
           ) : (
@@ -393,7 +401,7 @@ export function Invoices({
               {invoices.map((invoice) => (
                 <article className="invoice-list-row" key={invoice.id}>
                   <div>
-                    <span className="invoice-draft-badge">Draft</span>
+                    <span className="invoice-draft-badge">{t("Draft")}</span>
                     <h2>
                       <WorkspaceLink
                         className="invoice-title-button"
@@ -403,7 +411,10 @@ export function Invoices({
                       </WorkspaceLink>
                     </h2>
                     <p>
-                      Created {new Date(invoice.createdAt).toLocaleDateString()}
+                      {t("Created")}{" "}
+                      {new Date(invoice.createdAt).toLocaleDateString(
+                        dateLocale,
+                      )}
                     </p>
                   </div>
                   <div className="invoice-list-total">
@@ -415,19 +426,24 @@ export function Invoices({
                     </strong>
                     <small>
                       {invoice.totalMinor == null
-                        ? "Before VAT · VAT not set"
-                        : "Including VAT"}
+                        ? t("Before VAT · VAT not set")
+                        : t("Including VAT")}
                     </small>
                     <span>
-                      Updated {new Date(invoice.updatedAt).toLocaleDateString()}
+                      {t("Updated")}{" "}
+                      {new Date(invoice.updatedAt).toLocaleDateString(
+                        dateLocale,
+                      )}
                     </span>
                   </div>
                   <WorkspaceLink
                     className="button secondary small"
                     href={invoicePath(invoice.id)}
-                    aria-label={`Open draft ${invoice.title}`}
+                    aria-label={t("Open draft {name}", {
+                      name: invoice.clientName,
+                    })}
                   >
-                    Open draft
+                    {t("Open draft")}
                   </WorkspaceLink>
                 </article>
               ))}
@@ -440,17 +456,20 @@ export function Invoices({
                 disabled={page === 1 || loading}
                 onClick={() => setPage((value) => value - 1)}
               >
-                Previous
+                {t("Previous")}
               </button>
               <span>
-                Page {page} of {Math.ceil(count / 25)}
+                {t("Page {page} of {pages}", {
+                  page,
+                  pages: Math.ceil(count / 25),
+                })}
               </span>
               <button
                 className="button secondary small"
                 disabled={page * 25 >= count || loading}
                 onClick={() => setPage((value) => value + 1)}
               >
-                Next
+                {t("Next")}
               </button>
             </div>
           )}
@@ -459,17 +478,19 @@ export function Invoices({
         <>
           <div className="invoice-toolbar">
             <WorkspaceLink className="button secondary small" href="/invoices">
-              <ArrowLeft size={16} /> Drafts
+              <ArrowLeft size={16} /> {t("Drafts")}
             </WorkspaceLink>
             <div className="invoice-actions">
-              <span className="invoice-draft-badge">Draft · not issued</span>
+              <span className="invoice-draft-badge">
+                {t("Draft · not issued")}
+              </span>
               {editor.id && (
                 <>
                   <button
                     className="icon-button"
                     type="button"
-                    title="Reload saved draft"
-                    aria-label="Reload saved draft"
+                    title={t("Reload saved draft")}
+                    aria-label={t("Reload saved draft")}
                     disabled={busy}
                     onClick={() => {
                       if (discardAllowed()) void openInvoice(editor.id!);
@@ -480,7 +501,7 @@ export function Invoices({
                   <button
                     className="icon-button"
                     type="button"
-                    aria-label="Delete draft"
+                    aria-label={t("Delete draft")}
                     disabled={busy}
                     onClick={() => setDeleteOpen(true)}
                   >
@@ -497,17 +518,17 @@ export function Invoices({
             >
               <div className="form-two">
                 <label>
-                  Client
+                  {t("Client")}
                   <SelectField
-                    aria-label="Invoice client"
+                    aria-label={t("Invoice client")}
                     searchable
                     required
                     disabled={busy || !!editor.id || !!editor.lines.length}
                     value={editor.clientId}
-                    placeholder="Select a client"
+                    placeholder={t("Select a client")}
                     options={clients.map((client) => ({
                       value: client.id,
-                      label: `${client.name}${client.archived ? " (archived)" : ""}`,
+                      label: `${client.name}${client.archived ? t(" (archived)") : ""}`,
                     }))}
                     onChange={(id) => {
                       const client = clients.find((item) => item.id === id);
@@ -522,9 +543,9 @@ export function Invoices({
                   />
                 </label>
                 <label>
-                  Currency
+                  {t("Currency")}
                   <SelectField
-                    aria-label="Invoice currency"
+                    aria-label={t("Invoice currency")}
                     searchable
                     disabled={busy || !!editor.id || !!editor.lines.length}
                     value={editor.currencyCode}
@@ -537,32 +558,32 @@ export function Invoices({
               </div>
               {!editor.id && !!editor.lines.length && (
                 <p className="field-note">
-                  Remove all lines to change the client or currency.
+                  {t("Remove all lines to change the client or currency.")}
                 </p>
               )}
             </fieldset>
             <section
               className="invoice-card invoice-time-picker"
-              aria-label="Billable time"
+              aria-label={t("Billable time")}
             >
               <div className="invoice-toolbar">
-                <h2>Billable time</h2>
+                <h2>{t("Billable time")}</h2>
                 <button
                   type="button"
                   className="button secondary small"
                   disabled={busy || !editor.clientId}
                   onClick={() => setShowPicker((value) => !value)}
                 >
-                  {showPicker ? "Hide entries" : "Add tracked time"}
+                  {showPicker ? t("Hide entries") : t("Add tracked time")}
                 </button>
               </div>
               {showPicker && (
                 <>
                   <p className="field-note">
-                    Completed Billable entries for this client.
+                    {t("Completed Billable entries for this client.")}
                   </p>
                   {!editor.clientId ? (
-                    <p>Select a client to find time entries.</p>
+                    <p>{t("Select a client to find time entries.")}</p>
                   ) : (
                     <>
                       <label className="invoice-select-all">
@@ -572,26 +593,26 @@ export function Invoices({
                           disabled={busy}
                           onChange={(e) => setFilterPeriod(e.target.checked)}
                         />
-                        Filter by period
+                        {t("Filter by period")}
                       </label>
                       {filterPeriod && (
                         <div className="invoice-period-filter">
                           <div className="form-two">
                             <label>
-                              From
+                              {t("From")}
                               <input
                                 type="date"
-                                aria-label="Billable time from"
+                                aria-label={t("Billable time from")}
                                 disabled={busy}
                                 value={filterFrom}
                                 onChange={(e) => setFilterFrom(e.target.value)}
                               />
                             </label>
                             <label>
-                              To
+                              {t("To")}
                               <input
                                 type="date"
-                                aria-label="Billable time to"
+                                aria-label={t("Billable time to")}
                                 disabled={busy}
                                 value={filterTo}
                                 onChange={(e) => setFilterTo(e.target.value)}
@@ -599,7 +620,9 @@ export function Invoices({
                             </label>
                           </div>
                           <p className="field-note">
-                            Filters entry start dates in your device timezone.
+                            {t(
+                              "Filters entry start dates in your device timezone.",
+                            )}
                           </p>
                         </div>
                       )}
@@ -622,12 +645,14 @@ export function Invoices({
                               )
                             }
                           />{" "}
-                          Select available ({available.length})
+                          {t("Select available ({count})", {
+                            count: available.length,
+                          })}
                         </label>
                         <button
                           className="icon-button"
                           type="button"
-                          aria-label="Refresh available time"
+                          aria-label={t("Refresh available time")}
                           disabled={busy || entriesLoading}
                           onClick={() => setEntriesKey((key) => key + 1)}
                         >
@@ -636,26 +661,32 @@ export function Invoices({
                       </div>
                       {entriesError && (
                         <p className="error-message" role="alert">
-                          {entriesError}
+                          {errorText(entriesError)}
                         </p>
                       )}
                       {entriesLoading ? (
-                        <p role="status">Loading billable time…</p>
+                        <p role="status">{t("Loading billable time…")}</p>
                       ) : !candidates.length && !entriesError ? (
                         <p>
                           {filterPeriod
-                            ? "No completed Billable entries in this date range."
-                            : "No completed Billable entries for this client."}
+                            ? t(
+                                "No completed Billable entries in this date range.",
+                              )
+                            : t(
+                                "No completed Billable entries for this client.",
+                              )}
                         </p>
                       ) : (
                         <div className="invoice-candidates">
                           {candidates.map((entry) => {
                             const unavailable = entry.invoiceId
-                              ? "Already in a draft"
+                              ? t("Already in a draft")
                               : addedIds.has(entry.id)
-                                ? "Added to this draft"
+                                ? t("Added to this draft")
                                 : entry.currencyCode !== editor.currencyCode
-                                  ? `Uses ${entry.currencyCode}`
+                                  ? t("Uses {currency}", {
+                                      currency: entry.currencyCode,
+                                    })
                                   : "";
                             return (
                               <label
@@ -664,7 +695,9 @@ export function Invoices({
                               >
                                 <input
                                   type="checkbox"
-                                  aria-label={`Include ${entry.description}`}
+                                  aria-label={t("Include {description}", {
+                                    description: entry.description,
+                                  })}
                                   disabled={busy || !!unavailable}
                                   checked={
                                     selected.includes(entry.id) && !unavailable
@@ -683,7 +716,7 @@ export function Invoices({
                                     {entry.projectName} ·{" "}
                                     {new Date(
                                       entry.startedAt,
-                                    ).toLocaleDateString()}
+                                    ).toLocaleDateString(dateLocale)}
                                   </small>
                                 </span>
                                 <span className="invoice-candidate-numbers">
@@ -692,8 +725,13 @@ export function Invoices({
                                   </span>
                                   <small>
                                     {entry.hourlyRateMinor == null
-                                      ? "Rate required"
-                                      : `${formatRate(entry.hourlyRateMinor, entry.currencyCode)} / hour`}
+                                      ? t("Rate required")
+                                      : t("{rate} / hour", {
+                                          rate: formatRate(
+                                            entry.hourlyRateMinor,
+                                            entry.currencyCode,
+                                          ),
+                                        })}
                                   </small>
                                 </span>
                                 {unavailable && (
@@ -708,16 +746,19 @@ export function Invoices({
                       )}
                       <div className="invoice-add-time">
                         <label>
-                          Line grouping
+                          {t("Line grouping")}
                           <SelectField
-                            aria-label="Line grouping"
+                            aria-label={t("Line grouping")}
                             value={grouping}
                             disabled={busy}
                             options={[
-                              { value: "PROJECT", label: "Group by project" },
+                              {
+                                value: "PROJECT",
+                                label: t("Group by project"),
+                              },
                               {
                                 value: "ENTRY",
-                                label: "Individual time entries",
+                                label: t("Individual time entries"),
                               },
                             ]}
                             onChange={(value) =>
@@ -738,7 +779,9 @@ export function Invoices({
                             setShowPicker(false);
                           }}
                         >
-                          Add selected ({selectedAvailable.length})
+                          {t("Add selected ({count})", {
+                            count: selectedAvailable.length,
+                          })}
                         </button>
                       </div>
                     </>
@@ -746,9 +789,9 @@ export function Invoices({
                 </>
               )}
             </section>
-            <section className="invoice-card" aria-label="Invoice lines">
+            <section className="invoice-card" aria-label={t("Invoice lines")}>
               <div className="invoice-toolbar">
-                <h2>Invoice lines</h2>
+                <h2>{t("Invoice lines")}</h2>
                 <button
                   className="button secondary small"
                   type="button"
@@ -771,11 +814,15 @@ export function Invoices({
                     ])
                   }
                 >
-                  <Plus size={16} /> Add manual line
+                  <Plus size={16} /> {t("Add manual line")}
                 </button>
               </div>
               {!editor.lines.length && (
-                <p>Add tracked time or a manual line to preview this draft.</p>
+                <p>
+                  {t(
+                    "Add tracked time or a manual line to preview this draft.",
+                  )}
+                </p>
               )}
               <div className="invoice-lines">
                 {editor.lines.map((line, index) => {
@@ -796,11 +843,15 @@ export function Invoices({
                       disabled={busy}
                       key={line.key}
                     >
-                      <legend>Line {index + 1}</legend>
+                      <legend>
+                        {t("Line {number}", { number: index + 1 })}
+                      </legend>
                       <label className="invoice-line-description">
-                        Description
+                        {t("Description")}
                         <textarea
-                          aria-label={`Line ${index + 1} description`}
+                          aria-label={t("Line {number} description", {
+                            number: index + 1,
+                          })}
                           required
                           maxLength={2000}
                           rows={2}
@@ -813,9 +864,11 @@ export function Invoices({
                         />
                       </label>
                       <label>
-                        Quantity
+                        {t("Quantity")}
                         <input
-                          aria-label={`Line ${index + 1} quantity`}
+                          aria-label={t("Line {number} quantity", {
+                            number: index + 1,
+                          })}
                           inputMode="decimal"
                           required
                           maxLength={20}
@@ -826,14 +879,16 @@ export function Invoices({
                         />
                       </label>
                       <label>
-                        Unit
+                        {t("Unit")}
                         <SelectField
-                          aria-label={`Line ${index + 1} unit`}
+                          aria-label={t("Line {number} unit", {
+                            number: index + 1,
+                          })}
                           disabled={busy || !!line.entries.length}
                           value={line.unit}
                           options={[
-                            { value: "HOUR", label: "Hours" },
-                            { value: "ITEM", label: "Items" },
+                            { value: "HOUR", label: t("Hours") },
+                            { value: "ITEM", label: t("Items") },
                           ]}
                           onChange={(value) =>
                             changeLine(line.key, {
@@ -843,9 +898,13 @@ export function Invoices({
                         />
                       </label>
                       <label>
-                        Rate ({editor.currencyCode})
+                        {t("Rate ({currency})", {
+                          currency: editor.currencyCode,
+                        })}
                         <input
-                          aria-label={`Line ${index + 1} rate`}
+                          aria-label={t("Line {number} rate", {
+                            number: index + 1,
+                          })}
                           inputMode="decimal"
                           required
                           maxLength={20}
@@ -856,8 +915,12 @@ export function Invoices({
                         />
                       </label>
                       <div className="invoice-line-amount">
-                        <span>Net amount</span>
-                        <output aria-label={`Line ${index + 1} amount`}>
+                        <span>{t("Net amount")}</span>
+                        <output
+                          aria-label={t("Line {number} amount", {
+                            number: index + 1,
+                          })}
+                        >
                           {amount == null
                             ? "—"
                             : formatRate(amount, editor.currencyCode)}
@@ -866,7 +929,9 @@ export function Invoices({
                       <button
                         type="button"
                         className="icon-button invoice-remove-line"
-                        aria-label={`Remove line ${index + 1}`}
+                        aria-label={t("Remove line {number}", {
+                          number: index + 1,
+                        })}
                         onClick={() =>
                           change(
                             "lines",
@@ -887,11 +952,15 @@ export function Invoices({
                       {!!line.sourceEntries.length && (
                         <details className="invoice-line-sources">
                           <summary>
-                            {line.sourceEntries.length} linked{" "}
-                            {line.sourceEntries.length === 1
-                              ? "entry"
-                              : "entries"}{" "}
-                            · {formatDuration(tracked)} tracked
+                            {t(
+                              line.sourceEntries.length === 1
+                                ? "{count} linked entry · {time} tracked"
+                                : "{count} linked entries · {time} tracked",
+                              {
+                                count: line.sourceEntries.length,
+                                time: formatDuration(tracked),
+                              },
+                            )}
                           </summary>
                           <ul>
                             {line.sourceEntries.map((entry) => (
@@ -899,18 +968,18 @@ export function Invoices({
                                 <span>{entry.description}</span>
                                 <small>
                                   {entry.projectName} ·{" "}
-                                  {new Date(
-                                    entry.startedAt,
-                                  ).toLocaleDateString()}{" "}
+                                  {new Date(entry.startedAt).toLocaleDateString(
+                                    dateLocale,
+                                  )}{" "}
                                   · {formatDuration(entry.durationSeconds)}
                                 </small>
                               </li>
                             ))}
                           </ul>
                           <p className="field-note">
-                            Unchanged quantities use the exact tracked seconds
-                            for calculation. Removing this line releases its
-                            time when you save.
+                            {t(
+                              "Unchanged quantities use the exact tracked seconds for calculation. Removing this line releases its time when you save.",
+                            )}
                           </p>
                         </details>
                       )}
@@ -921,7 +990,7 @@ export function Invoices({
             </section>
             <div className="invoice-bottom">
               <label>
-                Notes (optional)
+                {t("Notes (optional)")}
                 <textarea
                   disabled={busy}
                   maxLength={2000}
@@ -931,36 +1000,46 @@ export function Invoices({
                 />
               </label>
               <div className="invoice-summary">
-                <span>Net subtotal ({editor.currencyCode})</span>
+                <span>
+                  {t("Net subtotal ({currency})", {
+                    currency: editor.currencyCode,
+                  })}
+                </span>
                 <output className="invoice-net-total">
                   {total == null ? "—" : formatRate(total, editor.currencyCode)}
                 </output>
                 {vatTotal == null ? (
-                  <p>VAT is not set on all lines.</p>
+                  <p>{t("VAT is not set on all lines.")}</p>
                 ) : (
                   [...vatBreakdown].map(([rate, amount]) => (
                     <div className="invoice-tax-total" key={rate}>
-                      <span>VAT {vatRateInput(rate)}%</span>
+                      <span>
+                        {t("VAT {rate}%", { rate: numberValue(rate / 100) })}
+                      </span>
                       <span>{formatRate(amount, editor.currencyCode)}</span>
                     </div>
                   ))
                 )}
-                <span>Total ({editor.currencyCode})</span>
+                <span>
+                  {t("Total ({currency})", { currency: editor.currencyCode })}
+                </span>
                 <strong aria-live="polite">
                   {grandTotal == null
                     ? "—"
                     : formatRate(grandTotal, editor.currencyCode)}
                 </strong>
-                <p>This draft cannot be issued or sent yet.</p>
+                <p>{t("This draft cannot be issued or sent yet.")}</p>
                 {calculationError && (
-                  <p className="invoice-calculation-note">{calculationError}</p>
+                  <p className="invoice-calculation-note">
+                    {errorText(calculationError)}
+                  </p>
                 )}
                 <button
                   type="submit"
                   className="button primary"
                   disabled={busy || !editor.lines.length || !dirty}
                 >
-                  {busy ? "Saving…" : "Save draft"}
+                  {busy ? t("Saving…") : t("Save draft")}
                 </button>
               </div>
             </div>
@@ -969,14 +1048,16 @@ export function Invoices({
       )}
       {deleteOpen && editor?.id && (
         <Dialog
-          title="Delete draft?"
+          title={t("Delete draft?")}
           onClose={() => {
             if (!busy) setDeleteOpen(false);
           }}
         >
           <p className="delete-text">
-            Delete the draft for {editor.clientName}? Its linked time will
-            become available for another draft and will remain Billable.
+            {t(
+              "Delete the draft for {name}? Its linked time will become available for another draft and will remain Billable.",
+              { name: editor.clientName },
+            )}
           </p>
           <div className="modal-footer">
             <button
@@ -984,7 +1065,7 @@ export function Invoices({
               disabled={busy}
               onClick={() => setDeleteOpen(false)}
             >
-              Cancel
+              {t("Cancel")}
             </button>
             <button
               className="button primary"
@@ -1017,7 +1098,7 @@ export function Invoices({
                 }
               }}
             >
-              {busy ? "Deleting…" : "Delete draft"}
+              {busy ? t("Deleting…") : t("Delete draft")}
             </button>
           </div>
         </Dialog>

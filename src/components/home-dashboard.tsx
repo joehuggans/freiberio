@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useState } from "react";
 import {
@@ -10,9 +11,8 @@ import {
   ReceiptText,
   TrendingUp,
 } from "lucide-react";
+import { vatFrequencyOptions } from "@/lib/billing";
 import { dashboardPeriod, type DashboardData } from "@/lib/dashboard";
-import { formatRate } from "@/lib/billing";
-import { hours } from "@/lib/types";
 import { invoicePath, workspacePaths } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
 
@@ -23,14 +23,15 @@ export function HomeDashboard({
   name: string;
   refreshKey: number;
 }) {
+  const { t, errorText, dateLocale, formatRate, hours } = useLanguage();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [period, setPeriod] = useState<"month" | "year">("month");
   const [labels, setLabels] = useState({
-    month: "This month",
-    year: "This year",
-    zone: "your local timezone",
+    month: t("This month"),
+    year: t("This year"),
+    zone: t("your local timezone"),
   });
 
   useEffect(() => {
@@ -58,7 +59,7 @@ export function HomeDashboard({
         if (!active || request.signal.aborted) return;
         setData(body);
         setLabels({
-          month: now.toLocaleDateString("en-GB", {
+          month: now.toLocaleDateString(dateLocale, {
             month: "long",
             year: "numeric",
           }),
@@ -87,40 +88,44 @@ export function HomeDashboard({
       window.removeEventListener("focus", onRefresh);
       window.removeEventListener("storage", onRefresh);
     };
-  }, [refreshKey, attempt]);
+  }, [refreshKey, attempt, dateLocale]);
 
   const summary = data?.[period];
   return (
     <div className="home-dashboard">
       <header className="home-welcome">
         <div>
-          <span className="home-eyebrow">YOUR WORKSPACE</span>
-          <h1>Welcome back, {name.trim() || "there"}.</h1>
-          <p>Your work and billing at a glance.</p>
+          <span className="home-eyebrow">{t("YOUR WORKSPACE")}</span>
+          <h1>
+            {name.trim()
+              ? t("Welcome back, {name}.", { name: name.trim() })
+              : t("Welcome back.")}
+          </h1>
+          <p>{t("Your work and billing at a glance.")}</p>
         </div>
         <WorkspaceLink className="button primary" href={workspacePaths.tracker}>
-          <Clock3 size={18} aria-hidden="true" /> Track time
+          <Clock3 size={18} aria-hidden="true" /> {t("Track time")}
         </WorkspaceLink>
       </header>
 
       {error && (
         <div className="error-message home-error" role="alert">
           <span>
-            {error}
-            {data ? " The figures below may be out of date." : ""}
+            {errorText(error)}
+            {data ? t(" The figures below may be out of date.") : ""}
           </span>
           <button
             type="button"
             className="button small secondary"
             onClick={() => setAttempt((value) => value + 1)}
           >
-            Retry
+            {t("Retry")}
           </button>
         </div>
       )}
       {!data && !error && (
         <p className="home-loading" role="status">
-          Loading your overview…
+          {t("Loading your overview…")}
         </p>
       )}
 
@@ -133,12 +138,13 @@ export function HomeDashboard({
             >
               <header className="home-card-heading">
                 <h2 id="earnings-title">
-                  <TrendingUp size={19} aria-hidden="true" /> Estimated earnings
+                  <TrendingUp size={19} aria-hidden="true" />{" "}
+                  {t("Estimated earnings")}
                 </h2>
                 <div
                   className="home-period-switch"
                   role="group"
-                  aria-label="Earnings period"
+                  aria-label={t("Earnings period")}
                 >
                   {(["month", "year"] as const).map((value) => (
                     <button
@@ -147,12 +153,14 @@ export function HomeDashboard({
                       aria-pressed={period === value}
                       onClick={() => setPeriod(value)}
                     >
-                      This {value}
+                      {t(value === "month" ? "This month" : "This year")}
                     </button>
                   ))}
                 </div>
               </header>
-              <p className="home-period-label">{labels[period]} · before VAT</p>
+              <p className="home-period-label">
+                {labels[period]} {t("· before VAT")}
+              </p>
               <div className="home-amounts" aria-live="polite">
                 {summary.earnings.length ? (
                   summary.earnings.map(({ currencyCode, amountMinor }) => (
@@ -163,62 +171,68 @@ export function HomeDashboard({
                 ) : (
                   <strong className="home-no-earnings">
                     {summary.missingRateSeconds
-                      ? "Add hourly rates"
-                      : "No billable work yet"}
+                      ? t("Add hourly rates")
+                      : t("No billable work yet")}
                   </strong>
                 )}
               </div>
               <p className="home-muted">
-                {hours(summary.billableSeconds)} of completed billable work
+                {t("{time} of completed billable work", {
+                  time: hours(summary.billableSeconds),
+                })}
               </p>
               {summary.missingRateSeconds > 0 && (
                 <p className="home-rate-notice">
-                  {hours(summary.missingRateSeconds)} has no matching hourly
-                  rate and is excluded.{" "}
+                  {t("{time} has no matching hourly rate and is excluded.", {
+                    time: hours(summary.missingRateSeconds),
+                  })}{" "}
                   <WorkspaceLink href={workspacePaths.projects}>
-                    Review project rates{" "}
+                    {t("Review project rates")}{" "}
                     <ArrowRight size={14} aria-hidden="true" />
                   </WorkspaceLink>
                 </p>
               )}
               <p className="home-card-note">
-                Completed Billable and Billed time at current hourly rates,
-                rounded per project. This is an estimate; payments received
-                aren’t tracked yet.
+                {t(
+                  "Completed Billable and Billed time at current hourly rates, rounded per project. This is an estimate; payments received aren’t tracked yet.",
+                )}
               </p>
             </section>
 
             <section className="home-card" aria-labelledby="work-title">
               <header className="home-card-heading">
                 <h2 id="work-title">
-                  <Clock3 size={19} aria-hidden="true" /> Your work
+                  <Clock3 size={19} aria-hidden="true" /> {t("Your work")}
                 </h2>
                 <WorkspaceLink
                   className="home-text-link"
                   href={workspacePaths.reports}
                 >
-                  Reports <ArrowRight size={15} aria-hidden="true" />
+                  {t("Reports")} <ArrowRight size={15} aria-hidden="true" />
                 </WorkspaceLink>
               </header>
               <dl className="home-work-stats">
                 <div>
-                  <dt>Tracked this month</dt>
+                  <dt>{t("Tracked this month")}</dt>
                   <dd>{hours(data.month.trackedSeconds)}</dd>
                 </div>
                 <div>
-                  <dt>Billable this month</dt>
+                  <dt>{t("Billable this month")}</dt>
                   <dd>{hours(data.month.billableSeconds)}</dd>
                 </div>
                 <div>
                   <dt>
-                    Ready to invoice <small>All dates · not in a draft</small>
+                    {t("Ready to invoice")}{" "}
+                    <small>{t("All dates · not in a draft")}</small>
                   </dt>
                   <dd>{hours(data.readyToInvoice.seconds)}</dd>
                 </div>
               </dl>
               <p className="home-card-note">
-                Completed entries only. Month and year totals use the entry’s
-                start date in {labels.zone}.
+                {t(
+                  "Completed entries only. Month and year totals use the entry’s start date in {zone}.",
+                  { zone: labels.zone },
+                )}
               </p>
             </section>
           </div>
@@ -227,20 +241,21 @@ export function HomeDashboard({
             <section className="home-card" aria-labelledby="drafts-title">
               <header className="home-card-heading">
                 <h2 id="drafts-title">
-                  <ReceiptText size={19} aria-hidden="true" /> Draft invoices{" "}
+                  <ReceiptText size={19} aria-hidden="true" />{" "}
+                  {t("Draft invoices")}{" "}
                   <span className="count-badge">{data.draftCount}</span>
                 </h2>
                 <WorkspaceLink
                   className="home-text-link"
                   href={workspacePaths.invoices}
                 >
-                  View all <ArrowRight size={15} aria-hidden="true" />
+                  {t("View all")} <ArrowRight size={15} aria-hidden="true" />
                 </WorkspaceLink>
               </header>
               {data.drafts.length ? (
                 <>
                   <div className="home-draft-totals">
-                    <span>All drafts · before VAT</span>
+                    <span>{t("All drafts · before VAT")}</span>
                     {data.draftTotals.map(({ currencyCode, subtotalMinor }) => (
                       <strong key={currencyCode}>
                         {formatRate(subtotalMinor, currencyCode)}
@@ -254,13 +269,13 @@ export function HomeDashboard({
                           <span className="home-draft-client">
                             <strong>{draft.clientName}</strong>
                             <small>
-                              Updated{" "}
+                              {t("Updated")}{" "}
                               {new Date(draft.updatedAt).toLocaleDateString(
-                                "en-GB",
+                                dateLocale,
                                 { day: "numeric", month: "short" },
                               )}
                               {draft.totalMinor == null
-                                ? " · VAT incomplete"
+                                ? t(" · VAT incomplete")
                                 : ""}
                             </small>
                           </span>
@@ -269,7 +284,7 @@ export function HomeDashboard({
                               draft.subtotalMinor,
                               draft.currencyCode,
                             )}
-                            <small>before VAT</small>
+                            <small>{t("before VAT")}</small>
                           </span>
                           <ArrowRight size={16} aria-hidden="true" />
                         </WorkspaceLink>
@@ -277,22 +292,28 @@ export function HomeDashboard({
                     ))}
                   </ul>
                   <p className="home-card-note">
-                    Your{" "}
-                    {data.drafts.length < data.draftCount
-                      ? "5 most recently updated"
-                      : "saved"}{" "}
-                    drafts. Draft amounts are provisional and aren’t payments
-                    received.
+                    {t(
+                      data.drafts.length < data.draftCount
+                        ? "Your 5 most recently updated drafts. Draft amounts are provisional and aren’t payments received."
+                        : "Your saved drafts. Draft amounts are provisional and aren’t payments received.",
+                    )}
                   </p>
                 </>
               ) : (
                 <div className="home-empty">
                   <ReceiptText size={30} aria-hidden="true" />
-                  <h3>No drafts waiting</h3>
+                  <h3>{t("No drafts waiting")}</h3>
                   <p>
                     {data.readyToInvoice.count
-                      ? `${data.readyToInvoice.count} billable time ${data.readyToInvoice.count === 1 ? "entry is" : "entries are"} ready to add to an invoice.`
-                      : "Turn your billable work into an invoice when you’re ready."}
+                      ? t(
+                          data.readyToInvoice.count === 1
+                            ? "{count} billable time entry is ready to add to an invoice."
+                            : "{count} billable time entries are ready to add to an invoice.",
+                          { count: data.readyToInvoice.count },
+                        )
+                      : t(
+                          "Turn your billable work into an invoice when you’re ready.",
+                        )}
                   </p>
                 </div>
               )}
@@ -300,19 +321,19 @@ export function HomeDashboard({
                 className="button secondary home-new-draft"
                 href="/invoices/new"
               >
-                <Plus size={17} aria-hidden="true" /> New draft invoice
+                <Plus size={17} aria-hidden="true" /> {t("New draft invoice")}
               </WorkspaceLink>
             </section>
 
             <section className="home-card" aria-labelledby="tax-title">
               <header className="home-card-heading">
                 <h2 id="tax-title">
-                  <CalendarDays size={19} aria-hidden="true" /> Tax date
-                  reminders
+                  <CalendarDays size={19} aria-hidden="true" />{" "}
+                  {t("Tax date reminders")}
                 </h2>
               </header>
               <p className="home-muted">
-                The next standard date for VAT and income tax.
+                {t("The next standard date for VAT and income tax.")}
               </p>
               <p className="home-muted">
                 {data.vatFrequency === "NOT_SET" ? (
@@ -321,16 +342,22 @@ export function HomeDashboard({
                       href="/business-profile"
                       className="home-text-link"
                     >
-                      Set your VAT frequency
+                      {t("Set your VAT frequency")}
                     </WorkspaceLink>{" "}
-                    to include VAT reminders.
+                    {t("to include VAT reminders.")}
                   </>
                 ) : (
                   <WorkspaceLink
                     href="/business-profile"
                     className="home-text-link"
                   >
-                    VAT frequency: {data.vatFrequency.toLowerCase()}
+                    {t("VAT frequency: {frequency}", {
+                      frequency: t(
+                        vatFrequencyOptions.find(
+                          (option) => option.value === data.vatFrequency,
+                        )!.label,
+                      ),
+                    })}
                   </WorkspaceLink>
                 )}
               </p>
@@ -340,7 +367,7 @@ export function HomeDashboard({
                     <time dateTime={reminder.date}>
                       {new Date(
                         `${reminder.date}T00:00:00Z`,
-                      ).toLocaleDateString("en-GB", {
+                      ).toLocaleDateString(dateLocale, {
                         day: "numeric",
                         month: "short",
                         year: "numeric",
@@ -354,26 +381,31 @@ export function HomeDashboard({
                       href={reminder.source}
                       target="_blank"
                       rel="noopener noreferrer"
-                      aria-label={`Official guidance for ${reminder.title} (German, opens in a new tab)`}
+                      aria-label={t(
+                        "Official guidance for {title} (German, opens in a new tab)",
+                        { title: reminder.title },
+                      )}
                     >
-                      Official guidance{" "}
+                      {t("Official guidance")}{" "}
                       <ExternalLink size={13} aria-hidden="true" />
                     </a>
                   </li>
                 ))}
               </ul>
               <p className="home-card-note">
-                Weekends and nationwide holidays are accounted for. Regional
-                holidays and individual notices can change dates. A{" "}
+                {t(
+                  "Weekends and nationwide holidays are accounted for. Regional holidays and individual notices can change dates. A",
+                )}{" "}
                 <a
                   href="https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Dauerfristverlängerung
+                  {t("Dauerfristverlängerung")}
                 </a>{" "}
-                shifts VAT advance deadlines by one month. These are general
-                reminders, not a record of what you’ve filed or paid.
+                {t(
+                  "shifts VAT advance deadlines by one month. These are general reminders, not a record of what you’ve filed or paid.",
+                )}
               </p>
             </section>
           </div>

@@ -5,7 +5,7 @@ Updated: 13 December 2026. **Early development — not ready for use or deployme
 ## Product decisions to preserve
 
 - Freiberio is free, open-source time tracking and invoicing for freelancers in Germany, with clients worldwide. The repository is `https://github.com/joehuggans/freiberio`; the intended domain is `freiberio.de`. Keep the existing GPL-3.0-only licence.
-- Keep the interface in English for now; German localisation comes later. Do not frame the product around one foreign client country.
+- English and German are the only supported languages. All future features must include both translations; see [the translation guide](translations.md). Do not frame the product around one foreign client country.
 - Use the existing sans-serif typography, blue light/dark palettes, icon theme toggle and device theme default. Keep logged-in text functional.
 - The owner requires complete invoice PDF export before the first deployment. Homepage PDF wording describes the intended launch, not an implemented capability.
 - Public installation and deployment instructions are deliberately deferred. Paid hosted services, donations and bank integration are possibilities, not agreed product or licensing changes.
@@ -126,7 +126,7 @@ ddev exec npm run typecheck
 ddev exec npm run build
 ```
 
-`npm run test:integration` chains workspace, invoice, routing and dashboard API/page suites. Run it only against a controlled local development/test environment with the app on port 3000 and the intended local database. The suites create fictional isolated accounts and remove their own fixtures; they are not read-only. The dashboard suite specifically requires the local DDEV database hostname; production-database guards for the other suites and a disposable CI database are still backlog items.
+`npm run test:integration` chains workspace, invoice, routing, dashboard and localization API/page suites. Run it only against a controlled local development/test environment with the app on port 3000 and the intended local database. The suites create fictional isolated accounts and remove their own fixtures; they are not read-only. The dashboard and localization suites specifically require the local DDEV database hostname; production-database guards for the other suites and a disposable CI database are still backlog items.
 
 ```sh
 ddev exec npm run test:integration
@@ -138,6 +138,7 @@ The current CI check is `Version, tests and build`. It runs version validation, 
 
 Verified on 13 December 2026:
 
+- English/German localization: all 43 unit tests, five integration suites, version validation, type checking and production build passed. Checks cover language negotiation, cookie precedence, catalogue placeholders, formatting, server HTML/metadata, manifest, 404s, translated CSV headings/statuses with unchanged user data, and tax reminders with identical dates. Browser checks at 360×640 dark and 1280×900 light confirmed remembered selection, translated VAT controls/errors, preserved unsaved profile/invoice edits across language changes, saved draft reload, logo navigation and cancellation, and no horizontal overflow or browser errors. The fictional preview account and records were removed. The site meta title names freelancers in Germany in both languages; the logo links Home using the existing navigation guard.
 - Reminder selection now keeps one upcoming obligation per tax, so the 11 January 2027 VAT deadline appears alongside the 10 March 2027 quarterly income-tax advance. All 36 unit tests, dashboard integration checks, version validation, type checking and the production build passed. Regression cases cover shared due dates, annual returns for both taxes and independent rollover after Berlin midnight.
 - VAT-frequency follow-up: all 35 unit tests, version validation, type checking, production build and dashboard integration checks passed. Coverage includes monthly/quarterly/yearly selection, annual VAT returns, Berlin due-day boundaries, saving/reloading all choices, invalid values, omitted-field preservation and workspace isolation. Browser checks at 1280×900 light and 360×640 dark confirmed dropdown descriptions and keyboard selection, saved Quarterly after reload, Yearly selection, no Germany tag, no horizontal overflow and no browser errors. The fictional preview account and helper were removed afterwards.
 - All 33 unit tests passed, including the reload/history regression, earnings calculations, Berlin/DST reporting boundaries, tax-date rollover/holiday handling, palette allocation/validation and at least 4.5:1 contrast for all 12 presets and sampled custom colours across the RGB spectrum on the background, panel and raised surfaces in both themes.
@@ -163,4 +164,4 @@ For browser checks on this workstation, obtain the bundled `chrome-devtools` CLI
 3. Complete the deferred production privacy/security work, including secret scanning, log review, server-only boundaries, isolated integration CI, dependency review and private backups. See [the security backlog](development-backlog.md); unchecked tasks are not implemented safeguards.
 4. Configure CloudPanel and an owner-approved GitHub production deployment workflow. The protected environment was configured previously, but no deployment workflow or live environment secrets are configured in this work. Recheck repository settings before relying on them.
    Agree and implement reproducible database initialization before deployment or fresh installations; SQL migrations are currently local-only at the owner's request.
-5. Later: payments/reconciliation, expenses, imports, VAT/EÜR exports, German localisation and optional bank integration. Do not add a closed-source split or subscription system without a separate product decision.
+5. Later: payments/reconciliation, expenses, imports, VAT/EÜR exports and optional bank integration. All of these must support English and German. Do not add a closed-source split or subscription system without a separate product decision.

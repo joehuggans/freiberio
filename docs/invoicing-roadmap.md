@@ -1,6 +1,6 @@
 # Invoicing decisions and next steps
 
-Recorded: 13 December 2026. Interface remains English; German localisation is planned later.
+Recorded: 13 December 2026. The interface supports English and German; all future invoicing work must support both. See [the translation guide](translations.md).
 
 ## Confirmed workflow
 

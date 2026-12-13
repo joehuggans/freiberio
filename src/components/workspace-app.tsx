@@ -1,4 +1,5 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import {
   workspacePaths,
@@ -47,11 +48,11 @@ import {
   type Status,
   statusLabels,
   formatDuration,
-  hours,
   localDate,
 } from "@/lib/types";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
+import { LanguageSwitcher } from "./language-switcher";
 import { TimeEntryBar, type TimeEntryMode } from "./time-entry-bar";
 import { SelectField } from "./select-field";
 import { Dialog } from "./dialog";
@@ -60,7 +61,7 @@ import { BusinessProfileForm } from "./business-profile";
 import { Invoices } from "./invoices";
 import { ReportIssueDialog } from "./report-issue";
 import { HomeDashboard } from "./home-dashboard";
-import { effectiveRate, formatRate } from "@/lib/billing";
+import { effectiveRate } from "@/lib/billing";
 import { projectColorCss } from "@/lib/project-colors";
 type Tab = WorkspaceSection;
 type Modal =
@@ -76,7 +77,7 @@ const nav = [
   { id: "projects" as const, label: "Projects", Icon: FolderKanban },
   { id: "clients" as const, label: "Clients", Icon: Users },
   { id: "business" as const, label: "Business profile", Icon: Building2 },
-];
+] as const;
 const titles = {
   home: "Home",
   tracker: "Time tracker",
@@ -85,7 +86,7 @@ const titles = {
   projects: "Projects",
   clients: "Clients",
   business: "Business profile",
-};
+} as const;
 const emptyFilters = {
   q: "",
   project: "",
@@ -107,6 +108,7 @@ export function WorkspaceApp({
   invoiceId?: string;
   newInvoice?: boolean;
 }) {
+  const { t, errorText, dateLocale, formatRate, hours } = useLanguage();
   const router = useRouter();
   const navigation = useNavigationGuard();
   const [data, setData] = useState<Data | null>(null),
@@ -129,8 +131,11 @@ export function WorkspaceApp({
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const reportIssueTrigger = useRef<HTMLButtonElement>(null);
-  useUnsavedChanges(profileDirty, "Discard unsaved business profile changes?");
-  useUnsavedChanges(invoiceDirty, "Discard unsaved invoice draft changes?");
+  useUnsavedChanges(
+    profileDirty,
+    t("Discard unsaved business profile changes?"),
+  );
+  useUnsavedChanges(invoiceDirty, t("Discard unsaved invoice draft changes?"));
   useEffect(() => {
     try {
       const saved = localStorage.getItem(entryModeStorageKey);
@@ -234,8 +239,8 @@ export function WorkspaceApp({
   useEffect(() => {
     document.title = running
       ? `${formatDuration(runningSeconds)} · Freiberio`
-      : `Freiberio · ${titles[tab]}`;
-  }, [running, runningSeconds, tab]);
+      : `Freiberio · ${t(titles[tab])}`;
+  }, [running, runningSeconds, tab, t]);
   const open = (m: Modal) => {
     setError("");
     setModal(m);
@@ -305,7 +310,7 @@ export function WorkspaceApp({
     return acc;
   }, {});
   const time = (iso: string) =>
-    new Date(iso).toLocaleTimeString(undefined, {
+    new Date(iso).toLocaleTimeString(dateLocale, {
       hour: "2-digit",
       minute: "2-digit",
       hour12: false,
@@ -316,10 +321,10 @@ export function WorkspaceApp({
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
     return iso === today
-      ? "Today"
+      ? t("Today")
       : iso === localDate(yesterday)
-        ? "Yesterday"
-        : d.toLocaleDateString(undefined, {
+        ? t("Yesterday")
+        : d.toLocaleDateString(dateLocale, {
             weekday: "short",
             day: "numeric",
             month: "short",
@@ -360,7 +365,7 @@ export function WorkspaceApp({
         <input
           className="row-check"
           type="checkbox"
-          aria-label={`Select ${e.description}`}
+          aria-label={t("Select {description}", { description: e.description })}
           disabled={!e.endedAt || !!e.invoiceLine}
           checked={selected.includes(e.id)}
           onChange={(ev) =>
@@ -406,10 +411,10 @@ export function WorkspaceApp({
           {e.invoiceLine && (
             <WorkspaceLink
               className="invoice-entry-link"
-              title="Open the draft containing this time"
+              title={t("Open the draft containing this time")}
               href={invoicePath(e.invoiceLine.invoiceId)}
             >
-              In draft
+              {t("In draft")}
             </WorkspaceLink>
           )}
         </div>
@@ -418,18 +423,19 @@ export function WorkspaceApp({
         className={`status-badge ${e.status.toLowerCase()}`}
         title={
           e.invoiceLine
-            ? "Remove this time from its draft to change its billing status"
-            : "Edit billing status"
+            ? t("Remove this time from its draft to change its billing status")
+            : t("Edit billing status")
         }
         disabled={!!e.invoiceLine}
         onClick={() => open({ kind: "entry", item: e })}
       >
-        {e.status === "BILLED" && <Check size={12} />} {statusLabels[e.status]}
+        {e.status === "BILLED" && <Check size={12} />}{" "}
+        {t(statusLabels[e.status])}
       </button>
       <div className="entry-times">
         {report && (
           <span className="entry-date">
-            {new Date(e.startedAt).toLocaleDateString(undefined, {
+            {new Date(e.startedAt).toLocaleDateString(dateLocale, {
               day: "numeric",
               month: "short",
             })}
@@ -437,13 +443,13 @@ export function WorkspaceApp({
         )}
         <span>
           {time(e.startedAt)} <span className="time-dash">–</span>{" "}
-          {e.endedAt ? time(e.endedAt) : "Now"}
+          {e.endedAt ? time(e.endedAt) : t("Now")}
         </span>
         {e.endedAt &&
           localDate(new Date(e.startedAt)) !==
             localDate(new Date(e.endedAt)) && (
             <span className="entry-date">
-              Ends {new Date(e.endedAt).toLocaleDateString()}
+              {t("Ends")} {new Date(e.endedAt).toLocaleDateString(dateLocale)}
             </span>
           )}
       </div>
@@ -465,8 +471,10 @@ export function WorkspaceApp({
               e.project.archived ||
               e.project.client.archived
             }
-            title="Start a new timer for this work"
-            aria-label={`Continue ${e.description}`}
+            title={t("Start a new timer for this work")}
+            aria-label={t("Continue {description}", {
+              description: e.description,
+            })}
             onClick={() =>
               void mutate({
                 action: "start",
@@ -483,8 +491,8 @@ export function WorkspaceApp({
           <button
             className="icon-button stop-icon"
             disabled={busy}
-            title="Stop timer"
-            aria-label="Stop this timer"
+            title={t("Stop timer")}
+            aria-label={t("Stop this timer")}
             onClick={() => void mutate({ action: "stop", id: e.id })}
           >
             <Square size={15} />
@@ -494,11 +502,11 @@ export function WorkspaceApp({
           className="icon-button"
           title={
             e.invoiceLine
-              ? "Remove this time from its draft before editing"
-              : "Edit entry"
+              ? t("Remove this time from its draft before editing")
+              : t("Edit entry")
           }
           disabled={!!e.invoiceLine}
-          aria-label={`Edit ${e.description}`}
+          aria-label={t("Edit {description}", { description: e.description })}
           onClick={() => open({ kind: "entry", item: e })}
         >
           <Pencil size={15} />
@@ -507,11 +515,11 @@ export function WorkspaceApp({
           className="icon-button danger-hover"
           title={
             e.invoiceLine
-              ? "Remove this time from its draft before deleting"
-              : "Delete entry"
+              ? t("Remove this time from its draft before deleting")
+              : t("Delete entry")
           }
           disabled={!!e.invoiceLine}
-          aria-label={`Delete ${e.description}`}
+          aria-label={t("Delete {description}", { description: e.description })}
           onClick={() => open({ kind: "delete", item: e })}
         >
           <Trash2 size={15} />
@@ -523,13 +531,16 @@ export function WorkspaceApp({
     data && data.count > 50 ? (
       <div className="pagination">
         <span>
-          {(page - 1) * 50 + 1}–{Math.min(page * 50, data.count)} of{" "}
-          {data.count} entries
+          {t("{start}–{end} of {count} entries", {
+            start: (page - 1) * 50 + 1,
+            end: Math.min(page * 50, data.count),
+            count: data.count,
+          })}
         </span>
         <div>
           <button
             className="icon-button"
-            aria-label="Previous page"
+            aria-label={t("Previous page")}
             disabled={page === 1}
             onClick={() => {
               setPage((p) => p - 1);
@@ -538,10 +549,10 @@ export function WorkspaceApp({
           >
             <ChevronLeft size={18} />
           </button>
-          <span>Page {page}</span>
+          <span>{t("Page {page}", { page })}</span>
           <button
             className="icon-button"
-            aria-label="Next page"
+            aria-label={t("Next page")}
             disabled={page * 50 >= data.count}
             onClick={() => {
               setPage((p) => p + 1);
@@ -567,7 +578,7 @@ export function WorkspaceApp({
               onNavigate={() => setMobile(false)}
             >
               <Icon size={19} />
-              <span>{label}</span>
+              <span>{t(label)}</span>
               {id === "tracker" && running && <span className="running-dot" />}
               {id === "projects" && <small>{activeProjects.length}</small>}
               {id === "clients" && <small>{activeClients.length}</small>}
@@ -583,7 +594,7 @@ export function WorkspaceApp({
             onClick={() => setReportIssueOpen(true)}
           >
             <Bug size={19} aria-hidden="true" />
-            <span>Report an issue</span>
+            <span>{t("Report an issue")}</span>
           </button>
           <div className="account">
             <span className="user-avatar">
@@ -595,8 +606,8 @@ export function WorkspaceApp({
             </span>
             <button
               className="icon-button"
-              aria-label="Sign out"
-              title="Sign out"
+              aria-label={t("Sign out")}
+              title={t("Sign out")}
               onClick={async () => {
                 if (busy || !navigation.confirmLeave()) return;
                 setBusy(true);
@@ -619,7 +630,7 @@ export function WorkspaceApp({
       {mobile && (
         <button
           className="mobile-backdrop"
-          aria-label="Close navigation"
+          aria-label={t("Close navigation")}
           onClick={() => setMobile(false)}
         />
       )}
@@ -628,7 +639,7 @@ export function WorkspaceApp({
           <div>
             <button
               className="icon-button mobile-menu"
-              aria-label="Open navigation"
+              aria-label={t("Open navigation")}
               onClick={() => setMobile(true)}
             >
               <Menu size={20} />
@@ -636,7 +647,7 @@ export function WorkspaceApp({
             <span className="top-date">
               <CalendarDays size={15} />
               {now
-                ? new Date(now).toLocaleDateString(undefined, {
+                ? new Date(now).toLocaleDateString(dateLocale, {
                     weekday: "short",
                     day: "numeric",
                     month: "short",
@@ -648,8 +659,8 @@ export function WorkspaceApp({
           <div className="topbar-actions">
             <button
               className="icon-button"
-              aria-label="Refresh workspace"
-              title="Refresh workspace"
+              aria-label={t("Refresh workspace")}
+              title={t("Refresh workspace")}
               disabled={loading || busy}
               onClick={() => {
                 setError("");
@@ -658,13 +669,14 @@ export function WorkspaceApp({
             >
               <RotateCcw size={18} />
             </button>
+            <LanguageSwitcher />
             <ThemeToggle />
           </div>
         </header>
         <main className="main-content">
           {tab !== "home" && (
             <div className="page-heading">
-              <h1>{titles[tab]}</h1>
+              <h1>{t(titles[tab])}</h1>
               {tab === "tracker" ||
               tab === "business" ||
               tab === "invoices" ? null : tab === "reports" ? (
@@ -673,7 +685,7 @@ export function WorkspaceApp({
                   href={"/api/workspace?" + query + "&export=csv"}
                 >
                   <Download size={17} />
-                  Export CSV
+                  {t("Export CSV")}
                 </a>
               ) : (
                 <button
@@ -684,17 +696,17 @@ export function WorkspaceApp({
                   }
                 >
                   <Plus size={17} />
-                  Add {tab === "projects" ? "project" : "client"}
+                  {t(tab === "projects" ? "Add project" : "Add client")}
                 </button>
               )}
             </div>
           )}
           {error && !modal && (
             <div className="error-message workspace-error" role="alert">
-              {error}
+              {errorText(error)}
               <button
                 className="icon-button"
-                aria-label="Dismiss error"
+                aria-label={t("Dismiss error")}
                 onClick={() => setError("")}
               >
                 <X size={16} />
@@ -705,7 +717,7 @@ export function WorkspaceApp({
             <HomeDashboard name={user.name} refreshKey={refreshKey} />
           )}
           {tab === "invoices" && !data && (
-            <p role="status">Loading workspace…</p>
+            <p role="status">{t("Loading workspace…")}</p>
           )}
           {tab === "invoices" && data && (
             <Invoices
@@ -746,7 +758,7 @@ export function WorkspaceApp({
               />
               <div className="tracker-summary">
                 <div>
-                  <span>Today</span>
+                  <span>{t("Today")}</span>
                   <strong>
                     {hours(
                       (data?.todaySeconds || 0) +
@@ -760,7 +772,7 @@ export function WorkspaceApp({
                   </strong>
                 </div>
                 <div>
-                  <span>This week</span>
+                  <span>{t("This week")}</span>
                   <strong>
                     {hours(
                       (data?.weekSeconds || 0) +
@@ -782,13 +794,13 @@ export function WorkspaceApp({
                   <div>
                     <h2>
                       {!activeClients.length
-                        ? "Add your first client"
-                        : "Add your first project"}
+                        ? t("Add your first client")
+                        : t("Add your first project")}
                     </h2>
                     <p>
                       {!activeClients.length
-                        ? "Create a client and project before adding time."
-                        : "Time entries must be assigned to a project."}
+                        ? t("Create a client and project before adding time.")
+                        : t("Time entries must be assigned to a project.")}
                     </p>
                   </div>
                   <button
@@ -800,16 +812,18 @@ export function WorkspaceApp({
                     }
                   >
                     <Plus size={17} />
-                    {!activeClients.length ? "Add a client" : "Add a project"}
+                    {!activeClients.length
+                      ? t("Add a client")
+                      : t("Add a project")}
                   </button>
                 </section>
               )}
               <div className="section-heading">
                 <h2>
-                  Your time entries{" "}
+                  {t("Your time entries")}{" "}
                   <span className="count-badge">{data?.count || 0}</span>
                 </h2>
-                <span>{loading ? "Updating…" : "Most recent first"}</span>
+                <span>{loading ? t("Updating…") : t("Most recent first")}</span>
               </div>
               {entries.length ? (
                 Object.entries(grouped).map(([date, list]) => (
@@ -817,7 +831,7 @@ export function WorkspaceApp({
                     <header>
                       <h3>{dateLabel(date)}</h3>
                       <span>
-                        {data && data.count > 50 ? "Shown" : "Total"}{" "}
+                        {data && data.count > 50 ? t("Shown") : t("Total")}{" "}
                         <strong>
                           {formatDuration(
                             list.reduce(
@@ -841,9 +855,13 @@ export function WorkspaceApp({
                 <Empty
                   icon={<Clock3 size={27} />}
                   title={
-                    loading ? "Loading your workspace…" : "No time entries"
+                    loading
+                      ? t("Loading your workspace…")
+                      : t("No time entries")
                   }
-                  text="Use the entry bar above to add time or start a timer."
+                  text={t(
+                    "Use the entry bar above to add time or start a timer.",
+                  )}
                 />
               )}
               {pagination}
@@ -855,52 +873,54 @@ export function WorkspaceApp({
                 <div className="filter-top">
                   <span>
                     <SlidersHorizontal size={17} />
-                    Filter your time
+                    {t("Filter your time")}
                   </span>
                   <div>
                     <button onClick={() => quickRange("week")}>
-                      This week
+                      {t("This week")}
                     </button>
                     <button onClick={() => quickRange("month")}>
-                      This month
+                      {t("This month")}
                     </button>
-                    <button onClick={() => quickRange("all")}>All time</button>
+                    <button onClick={() => quickRange("all")}>
+                      {t("All time")}
+                    </button>
                   </div>
                 </div>
                 <div className="filter-grid">
                   <label className="search-label">
-                    Description
+                    {t("Description")}
                     <div className="search-input">
                       <Search size={16} />
                       <input
-                        placeholder="Search descriptions"
+                        placeholder={t("Search descriptions")}
                         value={filters.q}
                         onChange={(e) => updateFilter("q", e.target.value)}
                       />
                     </div>
                   </label>
                   <label>
-                    Client
+                    {t("Client")}
                     <SelectField
-                      aria-label="Client"
+                      aria-label={t("Client")}
                       searchable
                       value={filters.client}
                       onChange={(value) => updateFilter("client", value)}
                       options={[
-                        { value: "", label: "All clients" },
+                        { value: "", label: t("All clients") },
                         ...clients.map((c) => ({ value: c.id, label: c.name })),
                       ]}
                     />
                   </label>
                   <label>
-                    Project
+                    {t("Project")}
                     <SelectField
-                      aria-label="Project"
+                      aria-label={t("Project")}
                       searchable
                       value={filters.project}
                       onChange={(value) => updateFilter("project", value)}
                       options={[
-                        { value: "", label: "All projects" },
+                        { value: "", label: t("All projects") },
                         ...projects
                           .filter(
                             (p) =>
@@ -911,33 +931,33 @@ export function WorkspaceApp({
                     />
                   </label>
                   <label>
-                    Billable
+                    {t("Billable")}
                     <SelectField
-                      aria-label="Billable"
+                      aria-label={t("Billable")}
                       value={filters.billable}
                       onChange={(value) => updateFilter("billable", value)}
                       options={[
-                        { value: "", label: "All time" },
-                        { value: "yes", label: "Billable" },
-                        { value: "no", label: "Non-billable" },
+                        { value: "", label: t("All time") },
+                        { value: "yes", label: t("Billable") },
+                        { value: "no", label: t("Non-billable") },
                       ]}
                     />
                   </label>
                   <label>
-                    Billing status
+                    {t("Billing status")}
                     <SelectField
-                      aria-label="Billing status"
+                      aria-label={t("Billing status")}
                       value={filters.status}
                       onChange={(value) => updateFilter("status", value)}
                       options={[
-                        { value: "", label: "Any status" },
-                        { value: "UNBILLED", label: statusLabels.UNBILLED },
-                        { value: "BILLED", label: statusLabels.BILLED },
+                        { value: "", label: t("Any status") },
+                        { value: "UNBILLED", label: t(statusLabels.UNBILLED) },
+                        { value: "BILLED", label: t(statusLabels.BILLED) },
                       ]}
                     />
                   </label>
                   <label>
-                    From
+                    {t("From")}
                     <input
                       type="date"
                       value={filters.from}
@@ -945,7 +965,7 @@ export function WorkspaceApp({
                     />
                   </label>
                   <label>
-                    To
+                    {t("To")}
                     <input
                       type="date"
                       value={filters.to}
@@ -960,38 +980,38 @@ export function WorkspaceApp({
                       setSelected([]);
                     }}
                   >
-                    Clear filters
+                    {t("Clear filters")}
                   </button>
                 </div>
               </section>
               <div className="report-cards">
                 <Metric
-                  label="Total tracked"
+                  label={t("Total tracked")}
                   value={hours(total)}
-                  note="Completed time"
+                  note={t("Completed time")}
                 />
                 <Metric
-                  label="Billable"
+                  label={t("Billable")}
                   value={hours((totals.UNBILLED || 0) + (totals.BILLED || 0))}
-                  note="Includes billed time"
+                  note={t("Includes billed time")}
                 />
                 <Metric
-                  label="Ready to bill"
+                  label={t("Ready to bill")}
                   value={hours(totals.UNBILLED || 0)}
-                  note="Billable, not yet billed"
+                  note={t("Billable, not yet billed")}
                   accent
                 />
                 <Metric
-                  label="Already billed"
+                  label={t("Already billed")}
                   value={hours(totals.BILLED || 0)}
-                  note="Marked as billed"
+                  note={t("Marked as billed")}
                 />
               </div>
               {!!data?.projectTotals.length && (
                 <section className="project-breakdown">
                   <div className="section-heading">
-                    <h2>Time by project</h2>
-                    <span>Top 5 · completed time</span>
+                    <h2>{t("Time by project")}</h2>
+                    <span>{t("Top 5 · completed time")}</span>
                   </div>
                   {data.projectTotals.slice(0, 5).map((g) => {
                     const p = projects.find((p) => p.id === g.projectId);
@@ -1016,11 +1036,13 @@ export function WorkspaceApp({
               )}
               <div className="section-heading">
                 <h2>
-                  Detailed entries{" "}
+                  {t("Detailed entries")}{" "}
                   <span className="count-badge">{data?.count || 0}</span>
                 </h2>
                 <span>
-                  {loading ? "Updating…" : "Dates follow entry start time"}
+                  {loading
+                    ? t("Updating…")
+                    : t("Dates follow entry start time")}
                 </span>
               </div>
               <div className="report-table">
@@ -1028,7 +1050,9 @@ export function WorkspaceApp({
                   <label className="check-label">
                     <input
                       type="checkbox"
-                      aria-label="Select all completed entries on this page"
+                      aria-label={t(
+                        "Select all completed entries on this page",
+                      )}
                       checked={
                         !!visibleCompleted.length &&
                         visibleCompleted.every((id) => selected.includes(id))
@@ -1038,8 +1062,8 @@ export function WorkspaceApp({
                       }
                     />
                     {selected.length
-                      ? `${selected.length} selected`
-                      : "Select entries"}
+                      ? t("{count} selected", { count: selected.length })
+                      : t("Select entries")}
                   </label>
                   {!!selected.length && (
                     <div>
@@ -1058,7 +1082,7 @@ export function WorkspaceApp({
                         }}
                       >
                         <Check size={14} />
-                        Mark billed
+                        {t("Mark billed")}
                       </button>
                       <button
                         className="button small secondary"
@@ -1074,7 +1098,7 @@ export function WorkspaceApp({
                             setSelected([]);
                         }}
                       >
-                        Mark billable
+                        {t("Mark billable")}
                       </button>
                       <button
                         className="button small secondary"
@@ -1090,7 +1114,7 @@ export function WorkspaceApp({
                             setSelected([]);
                         }}
                       >
-                        Non-billable
+                        {t("Non-billable")}
                       </button>
                     </div>
                   )}
@@ -1100,18 +1124,21 @@ export function WorkspaceApp({
                 ) : (
                   <Empty
                     icon={<Search size={25} />}
-                    title="No time entries found."
-                    text="Try a wider date range or clear your filters."
+                    title={t("No time entries found.")}
+                    text={t("Try a wider date range or clear your filters.")}
                   />
                 )}
               </div>
               {pagination}
               <p className="field-note report-note">
-                Totals include completed entries only. Dates and times use{" "}
-                {now
-                  ? Intl.DateTimeFormat().resolvedOptions().timeZone
-                  : "your local timezone"}
-                . CSV timestamps are UTC.
+                {t(
+                  "Totals include completed entries only. Dates and times use {zone}. CSV timestamps are UTC.",
+                  {
+                    zone: now
+                      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+                      : t("your local timezone"),
+                  },
+                )}
               </p>
             </>
           )}
@@ -1121,8 +1148,14 @@ export function WorkspaceApp({
                 <div className="search-input">
                   <Search size={17} />
                   <input
-                    aria-label={`Search ${tab}`}
-                    placeholder={`Search ${tab}…`}
+                    aria-label={t(
+                      tab === "projects" ? "Search projects" : "Search clients",
+                    )}
+                    placeholder={t(
+                      tab === "projects"
+                        ? "Search projects…"
+                        : "Search clients…",
+                    )}
                     value={manageSearch}
                     onChange={(e) => setManageSearch(e.target.value)}
                   />
@@ -1133,7 +1166,7 @@ export function WorkspaceApp({
                     checked={archived}
                     onChange={(e) => setArchived(e.target.checked)}
                   />
-                  Show archived
+                  {t("Show archived")}
                 </label>
               </div>
               {tab === "clients" ? (
@@ -1159,7 +1192,7 @@ export function WorkspaceApp({
                             {c.name}
                             {c.archived && (
                               <span className="status-badge non_billable">
-                                Archived
+                                {t("Archived")}
                               </span>
                             )}
                           </h2>
@@ -1183,21 +1216,40 @@ export function WorkspaceApp({
                             return (
                               <p>
                                 {rate
-                                  ? `${formatRate(rate.amount, c.billingCurrency)} / hour · ${rate.source === "client" ? "Client rate" : "Business default"} · excluding VAT`
-                                  : "Rate not set"}
+                                  ? t(
+                                      "{rate} / hour · {source} · excluding VAT",
+                                      {
+                                        rate: formatRate(
+                                          rate.amount,
+                                          c.billingCurrency,
+                                        ),
+                                        source: t(
+                                          rate.source === "client"
+                                            ? "Client rate"
+                                            : "Business default",
+                                        ),
+                                      },
+                                    )
+                                  : t("Rate not set")}
                               </p>
                             );
                           })()}
                           {c.notes && <p className="client-notes">{c.notes}</p>}
                         </div>
                         <span className="project-count">
-                          {c._count.projects}{" "}
-                          {c._count.projects === 1 ? "project" : "projects"}
+                          {t(
+                            c._count.projects === 1
+                              ? "{count} project"
+                              : "{count} projects",
+                            { count: c._count.projects },
+                          )}
                         </span>
                         <div className="row-actions">
                           <button
                             className="icon-button"
-                            aria-label={`Edit client ${c.name}`}
+                            aria-label={t("Edit client {name}", {
+                              name: c.name,
+                            })}
                             onClick={() => open({ kind: "client", item: c })}
                           >
                             <Pencil size={17} />
@@ -1205,9 +1257,16 @@ export function WorkspaceApp({
                           <button
                             className="icon-button"
                             disabled={busy}
-                            aria-label={`${c.archived ? "Restore" : "Archive"} client ${c.name}`}
+                            aria-label={t(
+                              c.archived
+                                ? "Restore client {name}"
+                                : "Archive client {name}",
+                              { name: c.name },
+                            )}
                             title={
-                              c.archived ? "Restore client" : "Archive client"
+                              c.archived
+                                ? t("Restore client")
+                                : t("Archive client")
                             }
                             onClick={() =>
                               void mutate({
@@ -1234,12 +1293,14 @@ export function WorkspaceApp({
                     <Empty
                       icon={<Users size={27} />}
                       title={
-                        manageSearch ? "No matching clients." : "No clients"
+                        manageSearch
+                          ? t("No matching clients.")
+                          : t("No clients")
                       }
                       text={
                         manageSearch
-                          ? "Try a different client name."
-                          : "Add a client before creating projects."
+                          ? t("Try a different client name.")
+                          : t("Add a client before creating projects.")
                       }
                       action={
                         !manageSearch ? (
@@ -1248,7 +1309,7 @@ export function WorkspaceApp({
                             onClick={() => open({ kind: "client" })}
                           >
                             <Plus size={16} />
-                            Add a client
+                            {t("Add a client")}
                           </button>
                         ) : undefined
                       }
@@ -1286,7 +1347,9 @@ export function WorkspaceApp({
                           <div className="row-actions">
                             <button
                               className="icon-button"
-                              aria-label={`Edit project ${p.name}`}
+                              aria-label={t("Edit project {name}", {
+                                name: p.name,
+                              })}
                               onClick={() => open({ kind: "project", item: p })}
                             >
                               <Pencil size={16} />
@@ -1294,11 +1357,16 @@ export function WorkspaceApp({
                             <button
                               className="icon-button"
                               disabled={busy}
-                              aria-label={`${p.archived ? "Restore" : "Archive"} project ${p.name}`}
+                              aria-label={t(
+                                p.archived
+                                  ? "Restore project {name}"
+                                  : "Archive project {name}",
+                                { name: p.name },
+                              )}
                               title={
                                 p.archived
-                                  ? "Restore project"
-                                  : "Archive project"
+                                  ? t("Restore project")
+                                  : t("Archive project")
                               }
                               onClick={() =>
                                 void mutate({
@@ -1335,13 +1403,28 @@ export function WorkspaceApp({
                               <>
                                 <strong>
                                   {rate == null
-                                    ? `${p.currencyCode} · Rate not set`
-                                    : `${formatRate(rate.amount, p.currencyCode)} / hour`}
+                                    ? t("{currency} · Rate not set", {
+                                        currency: p.currencyCode,
+                                      })
+                                    : t("{rate} / hour", {
+                                        rate: formatRate(
+                                          rate.amount,
+                                          p.currencyCode,
+                                        ),
+                                      })}
                                 </strong>
                                 <small>
                                   {rate == null
-                                    ? "Add a rate to prepare for invoicing"
-                                    : `${rate.source === "project" ? "Project rate" : rate.source === "client" ? "Client rate" : "Business default"} · excluding VAT`}
+                                    ? t("Add a rate to prepare for invoicing")
+                                    : t("{source} · excluding VAT", {
+                                        source: t(
+                                          rate.source === "project"
+                                            ? "Project rate"
+                                            : rate.source === "client"
+                                              ? "Client rate"
+                                              : "Business default",
+                                        ),
+                                      })}
                                 </small>
                               </>
                             );
@@ -1352,12 +1435,19 @@ export function WorkspaceApp({
                             className={`status-badge ${p.billable ? "unbilled" : "non_billable"}`}
                           >
                             {p.archived || p.client.archived
-                              ? "Archived"
+                              ? t("Archived")
                               : p.billable
-                                ? "Billable"
-                                : "Non-billable"}
+                                ? t("Billable")
+                                : t("Non-billable")}
                           </span>
-                          <span>{p._count.entries} entries</span>
+                          <span>
+                            {t(
+                              p._count.entries === 1
+                                ? "{count} entry"
+                                : "{count} entries",
+                              { count: p._count.entries },
+                            )}
+                          </span>
                         </footer>
                       </article>
                     ))}
@@ -1371,14 +1461,16 @@ export function WorkspaceApp({
                     <Empty
                       icon={<FolderKanban size={27} />}
                       title={
-                        manageSearch ? "No matching projects." : "No projects"
+                        manageSearch
+                          ? t("No matching projects.")
+                          : t("No projects")
                       }
                       text={
                         manageSearch
-                          ? "Try a different project name."
+                          ? t("Try a different project name.")
                           : activeClients.length
-                            ? "Add a project and assign it to a client."
-                            : "Add a client before creating projects."
+                            ? t("Add a project and assign it to a client.")
+                            : t("Add a client before creating projects.")
                       }
                       action={
                         !manageSearch ? (
@@ -1394,8 +1486,8 @@ export function WorkspaceApp({
                           >
                             <Plus size={16} />
                             {activeClients.length
-                              ? "Add a project"
-                              : "Add a client"}
+                              ? t("Add a project")
+                              : t("Add a client")}
                           </button>
                         ) : undefined
                       }
@@ -1404,8 +1496,9 @@ export function WorkspaceApp({
                 </div>
               )}
               <p className="field-note report-note">
-                Archiving keeps historical time and reports intact. Archived
-                clients and projects cannot be used for new timers.
+                {t(
+                  "Archiving keeps historical time and reports intact. Archived clients and projects cannot be used for new timers.",
+                )}
               </p>
             </>
           )}
@@ -1414,7 +1507,7 @@ export function WorkspaceApp({
       {notice && (
         <div className="toast" role="status">
           <Check size={17} />
-          {notice}
+          {errorText(notice)}
         </div>
       )}
       {reportIssueOpen && (
@@ -1431,23 +1524,23 @@ export function WorkspaceApp({
           title={
             modal.kind === "client"
               ? modal.item
-                ? "Edit client"
-                : "Add a client"
+                ? t("Edit client")
+                : t("Add a client")
               : modal.kind === "project"
                 ? modal.item
-                  ? "Edit project"
-                  : "Add a project"
+                  ? t("Edit project")
+                  : t("Add a project")
                 : modal.kind === "entry"
                   ? modal.item
-                    ? "Edit time entry"
-                    : "Add time manually"
-                  : "Delete time entry?"
+                    ? t("Edit time entry")
+                    : t("Add time manually")
+                  : t("Delete time entry?")
           }
           onClose={close}
         >
           {error && (
             <div className="error-message" role="alert">
-              {error}
+              {errorText(error)}
             </div>
           )}
           {modal.kind === "client" ? (
@@ -1480,14 +1573,16 @@ export function WorkspaceApp({
           ) : (
             <>
               <p className="delete-text">
-                “{modal.item.description}” will be permanently deleted.
+                {t("“{description}” will be permanently deleted.", {
+                  description: modal.item.description,
+                })}
                 {!modal.item.endedAt
-                  ? " This will also stop the running timer."
+                  ? t(" This will also stop the running timer.")
                   : ""}
               </p>
               <footer className="modal-footer">
                 <button className="button secondary" onClick={close}>
-                  Cancel
+                  {t("Cancel")}
                 </button>
                 <button
                   className="button danger"
@@ -1502,7 +1597,7 @@ export function WorkspaceApp({
                       setModal(null);
                   }}
                 >
-                  Delete entry
+                  {t("Delete entry")}
                 </button>
               </footer>
             </>

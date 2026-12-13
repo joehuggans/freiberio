@@ -1,35 +1,31 @@
 "use client";
+import { useLanguage } from "@/components/language-provider";
 import { useState } from "react";
 import { ProjectColorPicker } from "./project-color-picker";
 import type { Client, Entry, Project } from "@/lib/types";
 import { localInput, inputTimestamp, statusLabels } from "@/lib/types";
 import { SelectField } from "./select-field";
 import { AddressFields } from "./billing-fields";
-import {
-  rateInput,
-  formatRate,
-  currencyOptions,
-  effectiveRate,
-  type CurrencyCode,
-} from "@/lib/billing";
+import { rateInput, effectiveRate, type CurrencyCode } from "@/lib/billing";
 type Save = (body: Record<string, unknown>) => Promise<boolean>;
 const value = (f: FormData, key: string) => String(f.get(key) || "");
 function Footer({
   busy,
   onClose,
-  label = "Save changes",
+  label,
 }: {
   busy: boolean;
   onClose: () => void;
   label?: string;
 }) {
+  const { t } = useLanguage();
   return (
     <footer className="modal-footer">
       <button type="button" className="button secondary" onClick={onClose}>
-        Cancel
+        {t("Cancel")}
       </button>
       <button className="button primary" disabled={busy}>
-        {busy ? "Saving…" : label}
+        {busy ? t("Saving…") : (label ?? t("Save changes"))}
       </button>
     </footer>
   );
@@ -49,6 +45,7 @@ export function ClientForm({
   onClose: () => void;
   busy: boolean;
 }) {
+  const { t, formatRate, currencyOptions } = useLanguage();
   const [currency, setCurrency] = useState<CurrencyCode>(
     client?.billingCurrency || defaultCurrencyCode,
   );
@@ -90,18 +87,18 @@ export function ClientForm({
     >
       <div className="form-two">
         <label>
-          Client name
+          {t("Client name")}
           <input
             autoFocus
             name="name"
             required
             maxLength={120}
             defaultValue={client?.name}
-            placeholder="e.g. Northstar Studio"
+            placeholder={t("e.g. Northstar Studio")}
           />
         </label>
         <label>
-          Billing email (optional)
+          {t("Billing email (optional)")}
           <input
             name="email"
             type="email"
@@ -113,25 +110,25 @@ export function ClientForm({
       </div>
       <div className="client-form-columns">
         <fieldset className="billing-fieldset" disabled={busy}>
-          <legend>Billing address</legend>
+          <legend>{t("Billing address")}</legend>
           <label>
-            Invoice recipient name
+            {t("Invoice recipient name")}
             <input
               name="billingName"
               maxLength={200}
               defaultValue={client?.billingName || ""}
-              placeholder="Leave blank to use the client name"
+              placeholder={t("Leave blank to use the client name")}
             />
           </label>
           <AddressFields values={client || {}} disabled={busy} />
         </fieldset>
         <fieldset className="billing-fieldset" disabled={busy}>
-          <legend>Rates and details</legend>
+          <legend>{t("Rates and details")}</legend>
           <label>
-            Billing currency
+            {t("Billing currency")}
             <SelectField
               name="billingCurrency"
-              aria-label="Billing currency"
+              aria-label={t("Billing currency")}
               searchable
               disabled={busy}
               value={currency}
@@ -146,11 +143,12 @@ export function ClientForm({
             />
           </label>
           <p className="field-note">
-            Default currency for new projects. Existing project rates keep their
-            currency.
+            {t(
+              "Default currency for new projects. Existing project rates keep their currency.",
+            )}
           </p>
           <label>
-            Hourly rate ({currency}, excluding VAT)
+            {t("Hourly rate ({currency}, excluding VAT)", { currency })}
             <input
               name="hourlyRate"
               inputMode="decimal"
@@ -158,23 +156,30 @@ export function ClientForm({
               value={rate}
               disabled={busy}
               onChange={(e) => setRate(e.target.value)}
-              placeholder="Use business default"
+              placeholder={t("Use business default")}
             />
           </label>
           <p className="field-note">
             {inheritedRate == null
-              ? `No business default is set in ${currency}. Leave blank to set a rate later.`
-              : `Leave blank to use ${formatRate(inheritedRate.amount, currency)} per hour from your business profile.`}{" "}
-            A project rate overrides this rate. Enter 0 for a zero rate.
+              ? t(
+                  "No business default is set in {currency}. Leave blank to set a rate later.",
+                  { currency },
+                )
+              : t(
+                  "Leave blank to use {rate} per hour from your business profile.",
+                  { rate: formatRate(inheritedRate.amount, currency) },
+                )}{" "}
+            {t("A project rate overrides this rate. Enter 0 for a zero rate.")}
           </p>
           {currencyChanged && (
             <p className="field-note" role="status">
-              Currency changed. Check the rate before saving; no currency
-              conversion has been applied.
+              {t(
+                "Currency changed. Check the rate before saving; no currency conversion has been applied.",
+              )}
             </p>
           )}
           <label>
-            VAT / tax registration number (optional)
+            {t("VAT / tax registration number (optional)")}
             <input
               name="vatId"
               maxLength={50}
@@ -182,12 +187,12 @@ export function ClientForm({
             />
           </label>
           <label>
-            Notes (optional)
+            {t("Notes (optional)")}
             <textarea
               name="notes"
               maxLength={2000}
               defaultValue={client?.notes}
-              placeholder="Anything useful to remember about this client"
+              placeholder={t("Anything useful to remember about this client")}
               rows={3}
             />
           </label>
@@ -196,7 +201,7 @@ export function ClientForm({
       <Footer
         busy={busy}
         onClose={onClose}
-        label={client ? "Save changes" : "Add client"}
+        label={client ? t("Save changes") : t("Add client")}
       />
     </form>
   );
@@ -218,6 +223,7 @@ export function ProjectForm({
   onClose: () => void;
   busy: boolean;
 }) {
+  const { t, formatRate, currencyOptions } = useLanguage();
   const [currency, setCurrency] = useState<CurrencyCode>(
     project?.currencyCode || defaultCurrencyCode,
   );
@@ -266,25 +272,25 @@ export function ProjectForm({
       }}
     >
       <label>
-        Project name
+        {t("Project name")}
         <input
           autoFocus
           name="name"
           required
           maxLength={120}
           defaultValue={project?.name}
-          placeholder="e.g. Website redesign"
+          placeholder={t("e.g. Website redesign")}
         />
       </label>
       <label>
-        Client
+        {t("Client")}
         <SelectField
           name="clientId"
           required
           disabled={busy}
           searchable
-          aria-label="Client"
-          placeholder="Select a client"
+          aria-label={t("Client")}
+          placeholder={t("Select a client")}
           value={clientId}
           onChange={(clientId) => {
             setClientId(clientId);
@@ -298,7 +304,7 @@ export function ProjectForm({
             .filter((c) => !c.archived || c.id === project?.clientId)
             .map((c) => ({
               value: c.id,
-              label: `${c.name}${c.archived ? " (archived)" : ""}`,
+              label: `${c.name}${c.archived ? t(" (archived)") : ""}`,
             }))}
         />
       </label>
@@ -306,8 +312,9 @@ export function ProjectForm({
         <ProjectColorPicker value={project.color} disabled={busy} />
       ) : (
         <p className="field-note">
-          A colour is assigned automatically, using an unused colour when
-          available. You can change it by editing the project later.
+          {t(
+            "A colour is assigned automatically, using an unused colour when available. You can change it by editing the project later.",
+          )}
         </p>
       )}
       <label className="check-label">
@@ -316,12 +323,12 @@ export function ProjectForm({
           name="billable"
           defaultChecked={project?.billable ?? true}
         />
-        Billable by default
+        {t("Billable by default")}
       </label>
       <label>
-        Currency
+        {t("Currency")}
         <SelectField
-          aria-label="Currency"
+          aria-label={t("Currency")}
           searchable
           options={currencyOptions}
           value={currency}
@@ -330,32 +337,43 @@ export function ProjectForm({
         />
       </label>
       <label>
-        Hourly rate ({currency}, excluding VAT)
+        {t("Hourly rate ({currency}, excluding VAT)", { currency })}
         <input
           name="hourlyRate"
           inputMode="decimal"
           maxLength={13}
           value={rate}
           onChange={(e) => setRate(e.target.value)}
-          placeholder="Use client or business rate"
+          placeholder={t("Use client or business rate")}
         />
       </label>
       <p className="field-note">
         {inheritedRate == null
-          ? `No client or business rate is set in ${currency}. Leave blank to set a rate later.`
-          : `Leave blank to use ${formatRate(inheritedRate.amount, currency)} per hour from ${inheritedRate.source === "client" ? "this client" : "your business profile"}.`}{" "}
-        Enter 0 for a zero rate.
+          ? t(
+              "No client or business rate is set in {currency}. Leave blank to set a rate later.",
+              { currency },
+            )
+          : inheritedRate.source === "client"
+            ? t("Leave blank to use {rate} per hour from this client.", {
+                rate: formatRate(inheritedRate.amount, currency),
+              })
+            : t(
+                "Leave blank to use {rate} per hour from your business profile.",
+                { rate: formatRate(inheritedRate.amount, currency) },
+              )}{" "}
+        {t("Enter 0 for a zero rate.")}
       </p>
       {currencyChanged && (
         <p className="field-note" role="status">
-          Currency changed. Check the rate before saving; no currency conversion
-          has been applied.
+          {t(
+            "Currency changed. Check the rate before saving; no currency conversion has been applied.",
+          )}
         </p>
       )}
       <Footer
         busy={busy}
         onClose={onClose}
-        label={project ? "Save changes" : "Add project"}
+        label={project ? t("Save changes") : t("Add project")}
       />
     </form>
   );
@@ -373,6 +391,7 @@ export function EntryForm({
   onClose: () => void;
   busy: boolean;
 }) {
+  const { t } = useLanguage();
   const now = new Date();
   const [billingStatus, setBillingStatus] = useState(
     entry?.status || "UNBILLED",
@@ -398,26 +417,26 @@ export function EntryForm({
       }}
     >
       <label>
-        Description
+        {t("Description")}
         <textarea
           name="description"
           autoFocus
           required
           maxLength={2000}
           defaultValue={entry?.description}
-          placeholder="What did you work on?"
+          placeholder={t("What did you work on?")}
           rows={2}
         />
       </label>
       <label>
-        Project
+        {t("Project")}
         <SelectField
           name="projectId"
           required
           disabled={busy}
           searchable
-          aria-label="Project"
-          placeholder="Select a project"
+          aria-label={t("Project")}
+          placeholder={t("Select a project")}
           onChange={(projectId) => {
             if (!entry)
               setBillingStatus(
@@ -441,7 +460,7 @@ export function EntryForm({
       </label>
       <div className="form-two entry-time-fields">
         <label>
-          Start
+          {t("Start")}
           <input
             name="startedAt"
             type="datetime-local"
@@ -454,7 +473,7 @@ export function EntryForm({
         </label>
         {(!entry || entry.endedAt) && (
           <label>
-            End
+            {t("End")}
             <input
               name="endedAt"
               type="datetime-local"
@@ -466,13 +485,13 @@ export function EntryForm({
         )}
       </div>
       <p className="field-note">
-        Dates and times use your device’s local timezone.
+        {t("Dates and times use your device’s local timezone.")}
       </p>
       <label>
-        Billing status
+        {t("Billing status")}
         <SelectField
           name="status"
-          aria-label="Billing status"
+          aria-label={t("Billing status")}
           disabled={busy}
           value={billingStatus}
           onChange={(status) =>
@@ -480,14 +499,14 @@ export function EntryForm({
           }
           options={Object.entries(statusLabels).map(([value, label]) => ({
             value,
-            label,
+            label: t(label),
           }))}
         />
       </label>
       <Footer
         busy={busy}
         onClose={onClose}
-        label={entry ? "Save changes" : "Add time"}
+        label={entry ? t("Save changes") : t("Add time")}
       />
     </form>
   );

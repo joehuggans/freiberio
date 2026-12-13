@@ -17,6 +17,8 @@ import {
   duration,
   csvCell,
 } from "@/lib/validation";
+import { getLocale } from "@/lib/locale-server";
+import { translator } from "@/lib/i18n";
 export const dynamic = "force-dynamic";
 const include = {
   project: { include: { client: true } },
@@ -121,21 +123,22 @@ export async function GET(req: NextRequest) {
       });
       if (entries.length > 100000)
         invalid("Narrow the date range to export fewer than 100,000 entries.");
+      const t = translator(await getLocale());
       const rows = [
         [
-          "Description",
-          "Client",
-          "Project",
-          "Billing status",
-          "Start (UTC)",
-          "End (UTC)",
-          "Duration (seconds)",
+          t("Description"),
+          t("Client"),
+          t("Project"),
+          t("Billing status"),
+          t("Start (UTC)"),
+          t("End (UTC)"),
+          t("Duration (seconds)"),
         ],
         ...entries.map((e) => [
           e.description,
           e.project.client.name,
           e.project.name,
-          statusLabels[e.status],
+          t(statusLabels[e.status]),
           e.startedAt.toISOString(),
           e.endedAt?.toISOString() ?? "",
           e.durationSeconds ?? "",
@@ -364,7 +367,9 @@ export async function POST(req: NextRequest) {
                 ...scope,
                 currencyCode: client.billingCurrency,
                 ...data,
-                color: nextProjectColor(projects.map((project) => project.color)),
+                color: nextProjectColor(
+                  projects.map((project) => project.color),
+                ),
               },
             });
           });
