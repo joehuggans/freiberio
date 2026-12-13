@@ -1,4 +1,5 @@
 export const workspacePaths = {
+  home: "/",
   tracker: "/tracker",
   reports: "/reports",
   invoices: "/invoices",
@@ -12,8 +13,8 @@ export function invoicePath(id: string) {
 }
 // Sign-in return URLs are restricted to actual workspace routes, never arbitrary URLs.
 export function safeReturnPath(value: unknown): string {
-  if (typeof value !== "string") return workspacePaths.tracker;
+  if (typeof value !== "string") return workspacePaths.home;
   if ((Object.values(workspacePaths) as string[]).includes(value)) return value;
   if (/^\/invoices\/[A-Za-z0-9_-]{1,100}$/.test(value)) return value;
-  return workspacePaths.tracker;
+  return workspacePaths.home;
 }

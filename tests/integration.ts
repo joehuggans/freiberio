@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "../src/lib/db";
 import { effectiveRate } from "../src/lib/billing";
+import { PROJECT_COLORS } from "../src/lib/project-colors";
 import type { Data } from "../src/lib/types";
 async function main() {
   const origin = process.env.BETTER_AUTH_URL!;
@@ -376,7 +377,6 @@ async function main() {
       action: "save-project",
       name: "Test project",
       clientId: client.id,
-      color: "#b7ec73",
       billable: true,
     });
     const project = await db.project.findUniqueOrThrow({
@@ -384,6 +384,73 @@ async function main() {
     });
     assert.equal(project.currencyCode, "GBP");
     assert.equal(project.hourlyRateMinor, null);
+    assert.equal(project.color, PROJECT_COLORS[0].value);
+    const colorUpdate = {
+      action: "save-project",
+      id: project.id,
+      name: project.name,
+      clientId: client.id,
+      billable: true,
+    };
+    await post({ ...colorUpdate, color: "#xyzxyz" }, 400);
+    await post({ ...colorUpdate, color: "red" }, 400);
+    await post({ ...colorUpdate, color: "#12ABCD" });
+    await post(colorUpdate);
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } })).color,
+      "#12abcd",
+    );
+    const lastPreset = PROJECT_COLORS[PROJECT_COLORS.length - 1].value;
+    await post({ ...colorUpdate, color: lastPreset.toUpperCase() });
+    await post(colorUpdate);
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } })).color,
+      lastPreset,
+    );
+    assert.equal(
+      (await request(
+        "/api/workspace",
+        { ...colorUpdate, color: PROJECT_COLORS[1].value },
+        foreignCookie,
+      )).status,
+      400,
+    );
+    await post({ ...colorUpdate, color: PROJECT_COLORS[0].value });
+    await post({ action: "archive-project", id: project.id, archived: true });
+    // Concurrent creates must allocate different unused colours. Supplying an
+    // allowed colour on create cannot override automatic allocation.
+    for (let offset = 0; offset < PROJECT_COLORS.length - 1; offset += 4) {
+      await Promise.all(
+        Array.from({ length: Math.min(4, PROJECT_COLORS.length - 1 - offset) }, (_, index) => post({
+          action: "save-project",
+          name: `Palette ${offset + index}`,
+          clientId: client.id,
+          billable: true,
+          color: PROJECT_COLORS[0].value,
+        })),
+      );
+    }
+    const paletteProjects = await db.project.findMany({ where: { workspaceId } });
+    assert.equal(paletteProjects.length, 12);
+    assert.deepEqual(
+      new Set(paletteProjects.map((p) => p.color)),
+      new Set(PROJECT_COLORS.map((c) => c.value)),
+    );
+    for (let index = 0; index < 2; index++) {
+      const name = `Palette overflow ${index}`;
+      await post({
+        action: "save-project", name, clientId: client.id, billable: true,
+      });
+      const overflow = await db.project.findUniqueOrThrow({
+        where: { clientId_name: { clientId: client.id, name } },
+      });
+      assert.equal(overflow.color, PROJECT_COLORS[index].value);
+    }
+    await db.project.deleteMany({ where: { workspaceId, id: { not: project.id } } });
+    await post({ action: "archive-project", id: project.id, archived: false });
+    console.log(
+      "PASS project palette validation, editing, concurrent allocation, workspace isolation, archived colours and exhaustion",
+    );
     async function inheritedProjectRate() {
       const data: Data = await (
         await request("/api/workspace", undefined, cookie)

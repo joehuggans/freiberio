@@ -13,7 +13,7 @@
     "setup": "node scripts/setup.mjs && prisma generate && prisma migrate deploy",
     "version:check": "node scripts/check-version.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
-    "test:integration": "tsx tests/integration.ts && tsx tests/invoices-integration.ts && tsx tests/routing-integration.ts"
+    "test:integration": "tsx tests/integration.ts && tsx tests/invoices-integration.ts && tsx tests/routing-integration.ts && tsx tests/dashboard-integration.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "7.10.1",

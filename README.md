@@ -13,6 +13,7 @@ Planned home: **freiberio.de**.
 
 ## Available today
 
+- A signed-in home overview with draft invoices, estimated earnings by currency, time ready to invoice and general German tax dates.
 - Clients and projects, with archiving that preserves past work.
 - Persistent timers and manual time entry, including overnight work.
 - Descriptions and project assignments for every time entry.
@@ -34,7 +35,7 @@ Planned home: **freiberio.de**.
 - EÜR preparation.
 - German localisation.
 
-The homepage describes the intended PDF-capable launch. These roadmap items are not capabilities of the current version; see [the invoicing roadmap](docs/invoicing-roadmap.md) for the launch requirements. Feedback and contributions are welcome as the project develops.
+The public introduction on the sign-in page describes the intended PDF-capable launch. These roadmap items are not capabilities of the current version; see [the invoicing roadmap](docs/invoicing-roadmap.md) for the launch requirements. Feedback and contributions are welcome as the project develops.
 
 ## Built with
 

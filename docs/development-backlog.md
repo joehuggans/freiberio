@@ -10,7 +10,7 @@ Recorded: 13 December 2026.
 
 Verified during the repository review on the date above:
 
-- Git ignores local environment files, private keys, database dumps, backups and logs. The example environment file and database schema migrations remain tracked.
+- Git ignores local environment files, private keys, database dumps, backups and logs. At the owner's request, all SQL files, including migration SQL, are excluded from version control during pre-launch development. The example environment file and `prisma/schema.prisma` remain tracked.
 - The current CI workflow uses dummy build credentials, a read-only token and actions pinned to full commit SHAs. It does not use production credentials or deploy the application.
 - The active default-branch ruleset requires pull requests and the `Version, tests and build` check, with the branch up to date before merging. Force pushes and deletion are blocked, and no bypass actors are configured. A second reviewer is not required for the solo maintainer.
 - GitHub secret protection and push protection are enabled. These are pattern-based safeguards, not a guarantee that every sensitive value will be detected.
@@ -23,11 +23,11 @@ These observations are a baseline, not a complete security audit. Recheck reposi
 
 - [ ] Add local secret scanning before commits/pushes, using maintained tooling and narrowly scoped exceptions for known dummy fixtures.
 - [ ] Add a required CI secret scan, with findings redacted so the scanner cannot print a credential into public logs.
-- [ ] Add a check for accidentally tracked private files: real environment files, keys, dumps, backups, user exports and uploads. Explicitly allow harmless templates and schema migrations.
+- [ ] Add a check for accidentally tracked private files: real environment files, keys, dumps, backups, user exports and uploads. Allow harmless templates and `prisma/schema.prisma`; SQL migration files have no exception under the current pre-launch policy.
 - [ ] Review staged changes before publishing, including documentation, screenshots, issue attachments and test fixtures. Use fictional customer data throughout.
 - [ ] Document that local hooks can be bypassed and `.gitignore` does not protect files already tracked or force-added. CI runs after a push and therefore cannot undo public disclosure.
 
-Acceptance: synthetic scanner fixtures verify detection without using real credentials; known safe templates/migrations pass; checks report filenames or rule IDs without secret values; the CI check is required before merge.
+Acceptance: synthetic scanner fixtures verify detection without using real credentials; known safe templates and the Prisma schema pass, while SQL files are rejected; checks report filenames or rule IDs without secret values; the CI check is required before merge.
 
 ### 2. Separate tests, deployment and production secrets
 

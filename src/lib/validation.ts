@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { billingAddressShape, currencySchema } from "./billing-validation";
+import { isProjectColor } from "./project-colors";
 export const statusSchema = z.enum(["NON_BILLABLE", "UNBILLED", "BILLED"]);
 const id = z.string().min(1).max(100);
 const title = z.string().trim().min(1, "Please enter a name.").max(120);
@@ -24,7 +25,11 @@ export const projectSchema = z.object({
   id: id.optional(),
   name: title,
   clientId: id,
-  color: z.string().regex(/^#[0-9a-f]{6}$/i),
+  color: z
+    .string()
+    .toLowerCase()
+    .refine(isProjectColor, "Choose a preset or a valid custom hex colour.")
+    .optional(),
   billable: z.boolean(),
   hourlyRate: z.string().optional(),
   currencyCode: currencySchema.optional(),

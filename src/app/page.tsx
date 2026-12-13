@@ -1,8 +1,5 @@
-import { headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { auth } from "@/lib/auth";
+import { WorkspacePage } from "@/components/workspace-page";
 export const dynamic = "force-dynamic";
-export default async function Home() {
-  const session = await auth.api.getSession({ headers: await headers() });
-  redirect(session ? "/tracker" : "/signin");
+export default function Home() {
+  return <WorkspacePage section="home" />;
 }
