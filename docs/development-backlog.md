@@ -2,6 +2,8 @@
 
 ## Privacy and security safeguards
 
+The owner separately approved browser encryption, mandatory setup, existing-account conversion and encrypted/plaintext backup recovery. These are implemented; see [encryption](encryption.md) and [backups](backups.md). The owner has enabled encryption; verification found an encrypted vault and zero remaining legacy business rows. The temporary conversion flow and empty business tables have been removed. Passkey authentication and verified-email recovery are also implemented. The owner has retired their password and the temporary password transition has been removed; see [account authentication](authentication.md). Independent cryptographic/security review and review of the web-code delivery threat remain release requirements. This work does not complete the deployment, secret-scanning or infrastructure-backup safeguards below.
+
 Recorded: 13 December 2026.
 
 **Status: deferred.** The owner asked to document this work and move on to invoicing. The unchecked items below are planned work, not implemented protections. Revisit this backlog when preparing production hosting and before accepting other users' financial records.
@@ -15,7 +17,7 @@ Verified during the repository review on the date above:
 - The active default-branch ruleset requires pull requests and the `Version, tests and build` check, with the branch up to date before merging. Force pushes and deletion are blocked, and no bypass actors are configured. A second reviewer is not required for the solo maintainer.
 - GitHub secret protection and push protection are enabled. These are pattern-based safeguards, not a guarantee that every sensitive value will be detected.
 - The `production` environment has the repository owner as its only required reviewer, with administrator bypass disabled. Self-review remains allowed so the owner can approve a deployment they initiated. No production deployment workflow or environment secrets have been configured yet.
-- Cross-workspace access tests exist in `tests/integration.ts`, but the current CI workflow runs only the unit tests, type checks and build.
+- Cross-workspace ciphertext access and mandatory initialization tests now live in `tests/encryption-integration.ts`; browser data/transport tests cover the former plaintext operations. The current CI workflow runs unit tests, type checks and build, but not the local database integration suites.
 
 These observations are a baseline, not a complete security audit. Recheck repository settings when implementing the remaining work.
 
@@ -44,7 +46,7 @@ Acceptance: PR jobs cannot access production credentials; a deployment remains p
 
 - [ ] Add server-only boundaries to modules that handle credentials, authentication and database access, with verification appropriate to the installed Next.js version.
 - [ ] Keep secrets out of `NEXT_PUBLIC_*`, Next.js `env` configuration, client props, API responses and browser bundles.
-- [ ] Review and sanitise unexpected-error logging. The workspace API currently logs an entire unexpected error object; replace this with useful, limited diagnostics that avoid credentials, request bodies and customer records.
+- [ ] Review and sanitise unexpected-error logging. The plaintext workspace API was retired during encryption work. Audit all remaining authentication, transport and infrastructure logs for credentials, payloads and customer records.
 - [ ] Review authentication logs, CI failure output and deployment logs. Do not rely solely on GitHub's automatic secret masking, particularly for transformed values.
 
 Acceptance: server modules cannot accidentally be imported into client code; controlled errors and synthetic marker checks demonstrate that secrets/customer records are absent from browser responses, generated assets and public logs.
@@ -63,6 +65,8 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 
 - [ ] Add durable development and publishing instructions to `AGENTS.md` when implementing this work; include staged-file review, synthetic fixtures and credential handling.
 - [ ] Enable dependency alerts and security-update PRs; review code scanning and private vulnerability reporting. Resolve the previously identified dependency advisory before production launch, using a reviewed compatible update.
+
+  The passkey implementation's `npm audit` check still reported three high-severity entries in the existing Prisma → `@prisma/config` → `effect` dependency chain ([GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw)). The proposed automatic fix downgraded Prisma across a major version and was not applied as part of authentication work. Review a compatible fix before release; passing functional tests does not resolve this advisory.
 - [ ] Document credential rotation and incident handling. If a secret is published, revoke or rotate it first, inspect use, then clean exposed files/logs/history as appropriate. Deleting a commit does not invalidate a credential or remove copies in forks.
 - [ ] Revisit access permissions and these checks when adding collaborators or changing deployment workflows. Record completed work and verification here.
 

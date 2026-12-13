@@ -1,4 +1,6 @@
 "use client";
+
+import { workspaceRequest } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useState } from "react";
@@ -43,7 +45,7 @@ export function HomeDashboard({
       controller = request;
       const now = new Date();
       try {
-        const response = await fetch(
+        const response = await workspaceRequest(
           `/api/dashboard?${new URLSearchParams(dashboardPeriod(now))}`,
           {
             cache: "no-store",

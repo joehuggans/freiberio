@@ -1,0 +1,267 @@
+import { z } from "zod";
+
+// This is a portable data format, not a database dump. Authentication records,
+// workspace ownership and device secrets must never be included.
+export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
+export const BACKUP_FORMAT = "freiberio-workspace";
+const id = z.string().min(1).max(100);
+const text = (length: number) => z.string().max(length);
+const timestamp = z.iso.datetime();
+const integer = z.number().int().min(0).max(2_147_483_647);
+const money = integer;
+const currency = z.string().regex(/^[A-Z]{3}$/);
+const address = {
+  addressLine1: text(200),
+  addressLine2: text(200),
+  postalCode: text(20),
+  city: text(100),
+  countryCode: text(2),
+};
+
+const profileSchema = z.strictObject({
+  legalName: text(200),
+  tradingName: text(200),
+  email: text(254),
+  phone: text(50),
+  ...address,
+  taxNumber: text(50),
+  vatId: text(50),
+  vatStatus: z.enum(["NOT_SET", "REGULAR", "SMALL_BUSINESS", "OTHER_EXEMPT"]),
+  vatFrequency: z.enum(["NOT_SET", "MONTHLY", "QUARTERLY", "YEARLY"]),
+  accountHolder: text(200),
+  iban: text(34),
+  bic: text(11),
+  currencyCode: currency,
+  defaultHourlyRateMinor: money.nullable(),
+  paymentTermsDays: integer.max(365),
+  updatedAt: timestamp,
+});
+
+const clientSchema = z.strictObject({
+  id,
+  name: text(120).min(1),
+  email: text(254).nullable(),
+  notes: text(2000),
+  billingCurrency: currency,
+  hourlyRateMinor: money.nullable(),
+  billingName: text(200),
+  ...address,
+  vatId: text(50),
+  archived: z.boolean(),
+  createdAt: timestamp,
+});
+
+const projectSchema = z.strictObject({
+  id,
+  clientId: id,
+  name: text(120).min(1),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  billable: z.boolean(),
+  currencyCode: currency,
+  hourlyRateMinor: money.nullable(),
+  archived: z.boolean(),
+  createdAt: timestamp,
+});
+
+const entrySchema = z.strictObject({
+  id,
+  projectId: id,
+  description: text(2000),
+  status: z.enum(["NON_BILLABLE", "UNBILLED", "BILLED"]),
+  startedAt: timestamp,
+  endedAt: timestamp.nullable(),
+  durationSeconds: integer.nullable(),
+  invoiceLineId: id.nullable(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+});
+
+const sourceSchema = z.strictObject({
+  id,
+  updatedAt: timestamp,
+  description: text(2000),
+  projectId: id,
+  projectName: text(120),
+  startedAt: timestamp,
+  durationSeconds: integer.positive(),
+});
+
+const lineSchema = z.strictObject({
+  id,
+  position: integer,
+  description: text(2000),
+  quantity: text(20).regex(/^\d{1,6}(\.\d{1,6})?$/),
+  unit: z.enum(["HOUR", "ITEM"]),
+  unitRateMinor: money,
+  amountMinor: money,
+  vatRateBasisPoints: integer.max(10000).nullable(),
+  vatReasonCode: text(40).nullable(),
+  vatReasonText: text(500),
+  vatAmountMinor: money.nullable(),
+  trackedSeconds: integer.nullable(),
+  sourceEntries: z.array(sourceSchema).max(500),
+});
+
+const invoiceSchema = z.strictObject({
+  id,
+  clientId: id,
+  clientName: text(120),
+  title: text(200),
+  currencyCode: currency,
+  periodFrom: z.iso.date().nullable(),
+  periodTo: z.iso.date().nullable(),
+  notes: text(2000),
+  subtotalMinor: money,
+  vatMinor: money.nullable(),
+  totalMinor: money.nullable(),
+  version: integer.positive(),
+  createdAt: timestamp,
+  updatedAt: timestamp,
+  lines: z.array(lineSchema).max(500),
+});
+
+export const workspaceBackupSchema = z.strictObject({
+  format: z.literal(BACKUP_FORMAT),
+  version: z.literal(1),
+  exportedAt: timestamp,
+  workspace: z.strictObject({ name: text(200), createdAt: timestamp }),
+  businessProfile: profileSchema.nullable(),
+  clients: z.array(clientSchema).max(100_000),
+  projects: z.array(projectSchema).max(100_000),
+  entries: z.array(entrySchema).max(100_000),
+  invoices: z.array(invoiceSchema).max(100_000),
+});
+export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
+
+export const invalidBackupMessage =
+  "This backup is invalid, incomplete or from an unsupported version.";
+
+/** Validate relationships before a backup can be downloaded or restored. */
+export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
+  const parsed = workspaceBackupSchema.safeParse(input);
+  if (!parsed.success) throw new Error(invalidBackupMessage);
+  const data = parsed.data;
+  const requireValid = (valid: unknown) => {
+    if (!valid) throw new Error(invalidBackupMessage);
+  };
+  const unique = <T extends { id: string }>(rows: T[]) => {
+    const map = new Map(rows.map((row) => [row.id, row]));
+    requireValid(map.size === rows.length);
+    return map;
+  };
+  const clients = unique(data.clients);
+  const projects = unique(data.projects);
+  const entries = unique(data.entries);
+  unique(data.invoices);
+  const lines = unique(data.invoices.flatMap((invoice) => invoice.lines));
+  let running = 0;
+  for (const project of projects.values())
+    requireValid(clients.has(project.clientId));
+  for (const entry of entries.values()) {
+    requireValid(projects.has(entry.projectId));
+    if (entry.endedAt === null) {
+      running++;
+      requireValid(
+        entry.durationSeconds === null && entry.invoiceLineId === null,
+      );
+    } else {
+      const seconds = Math.floor(
+        (Date.parse(entry.endedAt) - Date.parse(entry.startedAt)) / 1000,
+      );
+      requireValid(
+        Date.parse(entry.endedAt) > Date.parse(entry.startedAt) &&
+          Math.max(1, seconds) === entry.durationSeconds,
+      );
+    }
+    if (entry.invoiceLineId !== null) {
+      requireValid(lines.has(entry.invoiceLineId));
+      requireValid(entry.status === "UNBILLED" && entry.endedAt !== null);
+    }
+  }
+  requireValid(running <= 1);
+  const reserved = new Set<string>();
+  for (const invoice of data.invoices) {
+    requireValid(clients.has(invoice.clientId));
+    // Verify saved totals without re-pricing historical lines from live rates.
+    requireValid(
+      invoice.subtotalMinor ===
+        invoice.lines.reduce((sum, line) => sum + line.amountMinor, 0),
+    );
+    if (
+      invoice.lines.some((line) => line.vatAmountMinor === null) ||
+      (invoice.lines.length === 0 && invoice.vatMinor === null)
+    ) {
+      requireValid(invoice.vatMinor === null && invoice.totalMinor === null);
+    } else {
+      const vat = invoice.lines.reduce(
+        (sum, line) => sum + line.vatAmountMinor!,
+        0,
+      );
+      requireValid(
+        invoice.vatMinor === vat &&
+          invoice.totalMinor === invoice.subtotalMinor + vat,
+      );
+    }
+    requireValid(
+      (invoice.periodFrom === null && invoice.periodTo === null) ||
+        (invoice.periodFrom !== null &&
+          invoice.periodTo !== null &&
+          invoice.periodFrom <= invoice.periodTo),
+    );
+    requireValid(
+      new Set(invoice.lines.map((line) => line.position)).size ===
+        invoice.lines.length,
+    );
+    for (const line of invoice.lines) {
+      requireValid(Number(line.quantity) > 0);
+      if (line.sourceEntries.length) requireValid(line.unit === "HOUR");
+      if (line.trackedSeconds !== null)
+        requireValid(
+          line.sourceEntries.length > 0 &&
+            line.trackedSeconds ===
+              line.sourceEntries.reduce(
+                (sum, source) => sum + source.durationSeconds,
+                0,
+              ),
+        );
+      for (const source of line.sourceEntries) {
+        const entry = entries.get(source.id);
+        const project = projects.get(source.projectId);
+        requireValid(
+          entry &&
+            project &&
+            !reserved.has(source.id) &&
+            entry.invoiceLineId === line.id &&
+            entry.projectId === source.projectId &&
+            project.clientId === invoice.clientId &&
+            entry.durationSeconds === source.durationSeconds,
+        );
+        reserved.add(source.id);
+      }
+    }
+  }
+  for (const entry of entries.values())
+    requireValid(entry.invoiceLineId === null || reserved.has(entry.id));
+  return data;
+}
+
+export function readWorkspaceBackup(text: string): WorkspaceBackup {
+  if (new TextEncoder().encode(text).byteLength > MAX_BACKUP_BYTES)
+    throw new Error("This backup exceeds the 64 MB size limit.");
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error(invalidBackupMessage);
+  }
+  return parseWorkspaceBackup(data);
+}
+
+export function backupCounts(data: WorkspaceBackup) {
+  return {
+    clients: data.clients.length,
+    projects: data.projects.length,
+    entries: data.entries.length,
+    invoices: data.invoices.length,
+  };
+}

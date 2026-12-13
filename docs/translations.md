@@ -21,8 +21,14 @@ Pass translated static options to `SelectField` at their source. Never automatic
 
 Application errors/notices remain canonical English messages in state and API responses and are translated with `errorText()` at display time. Add each new application message to the catalogue; extend `errorMessage()` for parameterized validation messages. Unknown errors use a translated fallback rather than leaking internal text. Browser-native date controls and validation chrome follow the browser's own language settings.
 
-Tax reminders and CSV headings/statuses are translated on the server. Their dates, selection logic, machine identifiers and exported user data stay unchanged. Future invoice issuing must explicitly decide the document language and snapshot generated text; changing the interface language must never rewrite an issued invoice.
+Tax reminders and CSV headings/statuses are translated in the unlocked browser. Their dates, selection logic, machine identifiers and exported user data stay unchanged. Future invoice issuing must explicitly decide the document language and snapshot generated text; changing the interface language must never rewrite an issued invoice.
 
 ## Verification
 
-`npm test` includes catalogue placeholder checks, language negotiation, formatting, translated tax reminders and source checks for hard-coded JSX/accessibility copy and application errors. Run `npm run typecheck` and `npm run build` too. Browser-check both languages, narrow screens and switching with unsaved forms. Integration tests include German server HTML, metadata, tax reminders and CSV exports. They use fictional local fixtures and clean them up.
+Backup warnings, confirmations, previews, reminders and errors use the same English/German catalogue. The portable JSON format uses stable machine field names and values in both languages; it never translates saved user content or invoice snapshots. Backup/export timestamps are UTC in files and localized for display.
+
+`npm test` includes catalogue placeholder checks, language negotiation, formatting, translated tax reminders and source checks for hard-coded JSX/accessibility copy and application errors. Run `npm run typecheck` and `npm run build` too. Browser-check both languages, narrow screens and switching with unsaved forms. Integration tests include the German encryption gate, metadata and language preferences. Browser data unit tests cover translated tax reminders and CSV exports without translating user data. They use fictional local fixtures and clean them up.
+
+Encryption setup, key verification, local passphrase unlock, key-loss recovery and encrypted backup controls must all use the same English/German catalogue. Recovery-key and encrypted-envelope formats are locale-independent. Never localize or log key material.
+
+Passkey sign-in, account management and email recovery use the same catalogue. The temporary password-transition controls and their translations have been removed. Account emails follow the request language cookie or `Accept-Language`; never include business records or encryption secrets in them. Authenticator prompts are provided by the browser/operating system and follow its language settings.

@@ -1,4 +1,6 @@
 "use client";
+
+import { workspaceRequest } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import { invoicePath } from "@/lib/routes";
@@ -61,7 +63,7 @@ function fromInvoice(invoice: DraftInvoice): Editor {
   };
 }
 async function api(path: string, body?: unknown, signal?: AbortSignal) {
-  const response = await fetch(path, {
+  const response = await workspaceRequest(path, {
     cache: "no-store",
     signal,
     ...(body

@@ -6,6 +6,15 @@ Initial development version of Freiberio.
 
 ### Added
 
+- Passkey sign-in with required device verification, separate local workspace unlock, bilingual account management and verified-email recovery/signup. The owner enrolled/tested their passkey and explicitly retired their password before email verification; the credential and temporary password transition are removed, and password routes are disabled. The sign-in button, explanation and recovery link have clearer spacing on desktop and mobile.
+- Local Mailpit/configurable SMTP delivery, hashed single-use recovery links and virtual-authenticator browser coverage.
+- Clear English/German key, passphrase and acknowledgement prerequisites beside the encryption setup button.
+- Mandatory browser encryption using AES-256-GCM and generated recovery keys, with device-local passphrase wrapping and import on additional devices.
+- Completed the initial owner’s one-time conversion and verified the stored encrypted envelope and absence of legacy business rows. Removed the temporary conversion screen, plaintext reader and six empty business tables; new-account setup and key-loss recovery remain available.
+- Browser-side business operations, invoice calculations, reports and CSV export; authenticated ciphertext storage with revision conflicts and closed plaintext endpoints.
+- English/German encrypted backups, optional unencrypted recovery exports, local validation/restore, key-loss recovery, download history and reminders.
+- Encryption architecture, recovery instructions, browser-delivery limitations and future bank-import trade-offs.
+
 - Public homepage GitHub link, prominent pre-release README warning and development handover notes.
 
 - Next.js routes for workspace sections and individual invoice drafts, with direct-link sign-in return, browser history and unsaved-change protection.

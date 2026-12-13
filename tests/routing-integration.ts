@@ -2,15 +2,25 @@
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { hashPassword } from "better-auth/crypto";
+import { createFictionalSession } from "./fixtures/auth-session";
 import { db } from "../src/lib/db";
+import {
+  encryptWorkspace,
+  importRecoveryKey,
+  generateRecoveryKey,
+} from "../src/lib/vault/crypto";
+import { exampleBackup } from "./fixtures/workspace-backup";
 
 async function main() {
+  if (
+    new URL(process.env.DATABASE_URL!).hostname !== "db" ||
+    !new URL(process.env.BETTER_AUTH_URL!).hostname.endsWith(".ddev.site")
+  )
+    throw new Error("Local DDEV only");
   const id = randomUUID(),
     foreignId = randomUUID();
   const origin = process.env.BETTER_AUTH_URL!;
   const base = "http://127.0.0.1:3000";
-  const password = "Routing-QA-only-2026!";
   const read = (path: string, cookie = "") =>
     fetch(base + path, {
       redirect: "manual",
@@ -26,54 +36,35 @@ async function main() {
           id: userId,
           name: "Routing example",
           email: `${userId}@example.test`,
-          accounts: {
-            create: {
-              id: randomUUID(),
-              accountId: userId,
-              providerId: "credential",
-              password: await hashPassword(password),
-            },
-          },
           workspace: { create: { id: userId } },
         },
       });
-    const login = await fetch(base + "/api/auth/sign-in/email", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Origin: origin,
-        Host: new URL(origin).host,
-      },
-      body: JSON.stringify({ email: `${id}@example.test`, password }),
-    });
-    assert.equal(login.status, 200);
-    const cookie = login.headers
-      .getSetCookie()
-      .map((value) => value.split(";")[0])
-      .join("; ");
-    const client = await db.client.create({
-      data: { workspaceId: id, name: "Routing client" },
-    });
-    const foreignClient = await db.client.create({
-      data: { workspaceId: foreignId, name: "Private client" },
-    });
-    const draft = await db.draftInvoice.create({
-      data: {
-        workspaceId: id,
-        clientId: client.id,
-        clientName: client.name,
-        title: client.name,
-        currencyCode: "GBP",
-      },
-    });
-    const foreignDraft = await db.draftInvoice.create({
-      data: {
-        workspaceId: foreignId,
-        clientId: foreignClient.id,
-        clientName: foreignClient.name,
-        title: "Private draft",
-        currencyCode: "EUR",
-      },
+    const cookie = await createFictionalSession(id);
+    const draftId = randomUUID(),
+      foreignDraftId = randomUUID();
+    for (const [workspaceId, invoiceId] of [
+      [id, draftId],
+      [foreignId, foreignDraftId],
+    ]) {
+      const backup = exampleBackup();
+      backup.clients[0].name = "Private routing client";
+      backup.invoices[0].id = invoiceId;
+      const envelope = await encryptWorkspace(
+        await importRecoveryKey(generateRecoveryKey()),
+        backup,
+        { workspaceId, keyId: randomUUID(), revision: 1 },
+      );
+      await db.encryptedWorkspace.create({
+        data: {
+          workspaceId,
+          keyId: envelope.keyId,
+          revision: 1,
+          payload: JSON.stringify(envelope),
+        },
+      });
+    }
+    const before = await db.encryptedWorkspace.findUniqueOrThrow({
+      where: { workspaceId: id },
     });
     const pages = [
       "/",
@@ -82,9 +73,10 @@ async function main() {
       "/clients",
       "/projects",
       "/business-profile",
+      "/backups",
       "/invoices",
       "/invoices/new",
-      `/invoices/${draft.id}`,
+      `/invoices/${draftId}`,
     ];
     for (const path of pages) {
       const anonymous = await read(path);
@@ -99,21 +91,22 @@ async function main() {
         path + " " + (await response.clone().text()),
       );
       const html = await response.text();
-      assert.ok(html.includes('href="/invoices"'), path);
+      assert.ok(html.includes("Set up workspace encryption"), path);
+      assert.ok(!html.includes("Private routing client"), path);
       assert.ok(!html.includes('href="#invoices"'), path);
     }
     const home = await read("/", cookie);
     assert.equal(home.status, 200);
-    assert.ok((await home.text()).includes("Welcome back, "));
+    assert.ok((await home.text()).includes("Set up workspace encryption"));
     assert.equal((await read("/signin", cookie)).headers.get("location"), "/");
     assert.equal(
       (
         await read(
-          `/signin?next=${encodeURIComponent(`/invoices/${draft.id}`)}`,
+          `/signin?next=${encodeURIComponent(`/invoices/${draftId}`)}`,
           cookie,
         )
       ).headers.get("location"),
-      `/invoices/${draft.id}`,
+      `/invoices/${draftId}`,
     );
     assert.equal(
       (
@@ -122,28 +115,28 @@ async function main() {
       "/",
     );
     for (const path of [
-      `/invoices/${foreignDraft.id}`,
+      `/invoices/${foreignDraftId}`,
       "/invoices/missing-draft",
       "/missing-workspace-page",
     ]) {
       const response = await read(path, cookie);
-      assert.equal(response.status, 404, path);
-      assert.ok(!(await response.text()).includes("Private client"));
+      assert.equal(
+        response.status,
+        path === "/missing-workspace-page" ? 404 : 200,
+        path,
+      );
+      assert.ok(!(await response.text()).includes("Private routing client"));
     }
     assert.equal(
-      await db.draftInvoice.count({ where: { workspaceId: id } }),
-      1,
+      (await db.encryptedWorkspace.findUniqueOrThrow({
+        where: { workspaceId: id },
+      })).payload,
+      before.payload,
     );
     console.log(
-      "PASS direct workspace routes, invoice links, sign-in return URLs, 404s and workspace isolation",
+      "PASS mandatory encryption gate on direct routes, sign-in return URLs, unknown-route 404 and no plaintext server rendering",
     );
   } finally {
-    await db.draftInvoice.deleteMany({
-      where: { workspaceId: { in: [id, foreignId] } },
-    });
-    await db.client.deleteMany({
-      where: { workspaceId: { in: [id, foreignId] } },
-    });
     await db.user.deleteMany({ where: { id: { in: [id, foreignId] } } });
     await db.$disconnect();
   }

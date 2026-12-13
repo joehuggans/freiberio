@@ -1,4 +1,6 @@
 "use client";
+
+import { workspaceRequest, downloadFile, lockVault } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import {
@@ -23,6 +25,7 @@ import {
   ChevronLeft,
   ChevronRight,
   LogOut,
+  LockKeyhole,
   Search,
   Download,
   Pencil,
@@ -38,6 +41,7 @@ import {
   ReceiptText,
   Bug,
   House,
+  HardDriveDownload,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -61,6 +65,7 @@ import { BusinessProfileForm } from "./business-profile";
 import { Invoices } from "./invoices";
 import { ReportIssueDialog } from "./report-issue";
 import { HomeDashboard } from "./home-dashboard";
+import { WorkspaceBackups, BackupReminder } from "./workspace-backups";
 import { effectiveRate } from "@/lib/billing";
 import { projectColorCss } from "@/lib/project-colors";
 type Tab = WorkspaceSection;
@@ -77,6 +82,7 @@ const nav = [
   { id: "projects" as const, label: "Projects", Icon: FolderKanban },
   { id: "clients" as const, label: "Clients", Icon: Users },
   { id: "business" as const, label: "Business profile", Icon: Building2 },
+  { id: "backups" as const, label: "Backups", Icon: HardDriveDownload },
 ] as const;
 const titles = {
   home: "Home",
@@ -86,6 +92,7 @@ const titles = {
   projects: "Projects",
   clients: "Clients",
   business: "Business profile",
+  backups: "Backups",
 } as const;
 const emptyFilters = {
   q: "",
@@ -187,7 +194,7 @@ export function WorkspaceApp({
   const refresh = useCallback(async () => {
     const requestId = ++latestFetch.current;
     try {
-      const response = await fetch("/api/workspace?" + query, {
+      const response = await workspaceRequest("/api/workspace?" + query, {
         cache: "no-store",
       });
       if (response.status === 401) {
@@ -256,7 +263,7 @@ export function WorkspaceApp({
     setBusy(true);
     setError("");
     try {
-      const response = await fetch("/api/workspace", {
+      const response = await workspaceRequest("/api/workspace", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -586,6 +593,7 @@ export function WorkspaceApp({
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <WorkspaceLink className="nav-item" href="/account">{t("Account access")}</WorkspaceLink>
           <button
             ref={reportIssueTrigger}
             className="nav-item"
@@ -615,6 +623,7 @@ export function WorkspaceApp({
                   const result = await authClient.signOut();
                   if (result.error) throw new Error(result.error.message);
                   navigation.clear();
+                  lockVault();
                   window.location.assign("/signin");
                 } catch {
                   setError("Could not sign out. Please try again.");
@@ -669,6 +678,19 @@ export function WorkspaceApp({
             >
               <RotateCcw size={18} />
             </button>
+            <button
+              className="icon-button"
+              aria-label={t("Lock workspace")}
+              title={t("Lock workspace")}
+              onClick={() => {
+                if (!busy && navigation.confirmLeave()) {
+                  navigation.clear();
+                  lockVault();
+                }
+              }}
+            >
+              <LockKeyhole size={18} />
+            </button>
             <LanguageSwitcher />
             <ThemeToggle />
           </div>
@@ -678,15 +700,35 @@ export function WorkspaceApp({
             <div className="page-heading">
               <h1>{t(titles[tab])}</h1>
               {tab === "tracker" ||
+              tab === "backups" ||
               tab === "business" ||
               tab === "invoices" ? null : tab === "reports" ? (
-                <a
+                <button
                   className="button secondary"
-                  href={"/api/workspace?" + query + "&export=csv"}
+                  onClick={async () => {
+                    try {
+                      const response = await workspaceRequest(
+                        "/api/workspace?" + query + "&export=csv",
+                      );
+                      if (!response.ok)
+                        throw new Error((await response.json()).error);
+                      downloadFile(
+                        await response.text(),
+                        "freiberio-report.csv",
+                        "text/csv;charset=utf-8",
+                      );
+                    } catch (error) {
+                      setError(
+                        error instanceof Error
+                          ? error.message
+                          : "Something went wrong. Please try again.",
+                      );
+                    }
+                  }}
                 >
                   <Download size={17} />
                   {t("Export CSV")}
-                </a>
+                </button>
               ) : (
                 <button
                   className="button primary"
@@ -714,8 +756,12 @@ export function WorkspaceApp({
             </div>
           )}
           {tab === "home" && (
-            <HomeDashboard name={user.name} refreshKey={refreshKey} />
+            <>
+              <HomeDashboard name={user.name} refreshKey={refreshKey} />
+              <BackupReminder owner={user.email} />
+            </>
           )}
+          {tab === "backups" && <WorkspaceBackups owner={user.email} />}
           {tab === "invoices" && !data && (
             <p role="status">{t("Loading workspace…")}</p>
           )}

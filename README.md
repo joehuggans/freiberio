@@ -20,7 +20,9 @@ Planned home: **freiberio.de**.
 - Descriptions and project assignments for every time entry.
 - Billable, Non-billable and Billed statuses, including bulk updates in reports.
 - Reports filtered by date, client, project, description and billing status, with CSV export.
-- Sign-in and separate personal workspaces.
+- Mandatory browser encryption with user-held recovery keys, device-local passphrases and encrypted storage from the first save.
+- Encrypted JSON backups, optional unencrypted recovery exports, validated restore and download reminders in English/German.
+- Passkey sign-in, verified-email account recovery and separate personal workspaces.
 - Responsive layouts, searchable project selectors, and light and dark themes that follow the device setting by default.
 - Business profiles, client billing details and client/project hourly rates with explicit currencies, including GBP and EUR.
 - Dedicated pages and shareable workspace URLs, including individual invoice drafts.
@@ -34,9 +36,18 @@ Planned home: **freiberio.de**.
 - Expenses, receipt uploads and bank CSV imports.
 - VAT reports and exports for review and submission through ELSTER.
 - EÜR preparation.
-- German localisation.
 
 The public introduction on the sign-in page describes the intended PDF-capable launch. These roadmap items are not capabilities of the current version; see [the invoicing roadmap](docs/invoicing-roadmap.md) for the launch requirements. Feedback and contributions are welcome as the project develops.
+
+## Backups and privacy
+
+Sign in with a passkey, then unlock your business data locally. Password login is disabled. Manage passkeys and verify your recovery email through **Account access / Kontozugang**; email recovery becomes available only after verification. See [account sign-in and recovery](docs/authentication.md).
+
+Encryption setup is mandatory before entering the workspace. Your browser generates a recovery key that Freiberio cannot recover; keep it safe. Devices can remember an encrypted key protected by a separate local passphrase. New accounts create an empty encrypted workspace before adding any business records. The initial owner’s conversion is complete, and its temporary conversion flow and legacy business tables have been removed.
+
+The **Backups / Datensicherungen** page offers encrypted backups and optional plaintext recovery copies. An encrypted backup requires its original recovery key. A plaintext export can recover its records after losing every key, but anyone with that file can read it. Restoration is validated locally and encrypted before upload.
+
+Business data is encrypted before server storage. Account details and access metadata remain visible, and a compromised website or device can capture unlocked data. Old database copies may retain pre-conversion plaintext. This implementation still needs independent security review before release. See [encryption architecture and setup](docs/encryption.md) and [backup/recovery instructions](docs/backups.md).
 
 ## Built with
 
