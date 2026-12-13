@@ -5,6 +5,7 @@ import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "../src/lib/db";
 import type { DashboardData } from "../src/lib/dashboard";
+import { nextTaxReminders } from "../src/lib/tax-reminders";
 
 async function main() {
   if (new URL(process.env.DATABASE_URL!).hostname !== "db") {
@@ -94,6 +95,107 @@ async function main() {
     assert.equal(initial.month.trackedSeconds, 0);
     assert.deepEqual(initial.month.earnings, []);
     assert.equal(initial.draftCount, 0);
+    assert.equal(initial.vatFrequency, "NOT_SET");
+    assert.equal(initial.taxReminders.length, 1);
+    assert.ok(!initial.taxReminders[0].id.startsWith("vat-"));
+
+    await db.businessProfile.create({
+      data: { workspaceId: foreignId, vatFrequency: "YEARLY" },
+    });
+    const profile = {
+      legalName: "Dashboard example",
+      tradingName: "",
+      email: "",
+      phone: "",
+      addressLine1: "",
+      addressLine2: "",
+      postalCode: "",
+      city: "",
+      countryCode: "DE",
+      taxNumber: "",
+      vatId: "",
+      vatStatus: "NOT_SET",
+      accountHolder: "",
+      iban: "",
+      bic: "",
+      currencyCode: "GBP",
+      defaultHourlyRate: "",
+      paymentTermsDays: 14,
+    };
+    const saveProfile = (data: object, authCookie = cookie) =>
+      fetch(`${base}/api/business-profile`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: origin,
+          Host: new URL(origin).host,
+          Cookie: authCookie,
+        },
+        body: JSON.stringify(data),
+      });
+    assert.equal(
+      (await saveProfile({ ...profile, vatFrequency: "MONTHLY" }, "")).status,
+      401,
+    );
+    for (const vatFrequency of [
+      "MONTHLY", "QUARTERLY", "YEARLY", "NOT_SET",
+    ] as const) {
+      const saved = await saveProfile({
+        ...profile, vatFrequency, workspaceId: foreignId,
+      });
+      assert.equal(saved.status, 200);
+      assert.equal((await saved.json()).profile.vatFrequency, vatFrequency);
+      const reread = await fetch(`${base}/api/business-profile`, {
+        headers: { Host: new URL(origin).host, Cookie: cookie },
+      });
+      assert.equal((await reread.json()).profile.vatFrequency, vatFrequency);
+      const dashboard: DashboardData = await (
+        await read(params.toString(), cookie)
+      ).json();
+      assert.equal(dashboard.vatFrequency, vatFrequency);
+      assert.equal(
+        dashboard.taxReminders.length,
+        vatFrequency === "NOT_SET" ? 1 : 2,
+      );
+      assert.equal(
+        dashboard.taxReminders.filter(
+          (reminder) => !reminder.id.startsWith("vat-"),
+        ).length,
+        1,
+      );
+      assert.equal(
+        dashboard.taxReminders.filter(
+          (reminder) => reminder.id.startsWith("vat-"),
+        ).length,
+        vatFrequency === "NOT_SET" ? 0 : 1,
+      );
+      assert.deepEqual(
+        dashboard.taxReminders,
+        nextTaxReminders(new Date(), vatFrequency),
+      );
+    }
+    assert.equal(
+      (await saveProfile({ ...profile, vatFrequency: "WEEKLY" })).status,
+      400,
+    );
+    assert.equal(
+      (await saveProfile({ ...profile, vatFrequency: "QUARTERLY" })).status,
+      200,
+    );
+    // Saving an older form must not clear the frequency, and a submitted workspace ID is ignored.
+    assert.equal((await saveProfile(profile)).status, 200);
+    assert.equal(
+      (await db.businessProfile.findUniqueOrThrow({
+        where: { workspaceId: id },
+      })).vatFrequency,
+      "QUARTERLY",
+    );
+    assert.equal(
+      (await db.businessProfile.findUniqueOrThrow({
+        where: { workspaceId: foreignId },
+      })).vatFrequency,
+      "YEARLY",
+    );
 
     const client = await db.client.create({
       data: {
@@ -298,7 +400,7 @@ async function main() {
     ]);
     assert.ok(!JSON.stringify(result).includes("Private foreign"));
     console.log(
-      "PASS dashboard authorization, complete aggregates, currency separation, missing rates, draft reservations, date boundaries and workspace isolation",
+      "PASS dashboard authorization, aggregates, currency separation, missing rates, draft reservations, date boundaries, VAT frequency persistence and workspace isolation",
     );
   } finally {
     const scope = { workspaceId: { in: [id, foreignId] } };

@@ -73,7 +73,11 @@ export async function GET(req: NextRequest) {
         }),
         tx.businessProfile.findUnique({
           where: scope,
-          select: { currencyCode: true, defaultHourlyRateMinor: true },
+          select: {
+            currencyCode: true,
+            defaultHourlyRateMinor: true,
+            vatFrequency: true,
+          },
         }),
         tx.timeEntry.aggregate({
           where: { ...completed, status: "UNBILLED", invoiceLineId: null },
@@ -127,7 +131,8 @@ export async function GET(req: NextRequest) {
         subtotalMinor: group._sum.subtotalMinor ?? 0,
       })),
       drafts,
-      taxReminders: nextTaxReminders(now),
+      vatFrequency: defaults?.vatFrequency ?? "NOT_SET",
+      taxReminders: nextTaxReminders(now, defaults?.vatFrequency),
     });
   } catch (error) {
     if (error instanceof ZodError)

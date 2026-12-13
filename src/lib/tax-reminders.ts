@@ -1,3 +1,5 @@
+import type { VatFrequency } from "./billing";
+
 export type TaxReminder = {
   id: string;
   date: string;
@@ -51,7 +53,10 @@ export function nextGermanWorkingDay(date: Date): Date {
 
 // General rules checked on 13 December 2026. Individual notices, regional
 // holidays, adviser deadlines and permanent VAT extensions need separate setup.
-export function nextTaxReminders(now: Date): TaxReminder[] {
+export function nextTaxReminders(
+  now: Date,
+  vatFrequency: VatFrequency = "NOT_SET",
+): TaxReminder[] {
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
   }).format(now);
@@ -66,31 +71,41 @@ export function nextTaxReminders(now: Date): TaxReminder[] {
         year: "numeric",
         timeZone: "UTC",
       }).format(period);
-      candidates.push({
-        id: "vat-monthly",
-        date,
-        title: "Monthly VAT return & payment",
-        detail: `${monthly}, if you file monthly. No permanent extension included.`,
-        source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
-      });
-      if (month % 3 === 0)
+      if (vatFrequency === "MONTHLY")
+        candidates.push({
+          id: "vat-monthly",
+          date,
+          title: "Monthly VAT return & payment",
+          detail: `${monthly}. No permanent extension included.`,
+          source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
+        });
+      if (vatFrequency === "QUARTERLY" && month % 3 === 0)
         candidates.push({
           id: "vat-quarterly",
           date,
           title: "Quarterly VAT return & payment",
-          detail: `Q${Math.floor(period.getUTCMonth() / 3) + 1} ${period.getUTCFullYear()}, if you file quarterly. No permanent extension included.`,
+          detail: `Q${Math.floor(period.getUTCMonth() / 3) + 1} ${period.getUTCFullYear()}. No permanent extension included.`,
           source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
         });
       if (month % 3 === 2)
         candidates.push({
           id: "income-tax",
           date,
-          title: "Income-tax advance payment",
+          title: "Quarterly income-tax advance payment",
           detail:
             "Only if your Finanzamt has assessed advance payments. Check your notice for the amount.",
           source: "https://www.gesetze-im-internet.de/estg/__37.html",
         });
     }
+    if (vatFrequency !== "NOT_SET")
+      candidates.push({
+        id: "vat-annual",
+        date: iso(nextGermanWorkingDay(new Date(Date.UTC(y, 6, 31)))),
+        title: `${y - 1} annual VAT return (UStE)`,
+        detail:
+          "Standard deadline for a required return filed without a tax adviser or individual extension.",
+        source: "https://www.gesetze-im-internet.de/ao_1977/__149.html",
+      });
     candidates.push({
       id: "annual-return",
       date: iso(nextGermanWorkingDay(new Date(Date.UTC(y, 6, 31)))),
@@ -100,11 +115,13 @@ export function nextTaxReminders(now: Date): TaxReminder[] {
       source: "https://www.gesetze-im-internet.de/ao_1977/__149.html",
     });
   }
-  const next = new Map<string, TaxReminder>();
+  // Keep the nearest obligation for each tax, including when both share a date.
+  const next = new Map<"vat" | "income-tax", TaxReminder>();
   for (const reminder of candidates
     .filter((item) => item.date >= today)
     .sort((a, b) => a.date.localeCompare(b.date))) {
-    if (!next.has(reminder.id)) next.set(reminder.id, reminder);
+    const tax = reminder.id.startsWith("vat-") ? "vat" : "income-tax";
+    if (!next.has(tax)) next.set(tax, reminder);
   }
   return [...next.values()];
 }

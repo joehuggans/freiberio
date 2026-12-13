@@ -103,6 +103,32 @@ export const vatStatusOptions = [
   { value: "OTHER_EXEMPT", label: "Other / tax-exempt" },
 ];
 
+export const vatFrequencies = [
+  "NOT_SET",
+  "MONTHLY",
+  "QUARTERLY",
+  "YEARLY",
+] as const;
+export type VatFrequency = (typeof vatFrequencies)[number];
+export const vatFrequencyOptions = [
+  { value: "NOT_SET", label: "Not set yet" },
+  {
+    value: "MONTHLY",
+    label: "Monthly",
+    description: "A VAT return every month, plus an annual VAT return (UStE).",
+  },
+  {
+    value: "QUARTERLY",
+    label: "Quarterly",
+    description: "A VAT return every quarter, plus an annual VAT return (UStE).",
+  },
+  {
+    value: "YEARLY",
+    label: "Yearly",
+    description: "Only an annual VAT return (UStE).",
+  },
+];
+
 export function validIban(iban: string): boolean {
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false;
   const rearranged = iban.slice(4) + iban.slice(0, 4);

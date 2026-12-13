@@ -2577,13 +2577,6 @@ label,
 .home-empty p {
   font-size: 0.875rem;
 }
-.home-tag {
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: 3px 9px;
-  font-size: 0.72rem;
-  color: var(--muted);
-}
 .home-tax-list li {
   display: grid;
   grid-template-columns: 90px minmax(0, 1fr);

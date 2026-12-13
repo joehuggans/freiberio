@@ -12,6 +12,7 @@ import {
   currencyOptions,
   rateInput,
   vatStatusOptions,
+  vatFrequencyOptions,
   type CurrencyCode,
 } from "@/lib/billing";
 import { AddressFields } from "./billing-fields";
@@ -37,6 +38,7 @@ const empty: Draft = {
   taxNumber: "",
   vatId: "",
   vatStatus: "NOT_SET",
+  vatFrequency: "NOT_SET",
   accountHolder: "",
   iban: "",
   bic: "",
@@ -301,6 +303,22 @@ export function BusinessProfileForm({
             <p className="field-note">
               Your business status. The VAT treatment of each invoice will be
               set separately.
+            </p>
+            <label>
+              VAT frequency
+              <SelectField
+                aria-label="VAT frequency"
+                options={vatFrequencyOptions}
+                value={draft.vatFrequency}
+                disabled={busy}
+                onChange={(value) =>
+                  change("vatFrequency", value as Draft["vatFrequency"])
+                }
+              />
+            </label>
+            <p className="field-note">
+              Choose your filing frequency to include VAT in your homepage tax
+              date reminders.
             </p>
             {field("taxNumber", "Tax number (Steuernummer, optional)", 50)}
             {field("vatId", "VAT ID (USt-IdNr., optional)", 50)}

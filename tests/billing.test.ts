@@ -126,6 +126,13 @@ test("profile validation normalises bank details and rejects invalid financial i
   assert.equal(parsed.iban, "DE89370400440532013000");
   assert.equal(parsed.bic, "COBADEFFXXX");
   assert.equal("workspaceId" in parsed, false);
+  assert.equal(parsed.vatFrequency, undefined);
+  for (const vatFrequency of ["NOT_SET", "MONTHLY", "QUARTERLY", "YEARLY"]) {
+    assert.equal(
+      businessProfileSchema.parse({ ...profile, vatFrequency }).vatFrequency,
+      vatFrequency,
+    );
+  }
   for (const change of [
     { iban: "DE00370400440532013000" },
     { paymentTermsDays: -1 },
@@ -134,6 +141,8 @@ test("profile validation normalises bank details and rejects invalid financial i
     { countryCode: "ZZ" },
     { countryCode: "GB" },
     { defaultHourlyRate: "-5" },
+    { vatFrequency: "WEEKLY" },
+    { vatFrequency: null },
   ])
     assert.equal(
       businessProfileSchema.safeParse({ ...profile, ...change }).success,
