@@ -3,7 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import Select from "react-select";
 
-export type SelectOption = { value: string; label: string };
+export type SelectOption = {
+  value: string;
+  label: string;
+  description?: string;
+};
 
 export function SelectField({
   options,
@@ -15,6 +19,7 @@ export function SelectField({
   required = false,
   disabled = false,
   searchable = false,
+  maxMenuHeight = 240,
   className = "",
   "aria-label": ariaLabel,
 }: {
@@ -27,6 +32,7 @@ export function SelectField({
   required?: boolean;
   disabled?: boolean;
   searchable?: boolean;
+  maxMenuHeight?: number;
   className?: string;
   "aria-label"?: string;
 }) {
@@ -54,7 +60,21 @@ export function SelectField({
         isDisabled={disabled}
         isSearchable={searchable}
         options={options}
-        value={options.find((option) => option.value === (value ?? selected)) ?? null}
+        formatOptionLabel={(option, { context }) =>
+          context === "menu" && option.description ? (
+            <span className="select-option-detail">
+              <span>{option.label}</span>
+              <span className="select-option-description">
+                {option.description}
+              </span>
+            </span>
+          ) : (
+            option.label
+          )
+        }
+        value={
+          options.find((option) => option.value === (value ?? selected)) ?? null
+        }
         onChange={(option) => {
           const next = option?.value ?? "";
           setSelected(next);
@@ -68,7 +88,7 @@ export function SelectField({
         menuPosition="fixed"
         menuPortalTarget={portal}
         menuShouldScrollIntoView={false}
-        maxMenuHeight={240}
+        maxMenuHeight={maxMenuHeight}
         styles={{ menuPortal: (base) => ({ ...base, zIndex: 100 }) }}
       />
     </div>

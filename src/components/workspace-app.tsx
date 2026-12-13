@@ -1,4 +1,15 @@
 "use client";
+import { useRouter } from "next/navigation";
+import {
+  workspacePaths,
+  invoicePath,
+  type WorkspaceSection,
+} from "@/lib/routes";
+import {
+  WorkspaceLink,
+  useNavigationGuard,
+  useUnsavedChanges,
+} from "./navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock3,
@@ -22,6 +33,8 @@ import {
   Menu,
   SlidersHorizontal,
   CalendarDays,
+  Building2,
+  ReceiptText,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -41,7 +54,10 @@ import { TimeEntryBar, type TimeEntryMode } from "./time-entry-bar";
 import { SelectField } from "./select-field";
 import { Dialog } from "./dialog";
 import { ClientForm, ProjectForm, EntryForm } from "./forms";
-type Tab = "tracker" | "reports" | "projects" | "clients";
+import { BusinessProfileForm } from "./business-profile";
+import { Invoices } from "./invoices";
+import { effectiveRate, formatRate } from "@/lib/billing";
+type Tab = WorkspaceSection;
 type Modal =
   | { kind: "client"; item?: Client }
   | { kind: "project"; item?: Project }
@@ -50,14 +66,18 @@ type Modal =
 const nav = [
   { id: "tracker" as const, label: "Time tracker", Icon: Clock3 },
   { id: "reports" as const, label: "Reports", Icon: BarChart3 },
+  { id: "invoices" as const, label: "Invoices", Icon: ReceiptText },
   { id: "projects" as const, label: "Projects", Icon: FolderKanban },
   { id: "clients" as const, label: "Clients", Icon: Users },
+  { id: "business" as const, label: "Business profile", Icon: Building2 },
 ];
 const titles = {
   tracker: "Time tracker",
   reports: "Reports",
+  invoices: "Invoices",
   projects: "Projects",
   clients: "Clients",
+  business: "Business profile",
 };
 const emptyFilters = {
   q: "",
@@ -71,11 +91,18 @@ const emptyFilters = {
 const entryModeStorageKey = "freiberio-entry-mode";
 export function WorkspaceApp({
   user,
+  section: tab,
+  invoiceId,
+  newInvoice = false,
 }: {
   user: { name: string; email: string };
+  section: WorkspaceSection;
+  invoiceId?: string;
+  newInvoice?: boolean;
 }) {
-  const [tab, setTab] = useState<Tab>("tracker"),
-    [data, setData] = useState<Data | null>(null),
+  const router = useRouter();
+  const navigation = useNavigationGuard();
+  const [data, setData] = useState<Data | null>(null),
     [error, setError] = useState(""),
     [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false),
@@ -91,6 +118,10 @@ export function WorkspaceApp({
     [refreshKey, setRefreshKey] = useState(0);
   const [entryMode, setEntryMode] = useState<TimeEntryMode>("manual");
   const latestFetch = useRef(0);
+  const [profileDirty, setProfileDirty] = useState(false);
+  const [invoiceDirty, setInvoiceDirty] = useState(false);
+  useUnsavedChanges(profileDirty, "Discard unsaved business profile changes?");
+  useUnsavedChanges(invoiceDirty, "Discard unsaved invoice draft changes?");
   useEffect(() => {
     try {
       const saved = localStorage.getItem(entryModeStorageKey);
@@ -113,9 +144,10 @@ export function WorkspaceApp({
     return () => clearInterval(i);
   }, []);
   useEffect(() => {
-    const t = window.location.hash.slice(1);
-    if (nav.some((n) => n.id === t)) setTab(t as Tab);
-  }, []);
+    // Resolve existing bookmarks once; all new navigation uses real routes.
+    const legacy = window.location.hash.slice(1);
+    if (Object.hasOwn(workspacePaths, legacy)) router.replace(workspacePaths[legacy as Tab]);
+  }, [router]);
   const query = useMemo(() => {
     const p = new URLSearchParams({ page: String(page) });
     if (tab === "tracker") p.set("completed", "true");
@@ -194,15 +226,6 @@ export function WorkspaceApp({
       ? `${formatDuration(runningSeconds)} · Freiberio`
       : `Freiberio · ${titles[tab]}`;
   }, [running, runningSeconds, tab]);
-  const go = (next: Tab) => {
-    setTab(next);
-    window.history.replaceState(null, "", "#" + next);
-    setPage(1);
-    setSelected([]);
-    setError("");
-    setMobile(false);
-    setManageSearch("");
-  };
   const open = (m: Modal) => {
     setError("");
     setModal(m);
@@ -263,7 +286,9 @@ export function WorkspaceApp({
   const entries = (data?.entries || []).filter(
     (entry) => tab !== "tracker" || entry.endedAt !== null,
   );
-  const visibleCompleted = entries.filter((e) => e.endedAt).map((e) => e.id);
+  const visibleCompleted = entries
+    .filter((e) => e.endedAt && !e.invoiceLine)
+    .map((e) => e.id);
   const grouped = entries.reduce<Record<string, Entry[]>>((acc, e) => {
     const key = localDate(new Date(e.startedAt));
     (acc[key] ??= []).push(e);
@@ -326,7 +351,7 @@ export function WorkspaceApp({
           className="row-check"
           type="checkbox"
           aria-label={`Select ${e.description}`}
-          disabled={!e.endedAt}
+          disabled={!e.endedAt || !!e.invoiceLine}
           checked={selected.includes(e.id)}
           onChange={(ev) =>
             setSelected((s) =>
@@ -340,12 +365,21 @@ export function WorkspaceApp({
         style={{ background: e.project.color }}
       />
       <div className="entry-work">
-        <button
-          className="entry-description"
-          onClick={() => open({ kind: "entry", item: e })}
-        >
-          {e.description}
-        </button>
+        {e.invoiceLine ? (
+          <WorkspaceLink
+            className="entry-description"
+            href={invoicePath(e.invoiceLine.invoiceId)}
+          >
+            {e.description}
+          </WorkspaceLink>
+        ) : (
+          <button
+            className="entry-description"
+            onClick={() => open({ kind: "entry", item: e })}
+          >
+            {e.description}
+          </button>
+        )}
         <div className="entry-project">
           <span
             className="project-color-label"
@@ -357,11 +391,25 @@ export function WorkspaceApp({
           </span>
           <span className="dot-separator">·</span>
           <span>{e.project.client.name}</span>
+          {e.invoiceLine && (
+            <WorkspaceLink
+              className="invoice-entry-link"
+              title="Open the draft containing this time"
+              href={invoicePath(e.invoiceLine.invoiceId)}
+            >
+              In draft
+            </WorkspaceLink>
+          )}
         </div>
       </div>
       <button
         className={`status-badge ${e.status.toLowerCase()}`}
-        title="Edit billing status"
+        title={
+          e.invoiceLine
+            ? "Remove this time from its draft to change its billing status"
+            : "Edit billing status"
+        }
+        disabled={!!e.invoiceLine}
         onClick={() => open({ kind: "entry", item: e })}
       >
         {e.status === "BILLED" && <Check size={12} />} {statusLabels[e.status]}
@@ -432,7 +480,12 @@ export function WorkspaceApp({
         )}
         <button
           className="icon-button"
-          title="Edit entry"
+          title={
+            e.invoiceLine
+              ? "Remove this time from its draft before editing"
+              : "Edit entry"
+          }
+          disabled={!!e.invoiceLine}
           aria-label={`Edit ${e.description}`}
           onClick={() => open({ kind: "entry", item: e })}
         >
@@ -440,7 +493,12 @@ export function WorkspaceApp({
         </button>
         <button
           className="icon-button danger-hover"
-          title="Delete entry"
+          title={
+            e.invoiceLine
+              ? "Remove this time from its draft before deleting"
+              : "Delete entry"
+          }
+          disabled={!!e.invoiceLine}
           aria-label={`Delete ${e.description}`}
           onClick={() => open({ kind: "delete", item: e })}
         >
@@ -489,17 +547,19 @@ export function WorkspaceApp({
         <Brand />
         <nav>
           {nav.map(({ id, label, Icon }, i) => (
-            <button
+            <WorkspaceLink
               key={id}
+              href={workspacePaths[id]}
+              aria-current={tab === id ? "page" : undefined}
               className={`nav-item ${tab === id ? "active" : ""} ${i === 2 ? "nav-divider" : ""}`}
-              onClick={() => go(id)}
+              onNavigate={() => setMobile(false)}
             >
               <Icon size={19} />
               <span>{label}</span>
               {id === "tracker" && running && <span className="running-dot" />}
               {id === "projects" && <small>{activeProjects.length}</small>}
               {id === "clients" && <small>{activeClients.length}</small>}
-            </button>
+            </WorkspaceLink>
           ))}
         </nav>
         <div className="sidebar-bottom">
@@ -516,11 +576,12 @@ export function WorkspaceApp({
               aria-label="Sign out"
               title="Sign out"
               onClick={async () => {
-                if (busy) return;
+                if (busy || !navigation.confirmLeave()) return;
                 setBusy(true);
                 try {
                   const result = await authClient.signOut();
                   if (result.error) throw new Error(result.error.message);
+                  navigation.clear();
                   window.location.assign("/signin");
                 } catch {
                   setError("Could not sign out. Please try again.");
@@ -581,7 +642,9 @@ export function WorkspaceApp({
         <main className="main-content">
           <div className="page-heading">
             <h1>{titles[tab]}</h1>
-            {tab === "tracker" ? null : tab === "reports" ? (
+            {tab === "tracker" ||
+            tab === "business" ||
+            tab === "invoices" ? null : tab === "reports" ? (
               <a
                 className="button secondary"
                 href={"/api/workspace?" + query + "&export=csv"}
@@ -613,6 +676,35 @@ export function WorkspaceApp({
                 <X size={16} />
               </button>
             </div>
+          )}
+          {tab === "invoices" && !data && (
+            <p role="status">Loading workspace…</p>
+          )}
+          {tab === "invoices" && data && (
+            <Invoices
+              clients={clients}
+              defaultCurrencyCode={data?.defaultCurrencyCode ?? "GBP"}
+              mode={invoiceId ? "edit" : newInvoice ? "new" : "list"}
+              invoiceId={invoiceId}
+              onDirtyChange={setInvoiceDirty}
+              onChanged={() => {
+                void refresh();
+                try {
+                  localStorage.setItem("freiberio-refresh", String(Date.now()));
+                } catch {}
+              }}
+            />
+          )}
+          {tab === "business" && (
+            <BusinessProfileForm
+              onDirtyChange={setProfileDirty}
+              onSaved={() => {
+                void refresh();
+                try {
+                  localStorage.setItem("freiberio-refresh", String(Date.now()));
+                } catch {}
+              }}
+            />
           )}
           {tab === "tracker" && (
             <>
@@ -783,11 +875,11 @@ export function WorkspaceApp({
                       options={[
                         { value: "", label: "All projects" },
                         ...projects
-                        .filter(
-                          (p) =>
-                            !filters.client || p.clientId === filters.client,
-                        )
-                        .map((p) => ({ value: p.id, label: p.name })),
+                          .filter(
+                            (p) =>
+                              !filters.client || p.clientId === filters.client,
+                          )
+                          .map((p) => ({ value: p.id, label: p.name })),
                       ]}
                     />
                   </label>
@@ -1043,6 +1135,30 @@ export function WorkspaceApp({
                             )}
                           </h2>
                           {c.email && <p>{c.email}</p>}
+                          <p>
+                            {[c.city, c.postalCode].filter(Boolean).join(" · ")}
+                            {c.city || c.postalCode ? " · " : ""}
+                            {c.billingCurrency}
+                          </p>
+                          {(() => {
+                            const rate = effectiveRate(c.billingCurrency, {
+                              client: {
+                                amount: c.hourlyRateMinor,
+                                currency: c.billingCurrency,
+                              },
+                              business: {
+                                amount: data?.defaultHourlyRateMinor ?? null,
+                                currency: data?.defaultCurrencyCode ?? "GBP",
+                              },
+                            });
+                            return (
+                              <p>
+                                {rate
+                                  ? `${formatRate(rate.amount, c.billingCurrency)} / hour · ${rate.source === "client" ? "Client rate" : "Business default"} · excluding VAT`
+                                  : "Rate not set"}
+                              </p>
+                            );
+                          })()}
                           {c.notes && <p className="client-notes">{c.notes}</p>}
                         </div>
                         <span className="project-count">
@@ -1172,6 +1288,35 @@ export function WorkspaceApp({
                         </div>
                         <h2>{p.name}</h2>
                         <p>{p.client.name}</p>
+                        <div className="project-rate">
+                          {(() => {
+                            const rate = effectiveRate(p.currencyCode, {
+                              project: p.hourlyRateMinor,
+                              client: {
+                                amount: p.client.hourlyRateMinor,
+                                currency: p.client.billingCurrency,
+                              },
+                              business: {
+                                amount: data?.defaultHourlyRateMinor ?? null,
+                                currency: data?.defaultCurrencyCode ?? "GBP",
+                              },
+                            });
+                            return (
+                              <>
+                                <strong>
+                                  {rate == null
+                                    ? `${p.currencyCode} · Rate not set`
+                                    : `${formatRate(rate.amount, p.currencyCode)} / hour`}
+                                </strong>
+                                <small>
+                                  {rate == null
+                                    ? "Add a rate to prepare for invoicing"
+                                    : `${rate.source === "project" ? "Project rate" : rate.source === "client" ? "Client rate" : "Business default"} · excluding VAT`}
+                                </small>
+                              </>
+                            );
+                          })()}
+                        </div>
                         <footer>
                           <span
                             className={`status-badge ${p.billable ? "unbilled" : "non_billable"}`}
@@ -1244,6 +1389,7 @@ export function WorkspaceApp({
       )}
       {modal && (
         <Dialog
+          wide={modal.kind === "client"}
           title={
             modal.kind === "client"
               ? modal.item
@@ -1269,6 +1415,8 @@ export function WorkspaceApp({
           {modal.kind === "client" ? (
             <ClientForm
               client={modal.item}
+              defaultHourlyRateMinor={data?.defaultHourlyRateMinor ?? null}
+              defaultCurrencyCode={data?.defaultCurrencyCode ?? "GBP"}
               onSave={mutate}
               onClose={() => setModal(null)}
               busy={busy}
@@ -1277,6 +1425,8 @@ export function WorkspaceApp({
             <ProjectForm
               project={modal.item}
               clients={clients}
+              defaultHourlyRateMinor={data?.defaultHourlyRateMinor ?? null}
+              defaultCurrencyCode={data?.defaultCurrencyCode ?? "GBP"}
               onSave={mutate}
               onClose={() => setModal(null)}
               busy={busy}

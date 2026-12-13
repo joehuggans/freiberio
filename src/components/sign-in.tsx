@@ -1,15 +1,25 @@
 "use client";
 import { useState } from "react";
-import { Clock3, Layers3, BarChart3, Eye, EyeOff } from "lucide-react";
+import {
+  Clock3,
+  Layers3,
+  ReceiptText,
+  Download,
+  Eye,
+  EyeOff,
+  Github,
+} from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 export function SignIn({
   firstUser,
   allowSignup,
+  returnTo,
 }: {
   firstUser: boolean;
   allowSignup: boolean;
+  returnTo: string;
 }) {
   const [signup, setSignup] = useState(firstUser),
     [busy, setBusy] = useState(false),
@@ -35,7 +45,7 @@ export function SignIn({
         setError(
           result.error.message || "Unable to sign in. Please try again.",
         );
-      else window.location.assign("/");
+      else window.location.assign(returnTo);
     } catch {
       setError("Could not connect. Please try again.");
     } finally {
@@ -47,28 +57,43 @@ export function SignIn({
       <section className="auth-story">
         <header className="auth-header">
           <Brand />
-          <ThemeToggle />
+          <div className="auth-header-actions">
+            <a
+              className="open-source-link"
+              href="https://github.com/joehuggans/freiberio"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Open source on GitHub (opens in a new tab)"
+            >
+              <Github size={18} aria-hidden="true" />
+              <span>Open source</span>
+            </a>
+            <ThemeToggle />
+          </div>
         </header>
         <div className="auth-intro">
           <span className="eyebrow">FOR FREELANCERS IN GERMANY</span>
           <h1>
-            Simple, free
+            Free time tracking
             <br />
-            <span className="auth-highlight">time tracking.</span>
+            <span className="auth-highlight">and invoicing.</span>
           </h1>
           <p>
-            Track your hours, manage clients and projects, and keep your billable
-            work organised.
+            Track your work, manage clients and turn billable hours into
+            invoices, with support for GBP, EUR and other currencies.
           </p>
           <div className="auth-features">
             <span>
-              <Clock3 size={19} /> Track as you go
+              <Clock3 size={19} /> Timers, manual entries and reports
             </span>
             <span>
-              <Layers3 size={19} /> Keep clients in order
+              <Layers3 size={19} /> Client and project hourly rates
             </span>
             <span>
-              <BarChart3 size={19} /> See the whole picture
+              <ReceiptText size={19} /> Invoices with flexible VAT
+            </span>
+            <span>
+              <Download size={19} /> PDF invoice exports
             </span>
           </div>
         </div>

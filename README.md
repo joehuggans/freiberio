@@ -1,10 +1,13 @@
 # Freiberio
 
-Free, open-source time tracking for freelancers in Germany.
+> [!WARNING]
+> **Not ready for use.** Freiberio is an early development project and is not ready for real business records, invoicing or production deployment. Invoice issuing and PDF export are not implemented yet; features and data structures may change.
 
-Freiberio brings clients, projects and billable time into one workspace. The longer-term aim is to add invoicing and bookkeeping tools focused on German **Freiberufler**.
+Free, open-source time tracking and invoicing for freelancers in Germany.
 
-**Status:** early development. Time tracking is available today; invoicing, bookkeeping and tax reports are planned. The interface is currently in English, with German localisation to follow.
+Freiberio brings clients, projects, billable time and invoice drafts into one workspace, focused on German **Freiberufler**.
+
+**Status:** early development. Time tracking and invoice drafts are available today. Issuing invoices, PDF exports, bookkeeping and tax reports are still in development or planned. The interface is currently in English, with German localisation to follow.
 
 Planned home: **freiberio.de**.
 
@@ -17,17 +20,21 @@ Planned home: **freiberio.de**.
 - Reports filtered by date, client, project, description and billing status, with CSV export.
 - Sign-in and separate personal workspaces.
 - Responsive layouts, searchable project selectors, and light and dark themes that follow the device setting by default.
+- Business profiles, client billing details and client/project hourly rates with explicit currencies, including GBP and EUR.
+- Dedicated pages and shareable workspace URLs, including individual invoice drafts.
+- Invoice drafts from tracked time and manual items, with saved quantities/rates and protection against using the same time twice.
+- Per-line VAT with 0%, 7% and 19% choices and required reasons for 0% treatment.
 
 ## Roadmap
 
-- Business profiles, client billing details and project rates.
-- Invoices generated from tracked time, payment tracking and structured e-invoices.
+- Invoice issuing, numbering and PDF exports — required before the first deployment.
+- Payment tracking and structured e-invoices.
 - Expenses, receipt uploads and bank CSV imports.
 - VAT reports and exports for review and submission through ELSTER.
 - EÜR preparation.
 - German localisation.
 
-These are planned features, not capabilities of the current version. Feedback and contributions are welcome as the project develops.
+The homepage describes the intended PDF-capable launch. These roadmap items are not capabilities of the current version; see [the invoicing roadmap](docs/invoicing-roadmap.md) for the launch requirements. Feedback and contributions are welcome as the project develops.
 
 ## Built with
 
@@ -35,7 +42,7 @@ Next.js, React, TypeScript, MySQL, Prisma and Better Auth. DDEV is used for loca
 
 ## Project status
 
-The initial development version is **0.1.0**. Features and data structures may change during the 0.x series. See [the changelog](CHANGELOG.md) for progress.
+The initial development version is **0.1.0**. Features and data structures may change during the 0.x series. See [the changelog](CHANGELOG.md) for progress. Developers and agents continuing the project should read [the development handover](docs/development-handover.md), [invoicing decisions](docs/invoicing-roadmap.md) and [the deferred security backlog](docs/development-backlog.md).
 
 ## Licence
 

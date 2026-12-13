@@ -15,3 +15,13 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 Upgrade reminders emitted by this project's installed Next.js CLI during `next dev` or `next build` are part of the `experimental.agentUpgrade` workflow. Follow these reminders' instructions while respecting user instructions declining upgrades.
 
 <!-- END:nextjs-agent-upgrade -->
+
+## Deferred development work
+
+See [the development backlog](docs/development-backlog.md) for the privacy and security safeguards recorded on 13 December 2026. The owner deferred their implementation to work on invoicing. Treat unchecked items as planned work, not completed safeguards or an instruction to implement them during unrelated tasks.
+
+See [the invoicing roadmap](docs/invoicing-roadmap.md) for the agreed GBP hourly-billing workflow, later EUR bank reconciliation, and pending decisions about paid bank integration. Full invoice PDF export is required before the first deployment. The homepage intentionally describes that planned launch; do not treat its copy as proof that PDF export or invoice issuing is implemented.
+
+## Continuing development
+
+Read [the development handover](docs/development-handover.md) for the architecture, route/authentication behaviour, invoice invariants, validation commands and remaining release work. The project is not ready for use; preserve the prominent README warning until release requirements are met.

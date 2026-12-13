@@ -3,6 +3,14 @@ import { useState } from "react";
 import type { Client, Entry, Project } from "@/lib/types";
 import { localInput, inputTimestamp, statusLabels } from "@/lib/types";
 import { SelectField } from "./select-field";
+import { AddressFields } from "./billing-fields";
+import {
+  rateInput,
+  formatRate,
+  currencyOptions,
+  effectiveRate,
+  type CurrencyCode,
+} from "@/lib/billing";
 type Save = (body: Record<string, unknown>) => Promise<boolean>;
 const value = (f: FormData, key: string) => String(f.get(key) || "");
 function Footer({
@@ -27,15 +35,32 @@ function Footer({
 }
 export function ClientForm({
   client,
+  defaultHourlyRateMinor,
+  defaultCurrencyCode,
   onSave,
   onClose,
   busy,
 }: {
   client?: Client;
+  defaultHourlyRateMinor: number | null;
+  defaultCurrencyCode: CurrencyCode;
   onSave: Save;
   onClose: () => void;
   busy: boolean;
 }) {
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    client?.billingCurrency || defaultCurrencyCode,
+  );
+  const [rate, setRate] = useState(
+    rateInput(
+      client?.hourlyRateMinor,
+      client?.billingCurrency || defaultCurrencyCode,
+    ),
+  );
+  const [currencyChanged, setCurrencyChanged] = useState(false);
+  const inheritedRate = effectiveRate(currency, {
+    business: { amount: defaultHourlyRateMinor, currency: defaultCurrencyCode },
+  });
   return (
     <form
       onSubmit={async (e) => {
@@ -48,41 +73,125 @@ export function ClientForm({
             name: value(f, "name"),
             email: value(f, "email"),
             notes: value(f, "notes"),
+            billingName: value(f, "billingName"),
+            addressLine1: value(f, "addressLine1"),
+            addressLine2: value(f, "addressLine2"),
+            postalCode: value(f, "postalCode"),
+            city: value(f, "city"),
+            countryCode: value(f, "countryCode"),
+            vatId: value(f, "vatId"),
+            billingCurrency: currency,
+            hourlyRate: rate,
           })
         )
           onClose();
       }}
     >
-      <label>
-        Client name
-        <input
-          autoFocus
-          name="name"
-          required
-          maxLength={120}
-          defaultValue={client?.name}
-          placeholder="e.g. Northstar Studio"
-        />
-      </label>
-      <label>
-        Email <span className="optional">optional</span>
-        <input
-          name="email"
-          type="email"
-          defaultValue={client?.email || ""}
-          placeholder="hello@client.com"
-        />
-      </label>
-      <label>
-        Notes <span className="optional">optional</span>
-        <textarea
-          name="notes"
-          maxLength={2000}
-          defaultValue={client?.notes}
-          placeholder="Anything useful to remember about this client"
-          rows={3}
-        />
-      </label>
+      <div className="form-two">
+        <label>
+          Client name
+          <input
+            autoFocus
+            name="name"
+            required
+            maxLength={120}
+            defaultValue={client?.name}
+            placeholder="e.g. Northstar Studio"
+          />
+        </label>
+        <label>
+          Billing email (optional)
+          <input
+            name="email"
+            type="email"
+            maxLength={254}
+            defaultValue={client?.email || ""}
+            placeholder="hello@client.com"
+          />
+        </label>
+      </div>
+      <div className="client-form-columns">
+        <fieldset className="billing-fieldset" disabled={busy}>
+          <legend>Billing address</legend>
+          <label>
+            Invoice recipient name
+            <input
+              name="billingName"
+              maxLength={200}
+              defaultValue={client?.billingName || ""}
+              placeholder="Leave blank to use the client name"
+            />
+          </label>
+          <AddressFields values={client || {}} disabled={busy} />
+        </fieldset>
+        <fieldset className="billing-fieldset" disabled={busy}>
+          <legend>Rates and details</legend>
+          <label>
+            Billing currency
+            <SelectField
+              name="billingCurrency"
+              aria-label="Billing currency"
+              searchable
+              disabled={busy}
+              value={currency}
+              onChange={(value) => {
+                if (value !== currency) {
+                  setCurrency(value as CurrencyCode);
+                  setRate("");
+                  setCurrencyChanged(true);
+                }
+              }}
+              options={currencyOptions}
+            />
+          </label>
+          <p className="field-note">
+            Default currency for new projects. Existing project rates keep their
+            currency.
+          </p>
+          <label>
+            Hourly rate ({currency}, excluding VAT)
+            <input
+              name="hourlyRate"
+              inputMode="decimal"
+              maxLength={13}
+              value={rate}
+              disabled={busy}
+              onChange={(e) => setRate(e.target.value)}
+              placeholder="Use business default"
+            />
+          </label>
+          <p className="field-note">
+            {inheritedRate == null
+              ? `No business default is set in ${currency}. Leave blank to set a rate later.`
+              : `Leave blank to use ${formatRate(inheritedRate.amount, currency)} per hour from your business profile.`}{" "}
+            A project rate overrides this rate. Enter 0 for a zero rate.
+          </p>
+          {currencyChanged && (
+            <p className="field-note" role="status">
+              Currency changed. Check the rate before saving; no currency
+              conversion has been applied.
+            </p>
+          )}
+          <label>
+            VAT / tax registration number (optional)
+            <input
+              name="vatId"
+              maxLength={50}
+              defaultValue={client?.vatId || ""}
+            />
+          </label>
+          <label>
+            Notes (optional)
+            <textarea
+              name="notes"
+              maxLength={2000}
+              defaultValue={client?.notes}
+              placeholder="Anything useful to remember about this client"
+              rows={3}
+            />
+          </label>
+        </fieldset>
+      </div>
       <Footer
         busy={busy}
         onClose={onClose}
@@ -94,16 +203,47 @@ export function ClientForm({
 export function ProjectForm({
   project,
   clients,
+  defaultHourlyRateMinor,
+  defaultCurrencyCode,
   onSave,
   onClose,
   busy,
 }: {
   project?: Project;
   clients: Client[];
+  defaultHourlyRateMinor: number | null;
+  defaultCurrencyCode: CurrencyCode;
   onSave: Save;
   onClose: () => void;
   busy: boolean;
 }) {
+  const [currency, setCurrency] = useState<CurrencyCode>(
+    project?.currencyCode || defaultCurrencyCode,
+  );
+  const [rate, setRate] = useState(
+    rateInput(
+      project?.hourlyRateMinor,
+      project?.currencyCode || defaultCurrencyCode,
+    ),
+  );
+  const [currencyChanged, setCurrencyChanged] = useState(false);
+  const [clientId, setClientId] = useState(project?.clientId || "");
+  const selectedClient = clients.find((client) => client.id === clientId);
+  const inheritedRate = effectiveRate(currency, {
+    client: selectedClient
+      ? {
+          amount: selectedClient.hourlyRateMinor,
+          currency: selectedClient.billingCurrency,
+        }
+      : undefined,
+    business: { amount: defaultHourlyRateMinor, currency: defaultCurrencyCode },
+  });
+  function changeCurrency(next: CurrencyCode) {
+    if (next === currency) return;
+    setCurrency(next);
+    setRate("");
+    setCurrencyChanged(true);
+  }
   return (
     <form
       onSubmit={async (e) => {
@@ -117,6 +257,8 @@ export function ProjectForm({
             clientId: value(f, "clientId"),
             color: value(f, "color"),
             billable: f.has("billable"),
+            hourlyRate: value(f, "hourlyRate"),
+            currencyCode: currency,
           })
         )
           onClose();
@@ -142,7 +284,15 @@ export function ProjectForm({
           searchable
           aria-label="Client"
           placeholder="Select a client"
-          defaultValue={project?.clientId || ""}
+          value={clientId}
+          onChange={(clientId) => {
+            setClientId(clientId);
+            if (!project)
+              changeCurrency(
+                clients.find((c) => c.id === clientId)?.billingCurrency ||
+                  defaultCurrencyCode,
+              );
+          }}
           options={clients
             .filter((c) => !c.archived || c.id === project?.clientId)
             .map((c) => ({
@@ -169,6 +319,40 @@ export function ProjectForm({
           Billable by default
         </label>
       </div>
+      <label>
+        Currency
+        <SelectField
+          aria-label="Currency"
+          searchable
+          options={currencyOptions}
+          value={currency}
+          disabled={busy}
+          onChange={(value) => changeCurrency(value as CurrencyCode)}
+        />
+      </label>
+      <label>
+        Hourly rate ({currency}, excluding VAT)
+        <input
+          name="hourlyRate"
+          inputMode="decimal"
+          maxLength={13}
+          value={rate}
+          onChange={(e) => setRate(e.target.value)}
+          placeholder="Use client or business rate"
+        />
+      </label>
+      <p className="field-note">
+        {inheritedRate == null
+          ? `No client or business rate is set in ${currency}. Leave blank to set a rate later.`
+          : `Leave blank to use ${formatRate(inheritedRate.amount, currency)} per hour from ${inheritedRate.source === "client" ? "this client" : "your business profile"}.`}{" "}
+        Enter 0 for a zero rate.
+      </p>
+      {currencyChanged && (
+        <p className="field-note" role="status">
+          Currency changed. Check the rate before saving; no currency conversion
+          has been applied.
+        </p>
+      )}
       <Footer
         busy={busy}
         onClose={onClose}
@@ -250,7 +434,10 @@ export function EntryForm({
                 (!p.archived && !p.client.archived) ||
                 p.id === entry?.projectId,
             )
-            .map((p) => ({ value: p.id, label: `${p.name} · ${p.client.name}` }))}
+            .map((p) => ({
+              value: p.id,
+              label: `${p.name} · ${p.client.name}`,
+            }))}
         />
       </label>
       <div className="form-two entry-time-fields">
@@ -292,7 +479,10 @@ export function EntryForm({
           onChange={(status) =>
             setBillingStatus(status as typeof billingStatus)
           }
-          options={Object.entries(statusLabels).map(([value, label]) => ({ value, label }))}
+          options={Object.entries(statusLabels).map(([value, label]) => ({
+            value,
+            label,
+          }))}
         />
       </label>
       <Footer

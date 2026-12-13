@@ -11,7 +11,9 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "setup": "node scripts/setup.mjs && prisma generate && prisma migrate deploy",
-    "version:check": "node scripts/check-version.mjs"
+    "version:check": "node scripts/check-version.mjs",
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "test:integration": "tsx tests/integration.ts && tsx tests/invoices-integration.ts && tsx tests/routing-integration.ts"
   },
   "dependencies": {
     "@prisma/adapter-mariadb": "7.10.1",
@@ -30,10 +32,11 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "prisma": "^7.0.0",
+    "sharp": "0.35.6",
     "tsx": "^4.0.0",
     "typescript": "^5.0.0"
   },
-  "description": "Time tracking for freelancers in Germany.",
+  "description": "Time tracking and invoicing for freelancers in Germany.",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",
