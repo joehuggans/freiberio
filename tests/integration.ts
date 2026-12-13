@@ -4,6 +4,8 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { db } from "../src/lib/db";
+import { effectiveRate } from "../src/lib/billing";
+import type { Data } from "../src/lib/types";
 async function main() {
   const origin = process.env.BETTER_AUTH_URL!;
   const base = "http://127.0.0.1:3000";
@@ -184,6 +186,120 @@ async function main() {
       "UNBILLED",
     );
     console.log("PASS cross-workspace read/write isolation");
+    const profileBody = {
+      legalName: "Example Freelancer",
+      tradingName: "Example Design",
+      email: "billing@example.test",
+      phone: "",
+      addressLine1: "Example street 1",
+      addressLine2: "",
+      postalCode: "10115",
+      city: "Berlin",
+      // Business country is assigned by the server, not a form selector.
+      taxNumber: "",
+      vatId: "",
+      vatStatus: "NOT_SET",
+      accountHolder: "Example Freelancer",
+      iban: "",
+      bic: "",
+      currencyCode: "GBP",
+      defaultHourlyRate: "85.25",
+      paymentTermsDays: 14,
+    };
+    assert.equal((await request("/api/business-profile")).status, 401);
+    assert.equal(
+      (await request("/api/business-profile", profileBody)).status,
+      401,
+    );
+    assert.equal(
+      (
+        await request(
+          "/api/business-profile",
+          profileBody,
+          cookie,
+          "https://untrusted.invalid",
+        )
+      ).status,
+      403,
+    );
+    assert.equal(
+      (
+        await request(
+          "/api/business-profile",
+          { ...profileBody, workspaceId: foreignWorkspace.id },
+          cookie,
+        )
+      ).status,
+      200,
+    );
+    const ownProfile = await (
+      await request(
+        "/api/business-profile?workspaceId=" + foreignWorkspace.id,
+        undefined,
+        cookie,
+      )
+    ).json();
+    assert.equal(ownProfile.profile.workspaceId, workspaceId);
+    assert.equal(ownProfile.profile.defaultHourlyRateMinor, 8525);
+    assert.equal(ownProfile.profile.countryCode, "DE");
+    assert.equal(
+      (
+        await request(
+          "/api/business-profile",
+          { ...profileBody, countryCode: "GB" },
+          cookie,
+        )
+      ).status,
+      400,
+    );
+    const foreignProfile = await (
+      await request(
+        "/api/business-profile?workspaceId=" + workspaceId,
+        undefined,
+        foreignCookie,
+      )
+    ).json();
+    assert.equal(foreignProfile.profile, null);
+    assert.equal(
+      (
+        await request(
+          "/api/business-profile",
+          { ...profileBody, defaultHourlyRate: "1.234" },
+          cookie,
+        )
+      ).status,
+      400,
+    );
+    assert.equal(
+      (
+        await request(
+          "/api/business-profile",
+          { ...profileBody, defaultHourlyRate: "0" },
+          cookie,
+        )
+      ).status,
+      200,
+    );
+    assert.equal(
+      (await (await request("/api/business-profile", undefined, cookie)).json())
+        .profile.defaultHourlyRateMinor,
+      0,
+    );
+    assert.equal(
+      (await request("/api/business-profile", profileBody, cookie)).status,
+      200,
+    );
+    const workspaceWithDefaults = await (
+      await request("/api/workspace", undefined, cookie)
+    ).json();
+    assert.equal(workspaceWithDefaults.defaultCurrencyCode, "GBP");
+    assert.equal(workspaceWithDefaults.defaultHourlyRateMinor, 8525);
+    assert.ok(
+      !JSON.stringify(workspaceWithDefaults).includes("Example street 1"),
+    );
+    console.log(
+      "PASS business profile persistence, authentication, origin and ownership isolation",
+    );
     async function post(body: unknown, expected = 200) {
       const r = await request("/api/workspace", body, cookie);
       assert.equal(r.status, expected, await r.clone().text());
@@ -199,6 +315,63 @@ async function main() {
     });
     clientId = client.id;
     assert.equal(client.notes.length, 2000);
+    const clientUpdate = {
+      action: "save-client",
+      id: client.id,
+      name: marker,
+      email: "billing@example.test",
+      notes: "n".repeat(2000),
+    };
+    await post({
+      ...clientUpdate,
+      billingName: "Example Studio Ltd",
+      addressLine1: "10 Example Road",
+      addressLine2: "Suite 2",
+      postalCode: "SW1A 1AA",
+      city: "London",
+      countryCode: "GB",
+      billingCurrency: "GBP",
+      hourlyRate: "95.50",
+      vatId: "",
+    });
+    await post(clientUpdate);
+    const savedClient = await db.client.findUniqueOrThrow({
+      where: { id: client.id },
+    });
+    assert.equal(savedClient.billingName, "Example Studio Ltd");
+    assert.equal(savedClient.countryCode, "GB");
+    assert.equal(savedClient.billingCurrency, "GBP");
+    assert.equal(savedClient.hourlyRateMinor, 9550);
+    await post({ ...clientUpdate, billingCurrency: "EUR" }, 400);
+    await post(
+      { ...clientUpdate, billingCurrency: "GBP", hourlyRate: "-1" },
+      400,
+    );
+    await post(
+      { ...clientUpdate, billingCurrency: "JPY", hourlyRate: "1.5" },
+      400,
+    );
+    await post({ ...clientUpdate, hourlyRate: "100" }, 400);
+    assert.equal(
+      (await db.client.findUniqueOrThrow({ where: { id: client.id } }))
+        .hourlyRateMinor,
+      9550,
+    );
+    assert.equal(
+      (
+        await request(
+          "/api/workspace",
+          {
+            ...clientUpdate,
+            billingName: "Tampered",
+            billingCurrency: "GBP",
+            hourlyRate: "0",
+          },
+          foreignCookie,
+        )
+      ).status,
+      404,
+    );
     await post({
       action: "save-project",
       name: "Test project",
@@ -209,6 +382,95 @@ async function main() {
     const project = await db.project.findUniqueOrThrow({
       where: { clientId_name: { clientId: client.id, name: "Test project" } },
     });
+    assert.equal(project.currencyCode, "GBP");
+    assert.equal(project.hourlyRateMinor, null);
+    async function inheritedProjectRate() {
+      const data: Data = await (
+        await request("/api/workspace", undefined, cookie)
+      ).json();
+      const p = data.projects.find((item) => item.id === project.id)!;
+      return effectiveRate(p.currencyCode, {
+        project: p.hourlyRateMinor,
+        client: {
+          amount: p.client.hourlyRateMinor,
+          currency: p.client.billingCurrency,
+        },
+        business: {
+          amount: data.defaultHourlyRateMinor,
+          currency: data.defaultCurrencyCode,
+        },
+      });
+    }
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 9550,
+      source: "client",
+    });
+    const projectUpdate = {
+      action: "save-project",
+      id: project.id,
+      name: project.name,
+      clientId: client.id,
+      color: project.color,
+      billable: true,
+    };
+    await post({ ...projectUpdate, currencyCode: "GBP", hourlyRate: "92.50" });
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } }))
+        .hourlyRateMinor,
+      9250,
+    );
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 9250,
+      source: "project",
+    });
+    await post({ ...projectUpdate, currencyCode: "EUR" }, 400);
+    await post(
+      { ...projectUpdate, currencyCode: "JPY", hourlyRate: "1.5" },
+      400,
+    );
+    await post({ ...projectUpdate, currencyCode: "GBP", hourlyRate: "0" });
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } }))
+        .hourlyRateMinor,
+      0,
+    );
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 0,
+      source: "project",
+    });
+    await post({ ...projectUpdate, currencyCode: "GBP", hourlyRate: "" });
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } }))
+        .hourlyRateMinor,
+      null,
+    );
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 9550,
+      source: "client",
+    });
+    await post({ ...clientUpdate, billingCurrency: "GBP", hourlyRate: "0" });
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 0,
+      source: "client",
+    });
+    await post({ ...clientUpdate, billingCurrency: "GBP", hourlyRate: "" });
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 8525,
+      source: "business",
+    });
+    await post({ ...clientUpdate, billingCurrency: "EUR", hourlyRate: "100" });
+    assert.deepEqual(await inheritedProjectRate(), {
+      amount: 8525,
+      source: "business",
+    });
+    assert.equal(
+      (await db.project.findUniqueOrThrow({ where: { id: project.id } }))
+        .currencyCode,
+      "GBP",
+    );
+    console.log(
+      "PASS project → client → business rate inheritance, zero rates, currency protection and client billing persistence",
+    );
     const entry = {
       projectId: project.id,
       description: "x".repeat(1998) + "🧶",
@@ -277,7 +539,9 @@ async function main() {
     assert.ok(stoppedTracker.entries[0].endedAt);
     console.log("PASS tracker lists and counts timers only after stopping");
     console.log("PASS timer concurrency and idempotent stop protection");
-    console.log("PASS all three timer billing statuses and preservation after stop");
+    console.log(
+      "PASS all three timer billing statuses and preservation after stop",
+    );
     await post(
       {
         ...entry,

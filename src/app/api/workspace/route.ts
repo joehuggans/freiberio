@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { getWorkspace } from "@/lib/workspace";
 import { statusLabels } from "@/lib/types";
 import { Prisma } from "@/generated/prisma/client";
+import { monetaryRateSchema } from "@/lib/billing-validation";
 import {
   clientSchema,
   projectSchema,
@@ -16,7 +17,10 @@ import {
   csvCell,
 } from "@/lib/validation";
 export const dynamic = "force-dynamic";
-const include = { project: { include: { client: true } } } as const;
+const include = {
+  project: { include: { client: true } },
+  invoiceLine: { select: { invoiceId: true } },
+} as const;
 function fail(error: unknown) {
   if (error instanceof ZodError)
     return NextResponse.json(
@@ -141,7 +145,8 @@ export async function GET(req: NextRequest) {
         {
           headers: {
             "Content-Type": "text/csv; charset=utf-8",
-            "Content-Disposition": 'attachment; filename="freiberio-report.csv"',
+            "Content-Disposition":
+              'attachment; filename="freiberio-report.csv"',
             "Cache-Control": "no-store",
           },
         },
@@ -158,6 +163,7 @@ export async function GET(req: NextRequest) {
       projectTotals,
       todayTotal,
       weekTotal,
+      billingDefaults,
     ] = await Promise.all([
       db.timeEntry.findMany({
         where,
@@ -211,6 +217,10 @@ export async function GET(req: NextRequest) {
         },
         _sum: { durationSeconds: true },
       }),
+      db.businessProfile.findUnique({
+        where: { workspaceId: ctx.workspaceId },
+        select: { defaultHourlyRateMinor: true, currencyCode: true },
+      }),
     ]);
     return NextResponse.json(
       {
@@ -223,6 +233,8 @@ export async function GET(req: NextRequest) {
         projectTotals,
         todaySeconds: todayTotal._sum.durationSeconds ?? 0,
         weekSeconds: weekTotal._sum.durationSeconds ?? 0,
+        defaultHourlyRateMinor: billingDefaults?.defaultHourlyRateMinor ?? null,
+        defaultCurrencyCode: billingDefaults?.currencyCode ?? "GBP",
       },
       { headers: { "Cache-Control": "no-store" } },
     );
@@ -257,14 +269,62 @@ export async function POST(req: NextRequest) {
     }
     switch (body.action) {
       case "save-client": {
-        const { id: clientId, ...data } = clientSchema.parse(body);
+        const {
+          id: clientId,
+          hourlyRate,
+          ...fields
+        } = clientSchema.parse(body);
+        // Confirm or clear the rate whenever currency is supplied, so stored
+        // amounts cannot be silently relabelled in a different currency.
+        if (fields.billingCurrency !== undefined && hourlyRate === undefined)
+          invalid("Confirm the hourly rate when changing currency.");
+        const rate =
+          hourlyRate !== undefined
+            ? monetaryRateSchema.parse({
+                hourlyRate,
+                currencyCode: fields.billingCurrency,
+              })
+            : null;
+        const data = {
+          ...fields,
+          ...(rate ? { hourlyRateMinor: rate.hourlyRateMinor } : {}),
+        };
         if (clientId)
           await db.client.update({ where: { id: clientId, ...scope }, data });
-        else await db.client.create({ data: { ...scope, ...data } });
+        else {
+          const defaults =
+            data.billingCurrency === undefined
+              ? await db.businessProfile.findUnique({
+                  where: { workspaceId: ctx.workspaceId },
+                  select: { currencyCode: true },
+                })
+              : null;
+          await db.client.create({
+            data: {
+              ...scope,
+              ...data,
+              billingCurrency:
+                data.billingCurrency ?? defaults?.currencyCode ?? "GBP",
+            },
+          });
+        }
         break;
       }
       case "save-project": {
-        const { id: projectId, ...data } = projectSchema.parse(body);
+        const {
+          id: projectId,
+          hourlyRate,
+          currencyCode,
+          ...fields
+        } = projectSchema.parse(body);
+        // A currency change must include a newly confirmed rate (or an explicit blank).
+        if (currencyCode !== undefined && hourlyRate === undefined)
+          invalid("Confirm the hourly rate when changing currency.");
+        const rate =
+          hourlyRate !== undefined
+            ? monetaryRateSchema.parse({ hourlyRate, currencyCode })
+            : {};
+        const data = { ...fields, ...rate };
         const client = await db.client.findFirst({
           where: { id: data.clientId, ...scope },
         });
@@ -282,7 +342,9 @@ export async function POST(req: NextRequest) {
           await db.project.update({ where: { id: projectId, ...scope }, data });
         } else {
           if (client.archived) invalid("Choose an active client.");
-          await db.project.create({ data: { ...scope, ...data } });
+          await db.project.create({
+            data: { ...scope, currencyCode: client.billingCurrency, ...data },
+          });
         }
         break;
       }
@@ -365,6 +427,8 @@ export async function POST(req: NextRequest) {
           where: { id: entryId, ...scope },
         });
         if (!existing) invalid("Time entry not found.");
+        if (existing.invoiceLineId)
+          invalid("Remove this time from its invoice draft before editing it.");
         await project(data.projectId, data.projectId === existing.projectId);
         if (!data.endedAt && existing.endedAt)
           invalid("Use the play button to start a new timer.");
@@ -374,14 +438,35 @@ export async function POST(req: NextRequest) {
           ? entryDuration(data.startedAt, data.endedAt)
           : null;
         await db.timeEntry.update({
-          where: { id: entryId, ...scope, updatedAt: existing.updatedAt },
+          where: {
+            id: entryId,
+            ...scope,
+            updatedAt: existing.updatedAt,
+            invoiceLineId: null,
+          },
           data: { ...data, durationSeconds },
         });
         break;
       }
-      case "delete-entry":
-        await db.timeEntry.delete({ where: { id: id(), ...scope } });
+      case "delete-entry": {
+        const entry = await db.timeEntry.findFirst({
+          where: { id: id(), ...scope },
+          select: { id: true, invoiceLineId: true },
+        });
+        if (!entry)
+          return NextResponse.json(
+            { error: "Time entry not found." },
+            { status: 404 },
+          );
+        if (entry.invoiceLineId)
+          invalid(
+            "Remove this time from its invoice draft before deleting it.",
+          );
+        await db.timeEntry.delete({
+          where: { id: entry.id, ...scope, invoiceLineId: null },
+        });
         break;
+      }
       case "set-status": {
         const ids = idsSchema.parse(body.ids),
           status = statusSchema.parse(body.status);
@@ -391,10 +476,14 @@ export async function POST(req: NextRequest) {
           });
           if (count !== new Set(ids).size)
             invalid("Select entries from your workspace.");
-          await tx.timeEntry.updateMany({
-            where: { ...scope, id: { in: ids } },
+          const result = await tx.timeEntry.updateMany({
+            where: { ...scope, id: { in: ids }, invoiceLineId: null },
             data: { status },
           });
+          if (result.count !== new Set(ids).size)
+            invalid(
+              "Remove linked invoice draft lines before changing the billing status of those entries.",
+            );
         });
         break;
       }

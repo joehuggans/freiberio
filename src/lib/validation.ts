@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { billingAddressShape, currencySchema } from "./billing-validation";
 export const statusSchema = z.enum(["NON_BILLABLE", "UNBILLED", "BILLED"]);
 const id = z.string().min(1).max(100);
 const title = z.string().trim().min(1, "Please enter a name.").max(120);
@@ -7,6 +8,17 @@ export const clientSchema = z.object({
   name: title,
   email: z.union([z.email(), z.literal("")]).default(""),
   notes: z.string().trim().max(2000).default(""),
+  billingName: z.string().trim().max(200).optional(),
+  addressLine1: billingAddressShape.addressLine1.optional(),
+  addressLine2: billingAddressShape.addressLine2.optional(),
+  postalCode: billingAddressShape.postalCode.optional(),
+  city: billingAddressShape.city.optional(),
+  countryCode: z
+    .union([billingAddressShape.countryCode, z.literal("")])
+    .optional(),
+  billingCurrency: currencySchema.optional(),
+  hourlyRate: z.string().optional(),
+  vatId: z.string().trim().max(50).optional(),
 });
 export const projectSchema = z.object({
   id: id.optional(),
@@ -14,6 +26,8 @@ export const projectSchema = z.object({
   clientId: id,
   color: z.string().regex(/^#[0-9a-f]{6}$/i),
   billable: z.boolean(),
+  hourlyRate: z.string().optional(),
+  currencyCode: currencySchema.optional(),
 });
 export const entrySchema = z.object({
   projectId: id,

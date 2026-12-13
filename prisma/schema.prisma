@@ -67,42 +67,87 @@ model Verification {
 }
 
 model Workspace {
-  id        String      @id @default(cuid())
-  ownerId   String      @unique
-  owner     User        @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  name      String      @default("My workspace")
-  createdAt DateTime    @default(now()) @db.DateTime(3)
-  clients   Client[]
-  projects  Project[]
-  entries   TimeEntry[]
+  id              String           @id @default(cuid())
+  ownerId         String           @unique
+  owner           User             @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  name            String           @default("My workspace")
+  createdAt       DateTime         @default(now()) @db.DateTime(3)
+  clients         Client[]
+  projects        Project[]
+  entries         TimeEntry[]
+  businessProfile BusinessProfile?
+  draftInvoices   DraftInvoice[]
+}
+
+enum VatStatus {
+  NOT_SET
+  REGULAR
+  SMALL_BUSINESS
+  OTHER_EXEMPT
+}
+
+model BusinessProfile {
+  workspaceId            String    @id
+  workspace              Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  legalName              String    @default("") @db.VarChar(200)
+  tradingName            String    @default("") @db.VarChar(200)
+  email                  String    @default("") @db.VarChar(254)
+  phone                  String    @default("") @db.VarChar(50)
+  addressLine1           String    @default("") @db.VarChar(200)
+  addressLine2           String    @default("") @db.VarChar(200)
+  postalCode             String    @default("") @db.VarChar(20)
+  city                   String    @default("") @db.VarChar(100)
+  countryCode            String    @default("DE") @db.Char(2)
+  taxNumber              String    @default("") @db.VarChar(50)
+  vatId                  String    @default("") @db.VarChar(50)
+  vatStatus              VatStatus @default(NOT_SET)
+  accountHolder          String    @default("") @db.VarChar(200)
+  iban                   String    @default("") @db.VarChar(34)
+  bic                    String    @default("") @db.VarChar(11)
+  currencyCode           String    @default("GBP") @db.Char(3)
+  defaultHourlyRateMinor Int?
+  paymentTermsDays       Int       @default(14)
+  updatedAt              DateTime  @updatedAt @db.DateTime(3)
 }
 
 model Client {
-  id          String    @id @default(cuid())
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  name        String
-  email       String?   @db.VarChar(254)
-  notes       String    @default("") @db.VarChar(2000)
-  archived    Boolean   @default(false)
-  createdAt   DateTime  @default(now()) @db.DateTime(3)
-  projects    Project[]
+  id              String         @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name            String
+  email           String?        @db.VarChar(254)
+  notes           String         @default("") @db.VarChar(2000)
+  billingCurrency String         @default("GBP") @db.Char(3)
+  hourlyRateMinor Int?
+  billingName     String         @default("") @db.VarChar(200)
+  addressLine1    String         @default("") @db.VarChar(200)
+  addressLine2    String         @default("") @db.VarChar(200)
+  postalCode      String         @default("") @db.VarChar(20)
+  city            String         @default("") @db.VarChar(100)
+  countryCode     String         @default("") @db.Char(2)
+  vatId           String         @default("") @db.VarChar(50)
+  archived        Boolean        @default(false)
+  createdAt       DateTime       @default(now()) @db.DateTime(3)
+  projects        Project[]
+  draftInvoices   DraftInvoice[]
 
   @@unique([workspaceId, name])
 }
 
 model Project {
-  id          String      @id @default(cuid())
-  workspaceId String
-  workspace   Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  clientId    String
-  client      Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
-  name        String
-  color       String      @default("#a3e635")
-  billable    Boolean     @default(true)
-  archived    Boolean     @default(false)
-  createdAt   DateTime    @default(now()) @db.DateTime(3)
-  entries     TimeEntry[]
+  id              String      @id @default(cuid())
+  workspaceId     String
+  workspace       Workspace   @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  clientId        String
+  client          Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  name            String
+  color           String      @default("#a3e635")
+  billable        Boolean     @default(true)
+  currencyCode    String      @default("GBP") @db.Char(3)
+  hourlyRateMinor Int?
+  archived        Boolean     @default(false)
+  createdAt       DateTime    @default(now()) @db.DateTime(3)
+  entries         TimeEntry[]
 
   @@unique([clientId, name])
   @@index([workspaceId])
@@ -127,10 +172,63 @@ model TimeEntry {
   startedAt       DateTime      @db.DateTime(3)
   endedAt         DateTime?     @db.DateTime(3)
   durationSeconds Int?
+  invoiceLineId   String?
+  invoiceLine     InvoiceLine?  @relation(fields: [invoiceLineId], references: [id], onDelete: SetNull)
   createdAt       DateTime      @default(now()) @db.DateTime(3)
   updatedAt       DateTime      @updatedAt @db.DateTime(3)
 
   @@index([workspaceId, startedAt])
   @@index([workspaceId, status])
   @@index([projectId])
+  @@index([invoiceLineId])
+}
+
+model DraftInvoice {
+  id            String        @id @default(cuid())
+  workspaceId   String
+  workspace     Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  clientId      String
+  client        Client        @relation(fields: [clientId], references: [id], onDelete: Restrict)
+  clientName    String        @db.VarChar(120)
+  title         String        @db.VarChar(200)
+  currencyCode  String        @db.Char(3)
+  periodFrom    String?       @db.Char(10)
+  periodTo      String?       @db.Char(10)
+  notes         String        @default("") @db.VarChar(2000)
+  subtotalMinor Int           @default(0)
+  vatMinor      Int?
+  totalMinor    Int?
+  version       Int           @default(1)
+  createdAt     DateTime      @default(now()) @db.DateTime(3)
+  updatedAt     DateTime      @updatedAt @db.DateTime(3)
+  lines         InvoiceLine[]
+
+  @@index([workspaceId, updatedAt])
+  @@index([clientId])
+}
+
+enum InvoiceUnit {
+  HOUR
+  ITEM
+}
+
+model InvoiceLine {
+  id                 String       @id @default(cuid())
+  invoiceId          String
+  invoice            DraftInvoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  position           Int
+  description        String       @db.VarChar(2000)
+  quantity           String       @db.VarChar(20)
+  unit               InvoiceUnit
+  unitRateMinor      Int
+  amountMinor        Int
+  vatRateBasisPoints Int?
+  vatReasonCode      String?      @db.VarChar(40)
+  vatReasonText      String       @default("") @db.VarChar(500)
+  vatAmountMinor     Int?
+  trackedSeconds     Int?
+  sourceEntries      Json
+  entries            TimeEntry[]
+
+  @@index([invoiceId, position])
 }

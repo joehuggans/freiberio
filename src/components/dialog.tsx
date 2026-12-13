@@ -5,8 +5,10 @@ export function Dialog({
   title,
   children,
   onClose,
+  wide = false,
 }: {
   title: string;
+  wide?: boolean;
   children: React.ReactNode;
   onClose: () => void;
 }) {
@@ -19,7 +21,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal${wide ? " modal-wide" : ""}`}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
