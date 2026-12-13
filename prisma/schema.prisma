@@ -141,7 +141,7 @@ model Project {
   clientId        String
   client          Client      @relation(fields: [clientId], references: [id], onDelete: Restrict)
   name            String
-  color           String      @default("#a3e635")
+  color           String      @default("#1d4ed8")
   billable        Boolean     @default(true)
   currencyCode    String      @default("GBP") @db.Char(3)
   hourlyRateMinor Int?

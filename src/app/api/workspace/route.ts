@@ -5,6 +5,7 @@ import { getWorkspace } from "@/lib/workspace";
 import { statusLabels } from "@/lib/types";
 import { Prisma } from "@/generated/prisma/client";
 import { monetaryRateSchema } from "@/lib/billing-validation";
+import { nextProjectColor } from "@/lib/project-colors";
 import {
   clientSchema,
   projectSchema,
@@ -315,6 +316,7 @@ export async function POST(req: NextRequest) {
           id: projectId,
           hourlyRate,
           currencyCode,
+          color,
           ...fields
         } = projectSchema.parse(body);
         // A currency change must include a newly confirmed rate (or an explicit blank).
@@ -339,11 +341,32 @@ export async function POST(req: NextRequest) {
             invalid(
               "A project with time entries cannot be moved to another client.",
             );
-          await db.project.update({ where: { id: projectId, ...scope }, data });
+          await db.$transaction(async (tx) => {
+            // Serialize colour changes and creation within this workspace.
+            await tx.$queryRaw`SELECT id FROM Workspace WHERE id = ${ctx.workspaceId} FOR UPDATE`;
+            await tx.project.update({
+              where: { id: projectId, ...scope },
+              data: { ...data, ...(color === undefined ? {} : { color }) },
+            });
+          });
         } else {
           if (client.archived) invalid("Choose an active client.");
-          await db.project.create({
-            data: { ...scope, currencyCode: client.billingCurrency, ...data },
+          await db.$transaction(async (tx) => {
+            // Allocate on the server while holding a workspace lock so simultaneous
+            // creates cannot both choose the same unused colour.
+            await tx.$queryRaw`SELECT id FROM Workspace WHERE id = ${ctx.workspaceId} FOR UPDATE`;
+            const projects = await tx.project.findMany({
+              where: scope,
+              select: { color: true },
+            });
+            await tx.project.create({
+              data: {
+                ...scope,
+                currencyCode: client.billingCurrency,
+                ...data,
+                color: nextProjectColor(projects.map((project) => project.color)),
+              },
+            });
           });
         }
         break;

@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { ProjectColorPicker } from "./project-color-picker";
 import type { Client, Entry, Project } from "@/lib/types";
 import { localInput, inputTimestamp, statusLabels } from "@/lib/types";
 import { SelectField } from "./select-field";
@@ -255,7 +256,7 @@ export function ProjectForm({
             id: project?.id,
             name: value(f, "name"),
             clientId: value(f, "clientId"),
-            color: value(f, "color"),
+            ...(project ? { color: value(f, "color") } : {}),
             billable: f.has("billable"),
             hourlyRate: value(f, "hourlyRate"),
             currencyCode: currency,
@@ -301,24 +302,22 @@ export function ProjectForm({
             }))}
         />
       </label>
-      <div className="form-two">
-        <label>
-          Project colour
-          <input
-            name="color"
-            type="color"
-            defaultValue={project?.color || "#b7ec73"}
-          />
-        </label>
-        <label className="check-label">
-          <input
-            type="checkbox"
-            name="billable"
-            defaultChecked={project?.billable ?? true}
-          />
-          Billable by default
-        </label>
-      </div>
+      {project ? (
+        <ProjectColorPicker value={project.color} disabled={busy} />
+      ) : (
+        <p className="field-note">
+          A colour is assigned automatically, using an unused colour when
+          available. You can change it by editing the project later.
+        </p>
+      )}
+      <label className="check-label">
+        <input
+          type="checkbox"
+          name="billable"
+          defaultChecked={project?.billable ?? true}
+        />
+        Billable by default
+      </label>
       <label>
         Currency
         <SelectField

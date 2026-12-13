@@ -1,0 +1,110 @@
+export type TaxReminder = {
+  id: string;
+  date: string;
+  title: string;
+  detail: string;
+  source: string;
+};
+
+const day = 86_400_000;
+const iso = (date: Date) => date.toISOString().slice(0, 10);
+
+// Gregorian Easter; used only for nationwide movable public holidays.
+function easter(year: number) {
+  const a = year % 19,
+    b = Math.floor(year / 100),
+    c = year % 100;
+  const d = Math.floor(b / 4),
+    e = b % 4;
+  const f = Math.floor((b + 8) / 25),
+    g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30;
+  const i = Math.floor(c / 4),
+    k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return new Date(Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1));
+}
+
+export function nextGermanWorkingDay(date: Date): Date {
+  const result = new Date(date);
+  const holidays = (year: number) =>
+    new Set([
+      `${year}-01-01`,
+      `${year}-05-01`,
+      `${year}-10-03`,
+      `${year}-12-25`,
+      `${year}-12-26`,
+      ...[-2, 1, 39, 50].map((offset) =>
+        iso(new Date(easter(year).getTime() + offset * day)),
+      ),
+    ]);
+  while (
+    [0, 6].includes(result.getUTCDay()) ||
+    holidays(result.getUTCFullYear()).has(iso(result))
+  ) {
+    result.setUTCDate(result.getUTCDate() + 1);
+  }
+  return result;
+}
+
+// General rules checked on 13 December 2026. Individual notices, regional
+// holidays, adviser deadlines and permanent VAT extensions need separate setup.
+export function nextTaxReminders(now: Date): TaxReminder[] {
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Europe/Berlin",
+  }).format(now);
+  const year = Number(today.slice(0, 4));
+  const candidates: TaxReminder[] = [];
+  for (let y = year; y <= year + 1; y++) {
+    for (let month = 0; month < 12; month++) {
+      const date = iso(nextGermanWorkingDay(new Date(Date.UTC(y, month, 10))));
+      const period = new Date(Date.UTC(y, month - 1, 1));
+      const monthly = new Intl.DateTimeFormat("en-GB", {
+        month: "long",
+        year: "numeric",
+        timeZone: "UTC",
+      }).format(period);
+      candidates.push({
+        id: "vat-monthly",
+        date,
+        title: "Monthly VAT return & payment",
+        detail: `${monthly}, if you file monthly. No permanent extension included.`,
+        source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
+      });
+      if (month % 3 === 0)
+        candidates.push({
+          id: "vat-quarterly",
+          date,
+          title: "Quarterly VAT return & payment",
+          detail: `Q${Math.floor(period.getUTCMonth() / 3) + 1} ${period.getUTCFullYear()}, if you file quarterly. No permanent extension included.`,
+          source: "https://www.gesetze-im-internet.de/ustg_1980/__18.html",
+        });
+      if (month % 3 === 2)
+        candidates.push({
+          id: "income-tax",
+          date,
+          title: "Income-tax advance payment",
+          detail:
+            "Only if your Finanzamt has assessed advance payments. Check your notice for the amount.",
+          source: "https://www.gesetze-im-internet.de/estg/__37.html",
+        });
+    }
+    candidates.push({
+      id: "annual-return",
+      date: iso(nextGermanWorkingDay(new Date(Date.UTC(y, 6, 31)))),
+      title: `${y - 1} income-tax return`,
+      detail:
+        "Standard deadline for a required return filed without a tax adviser or individual extension.",
+      source: "https://www.gesetze-im-internet.de/ao_1977/__149.html",
+    });
+  }
+  const next = new Map<string, TaxReminder>();
+  for (const reminder of candidates
+    .filter((item) => item.date >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))) {
+    if (!next.has(reminder.id)) next.set(reminder.id, reminder);
+  }
+  return [...next.values()];
+}

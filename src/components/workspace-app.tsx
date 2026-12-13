@@ -35,6 +35,8 @@ import {
   CalendarDays,
   Building2,
   ReceiptText,
+  Bug,
+  House,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -56,7 +58,10 @@ import { Dialog } from "./dialog";
 import { ClientForm, ProjectForm, EntryForm } from "./forms";
 import { BusinessProfileForm } from "./business-profile";
 import { Invoices } from "./invoices";
+import { ReportIssueDialog } from "./report-issue";
+import { HomeDashboard } from "./home-dashboard";
 import { effectiveRate, formatRate } from "@/lib/billing";
+import { projectColorCss } from "@/lib/project-colors";
 type Tab = WorkspaceSection;
 type Modal =
   | { kind: "client"; item?: Client }
@@ -64,6 +69,7 @@ type Modal =
   | { kind: "entry"; item?: Entry }
   | { kind: "delete"; item: Entry };
 const nav = [
+  { id: "home" as const, label: "Home", Icon: House },
   { id: "tracker" as const, label: "Time tracker", Icon: Clock3 },
   { id: "reports" as const, label: "Reports", Icon: BarChart3 },
   { id: "invoices" as const, label: "Invoices", Icon: ReceiptText },
@@ -72,6 +78,7 @@ const nav = [
   { id: "business" as const, label: "Business profile", Icon: Building2 },
 ];
 const titles = {
+  home: "Home",
   tracker: "Time tracker",
   reports: "Reports",
   invoices: "Invoices",
@@ -120,6 +127,8 @@ export function WorkspaceApp({
   const latestFetch = useRef(0);
   const [profileDirty, setProfileDirty] = useState(false);
   const [invoiceDirty, setInvoiceDirty] = useState(false);
+  const [reportIssueOpen, setReportIssueOpen] = useState(false);
+  const reportIssueTrigger = useRef<HTMLButtonElement>(null);
   useUnsavedChanges(profileDirty, "Discard unsaved business profile changes?");
   useUnsavedChanges(invoiceDirty, "Discard unsaved invoice draft changes?");
   useEffect(() => {
@@ -146,7 +155,8 @@ export function WorkspaceApp({
   useEffect(() => {
     // Resolve existing bookmarks once; all new navigation uses real routes.
     const legacy = window.location.hash.slice(1);
-    if (Object.hasOwn(workspacePaths, legacy)) router.replace(workspacePaths[legacy as Tab]);
+    if (Object.hasOwn(workspacePaths, legacy))
+      router.replace(workspacePaths[legacy as Tab]);
   }, [router]);
   const query = useMemo(() => {
     const p = new URLSearchParams({ page: String(page) });
@@ -362,7 +372,7 @@ export function WorkspaceApp({
       )}
       <span
         className="project-stripe"
-        style={{ background: e.project.color }}
+        style={{ background: projectColorCss(e.project.color) }}
       />
       <div className="entry-work">
         {e.invoiceLine ? (
@@ -384,7 +394,9 @@ export function WorkspaceApp({
           <span
             className="project-color-label"
             style={
-              { "--project-color": e.project.color } as React.CSSProperties
+              {
+                "--project-color": projectColorCss(e.project.color),
+              } as React.CSSProperties
             }
           >
             {e.project.name}
@@ -546,12 +558,12 @@ export function WorkspaceApp({
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
         <Brand />
         <nav>
-          {nav.map(({ id, label, Icon }, i) => (
+          {nav.map(({ id, label, Icon }) => (
             <WorkspaceLink
               key={id}
               href={workspacePaths[id]}
               aria-current={tab === id ? "page" : undefined}
-              className={`nav-item ${tab === id ? "active" : ""} ${i === 2 ? "nav-divider" : ""}`}
+              className={`nav-item ${tab === id ? "active" : ""} ${id === "invoices" ? "nav-divider" : ""}`}
               onNavigate={() => setMobile(false)}
             >
               <Icon size={19} />
@@ -563,6 +575,16 @@ export function WorkspaceApp({
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <button
+            ref={reportIssueTrigger}
+            className="nav-item"
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setReportIssueOpen(true)}
+          >
+            <Bug size={19} aria-hidden="true" />
+            <span>Report an issue</span>
+          </button>
           <div className="account">
             <span className="user-avatar">
               {user.name.slice(0, 1).toUpperCase()}
@@ -640,31 +662,33 @@ export function WorkspaceApp({
           </div>
         </header>
         <main className="main-content">
-          <div className="page-heading">
-            <h1>{titles[tab]}</h1>
-            {tab === "tracker" ||
-            tab === "business" ||
-            tab === "invoices" ? null : tab === "reports" ? (
-              <a
-                className="button secondary"
-                href={"/api/workspace?" + query + "&export=csv"}
-              >
-                <Download size={17} />
-                Export CSV
-              </a>
-            ) : (
-              <button
-                className="button primary"
-                disabled={tab === "projects" && !activeClients.length}
-                onClick={() =>
-                  open({ kind: tab === "projects" ? "project" : "client" })
-                }
-              >
-                <Plus size={17} />
-                Add {tab === "projects" ? "project" : "client"}
-              </button>
-            )}
-          </div>
+          {tab !== "home" && (
+            <div className="page-heading">
+              <h1>{titles[tab]}</h1>
+              {tab === "tracker" ||
+              tab === "business" ||
+              tab === "invoices" ? null : tab === "reports" ? (
+                <a
+                  className="button secondary"
+                  href={"/api/workspace?" + query + "&export=csv"}
+                >
+                  <Download size={17} />
+                  Export CSV
+                </a>
+              ) : (
+                <button
+                  className="button primary"
+                  disabled={tab === "projects" && !activeClients.length}
+                  onClick={() =>
+                    open({ kind: tab === "projects" ? "project" : "client" })
+                  }
+                >
+                  <Plus size={17} />
+                  Add {tab === "projects" ? "project" : "client"}
+                </button>
+              )}
+            </div>
+          )}
           {error && !modal && (
             <div className="error-message workspace-error" role="alert">
               {error}
@@ -676,6 +700,9 @@ export function WorkspaceApp({
                 <X size={16} />
               </button>
             </div>
+          )}
+          {tab === "home" && (
+            <HomeDashboard name={user.name} refreshKey={refreshKey} />
           )}
           {tab === "invoices" && !data && (
             <p role="status">Loading workspace…</p>
@@ -975,7 +1002,9 @@ export function WorkspaceApp({
                           <div
                             style={{
                               width: `${total ? ((g._sum.durationSeconds || 0) / total) * 100 : 0}%`,
-                              background: p?.color,
+                              background: p
+                                ? projectColorCss(p.color)
+                                : undefined,
                             }}
                           />
                         </div>
@@ -1246,8 +1275,9 @@ export function WorkspaceApp({
                             className="project-symbol project-color-label"
                             style={
                               {
-                                "--project-color": p.color,
-                                background: p.color + "15",
+                                "--project-color": projectColorCss(p.color),
+                                background:
+                                  "color-mix(in srgb, var(--project-color) 8%, transparent)",
                               } as React.CSSProperties
                             }
                           >
@@ -1386,6 +1416,14 @@ export function WorkspaceApp({
           <Check size={17} />
           {notice}
         </div>
+      )}
+      {reportIssueOpen && (
+        <ReportIssueDialog
+          onClose={() => {
+            setReportIssueOpen(false);
+            requestAnimationFrame(() => reportIssueTrigger.current?.focus());
+          }}
+        />
       )}
       {modal && (
         <Dialog

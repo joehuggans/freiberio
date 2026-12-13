@@ -77,6 +77,7 @@ function browserHistory() {
 }
 test("sign-in returns only to internal workspace routes", () => {
   for (const path of [
+    "/",
     "/tracker",
     "/reports",
     "/invoices/new",
@@ -95,7 +96,7 @@ test("sign-in returns only to internal workspace routes", () => {
     ["/clients"],
     null,
   ])
-    assert.equal(safeReturnPath(path), "/tracker");
+    assert.equal(safeReturnPath(path), "/");
   assert.equal(invoicePath("a/b"), "/invoices/a%2Fb");
 });
 test("cancelled Back/Forward preserves the current entry without duplicating history", () => {

@@ -13,9 +13,9 @@ test-results/
 .env
 .env.*
 !.env.example
-*.sql
-*.sql.*
-!prisma/migrations/**/migration.sql
+# All SQL stays local during pre-launch development, including migrations.
+*.[sS][qQ][lL]
+*.[sS][qQ][lL].*
 *.dump
 *.dump.*
 *.sqlite

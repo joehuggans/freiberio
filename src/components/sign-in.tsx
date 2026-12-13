@@ -80,7 +80,7 @@ export function SignIn({
           </h1>
           <p>
             Track your work, manage clients and turn billable hours into
-            invoices, with support for GBP, EUR and other currencies.
+            invoices, with support for multiple currencies.
           </p>
           <div className="auth-features">
             <span>

@@ -76,6 +76,7 @@ async function main() {
       },
     });
     const pages = [
+      "/",
       "/tracker",
       "/reports",
       "/clients",
@@ -101,8 +102,10 @@ async function main() {
       assert.ok(html.includes('href="/invoices"'), path);
       assert.ok(!html.includes('href="#invoices"'), path);
     }
-    assert.equal((await read("/", cookie)).headers.get("location"), "/tracker");
-    assert.equal((await read("/")).headers.get("location"), "/signin");
+    const home = await read("/", cookie);
+    assert.equal(home.status, 200);
+    assert.ok((await home.text()).includes("Welcome back, "));
+    assert.equal((await read("/signin", cookie)).headers.get("location"), "/");
     assert.equal(
       (
         await read(
@@ -116,7 +119,7 @@ async function main() {
       (
         await read("/signin?next=https%3A%2F%2Fevil.example", cookie)
       ).headers.get("location"),
-      "/tracker",
+      "/",
     );
     for (const path of [
       `/invoices/${foreignDraft.id}`,
@@ -135,8 +138,12 @@ async function main() {
       "PASS direct workspace routes, invoice links, sign-in return URLs, 404s and workspace isolation",
     );
   } finally {
-    await db.draftInvoice.deleteMany({ where: { workspaceId: { in: [id, foreignId] } } });
-    await db.client.deleteMany({ where: { workspaceId: { in: [id, foreignId] } } });
+    await db.draftInvoice.deleteMany({
+      where: { workspaceId: { in: [id, foreignId] } },
+    });
+    await db.client.deleteMany({
+      where: { workspaceId: { in: [id, foreignId] } },
+    });
     await db.user.deleteMany({ where: { id: { in: [id, foreignId] } } });
     await db.$disconnect();
   }
