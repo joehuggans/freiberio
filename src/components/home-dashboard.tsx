@@ -310,11 +310,29 @@ export function HomeDashboard({
                   <CalendarDays size={19} aria-hidden="true" /> Tax date
                   reminders
                 </h2>
-                <span className="home-tag">Germany</span>
               </header>
               <p className="home-muted">
-                Upcoming standard dates. Only the deadlines that apply to your
-                tax situation are relevant.
+                The next standard date for VAT and income tax.
+              </p>
+              <p className="home-muted">
+                {data.vatFrequency === "NOT_SET" ? (
+                  <>
+                    <WorkspaceLink
+                      href="/business-profile"
+                      className="home-text-link"
+                    >
+                      Set your VAT frequency
+                    </WorkspaceLink>{" "}
+                    to include VAT reminders.
+                  </>
+                ) : (
+                  <WorkspaceLink
+                    href="/business-profile"
+                    className="home-text-link"
+                  >
+                    VAT frequency: {data.vatFrequency.toLowerCase()}
+                  </WorkspaceLink>
+                )}
               </p>
               <ul className="home-tax-list">
                 {data.taxReminders.map((reminder) => (
@@ -354,8 +372,8 @@ export function HomeDashboard({
                 >
                   Dauerfristverlängerung
                 </a>{" "}
-                shifts VAT deadlines by one month. These are general reminders,
-                not a record of what you’ve filed or paid.
+                shifts VAT advance deadlines by one month. These are general
+                reminders, not a record of what you’ve filed or paid.
               </p>
             </section>
           </div>

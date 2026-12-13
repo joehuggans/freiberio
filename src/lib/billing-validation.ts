@@ -4,6 +4,7 @@ import {
   currencyCodes,
   parseHourlyRate,
   validIban,
+  vatFrequencies,
 } from "./billing";
 
 const text = (max: number) => z.string().trim().max(max);
@@ -49,6 +50,8 @@ export const businessProfileSchema = z
     taxNumber: text(50),
     vatId: text(50),
     vatStatus: z.enum(["NOT_SET", "REGULAR", "SMALL_BUSINESS", "OTHER_EXEMPT"]),
+    // Older open forms may omit this field; preserve the saved choice on update.
+    vatFrequency: z.enum(vatFrequencies).optional(),
     accountHolder: text(200),
     iban: text(50)
       .transform((v) => v.replace(/\s/g, "").toUpperCase())

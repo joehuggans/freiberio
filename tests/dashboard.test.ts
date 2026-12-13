@@ -91,26 +91,98 @@ test("dashboard periods respect Berlin midnight, summer time and year rollover",
   }
 });
 
-test("general tax dates roll into the next year and move weekend deadlines", () => {
-  const reminders = nextTaxReminders(new Date("2026-12-13T12:00:00Z"));
-  const date = (id: string) => reminders.find((item) => item.id === id)!.date;
-  assert.equal(date("vat-monthly"), "2027-01-11");
-  assert.equal(date("vat-quarterly"), "2027-01-11");
-  assert.equal(date("income-tax"), "2027-03-10");
-  assert.equal(date("annual-return"), "2027-08-02");
+test("VAT frequency shows one next item per tax and rolls weekend deadlines into the next year", () => {
+  const now = new Date("2026-12-13T12:00:00Z");
+  for (const frequency of ["MONTHLY", "QUARTERLY"] as const) {
+    const reminders = nextTaxReminders(now, frequency);
+    assert.equal(reminders.length, 2);
+    assert.equal(reminders[0].id, `vat-${frequency.toLowerCase()}`);
+    assert.equal(reminders[0].date, "2027-01-11");
+    assert.match(
+      reminders[0].detail,
+      frequency === "MONTHLY" ? /December 2026/ : /Q4 2026/,
+    );
+    assert.equal(reminders[1].id, "income-tax");
+    assert.equal(reminders[1].date, "2027-03-10");
+  }
+  for (const frequency of ["YEARLY", "NOT_SET"] as const) {
+    const reminders = nextTaxReminders(now, frequency);
+    assert.equal(reminders.length, frequency === "YEARLY" ? 2 : 1);
+    assert.equal(reminders[0].id, "income-tax");
+    assert.equal(reminders[0].date, "2027-03-10");
+    if (frequency === "YEARLY") {
+      assert.equal(reminders[1].id, "vat-annual");
+      assert.equal(reminders[1].date, "2027-08-02");
+    }
+  }
+});
+
+test("monthly and quarterly schedules differ and reminders remain in date order", () => {
+  const now = new Date("2027-01-12T12:00:00Z");
+  assert.equal(nextTaxReminders(now, "MONTHLY")[0].date, "2027-02-10");
+  assert.equal(nextTaxReminders(now, "QUARTERLY")[0].id, "income-tax");
+  assert.equal(nextTaxReminders(now, "QUARTERLY")[0].date, "2027-03-10");
+  assert.equal(nextTaxReminders(now, "QUARTERLY")[1].date, "2027-04-12");
+  const afterAdvance = new Date("2027-03-11T12:00:00Z");
+  assert.equal(
+    nextTaxReminders(afterAdvance, "QUARTERLY")[0].date,
+    "2027-04-12",
+  );
   assert.match(
-    reminders.find((item) => item.id === "vat-quarterly")!.detail,
-    /Q4 2026/,
+    nextTaxReminders(afterAdvance, "QUARTERLY")[0].detail,
+    /Q1 2027/,
+  );
+  assert.equal(
+    nextTaxReminders(afterAdvance, "YEARLY")[0].date,
+    "2027-06-10",
+  );
+});
+
+test("all configured VAT frequencies include the annual return; unset uses income tax only", () => {
+  const now = new Date("2027-07-13T12:00:00Z");
+  for (const frequency of ["MONTHLY", "QUARTERLY", "YEARLY"] as const) {
+    const reminders = nextTaxReminders(now, frequency);
+    assert.equal(reminders.length, 2);
+    assert.equal(reminders[0].id, "vat-annual");
+    assert.equal(reminders[0].date, "2027-08-02");
+    assert.match(reminders[0].title, /2026/);
+    assert.equal(reminders[1].id, "annual-return");
+    assert.equal(reminders[1].date, "2027-08-02");
+  }
+  assert.equal(nextTaxReminders(now)[0].id, "annual-return");
+  assert.equal(nextTaxReminders(now)[0].date, "2027-08-02");
+  assert.equal(
+    nextTaxReminders(new Date("2027-08-02T22:01:00Z"), "YEARLY")[0].date,
+    "2027-09-10",
+  );
+});
+
+test("monthly VAT never hides a same-day income-tax advance and both roll forward", () => {
+  const due = nextTaxReminders(new Date("2027-03-10T22:59:00Z"), "MONTHLY");
+  assert.deepEqual(
+    due.map(({ id, date }) => ({ id, date })),
+    [
+      { id: "vat-monthly", date: "2027-03-10" },
+      { id: "income-tax", date: "2027-03-10" },
+    ],
+  );
+  const next = nextTaxReminders(new Date("2027-03-10T23:01:00Z"), "MONTHLY");
+  assert.deepEqual(
+    next.map(({ id, date }) => ({ id, date })),
+    [
+      { id: "vat-monthly", date: "2027-04-12" },
+      { id: "income-tax", date: "2027-06-10" },
+    ],
   );
 });
 
 test("tax dates include the due day in Berlin and account for nationwide movable holidays", () => {
   assert.equal(
-    nextTaxReminders(new Date("2027-01-11T22:59:00Z"))[0].date,
+    nextTaxReminders(new Date("2027-01-11T22:59:00Z"), "MONTHLY")[0].date,
     "2027-01-11",
   );
   assert.equal(
-    nextTaxReminders(new Date("2027-01-11T23:01:00Z"))[0].date,
+    nextTaxReminders(new Date("2027-01-11T23:01:00Z"), "MONTHLY")[0].date,
     "2027-02-10",
   );
   assert.equal(

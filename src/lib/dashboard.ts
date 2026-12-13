@@ -1,4 +1,4 @@
-import { effectiveRate, type CurrencyCode } from "./billing";
+import { effectiveRate, type CurrencyCode, type VatFrequency } from "./billing";
 import type { Status } from "./types";
 import type { TaxReminder } from "./tax-reminders";
 
@@ -124,4 +124,5 @@ export type DashboardData = {
     updatedAt: string;
   }[];
   taxReminders: TaxReminder[];
+  vatFrequency: VatFrequency;
 };

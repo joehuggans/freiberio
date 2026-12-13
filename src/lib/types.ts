@@ -1,4 +1,4 @@
-import type { CurrencyCode } from "./billing";
+import type { CurrencyCode, VatFrequency } from "./billing";
 export type Status = "NON_BILLABLE" | "UNBILLED" | "BILLED";
 export type Client = {
   id: string;
@@ -73,6 +73,7 @@ export type BusinessProfile = {
   taxNumber: string;
   vatId: string;
   vatStatus: "NOT_SET" | "REGULAR" | "SMALL_BUSINESS" | "OTHER_EXEMPT";
+  vatFrequency: VatFrequency;
   currencyCode: CurrencyCode;
   accountHolder: string;
   iban: string;

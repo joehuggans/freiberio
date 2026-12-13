@@ -86,28 +86,36 @@ enum VatStatus {
   OTHER_EXEMPT
 }
 
+enum VatFrequency {
+  NOT_SET
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
 model BusinessProfile {
-  workspaceId            String    @id
-  workspace              Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  legalName              String    @default("") @db.VarChar(200)
-  tradingName            String    @default("") @db.VarChar(200)
-  email                  String    @default("") @db.VarChar(254)
-  phone                  String    @default("") @db.VarChar(50)
-  addressLine1           String    @default("") @db.VarChar(200)
-  addressLine2           String    @default("") @db.VarChar(200)
-  postalCode             String    @default("") @db.VarChar(20)
-  city                   String    @default("") @db.VarChar(100)
-  countryCode            String    @default("DE") @db.Char(2)
-  taxNumber              String    @default("") @db.VarChar(50)
-  vatId                  String    @default("") @db.VarChar(50)
-  vatStatus              VatStatus @default(NOT_SET)
-  accountHolder          String    @default("") @db.VarChar(200)
-  iban                   String    @default("") @db.VarChar(34)
-  bic                    String    @default("") @db.VarChar(11)
-  currencyCode           String    @default("GBP") @db.Char(3)
+  workspaceId            String       @id
+  workspace              Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  legalName              String       @default("") @db.VarChar(200)
+  tradingName            String       @default("") @db.VarChar(200)
+  email                  String       @default("") @db.VarChar(254)
+  phone                  String       @default("") @db.VarChar(50)
+  addressLine1           String       @default("") @db.VarChar(200)
+  addressLine2           String       @default("") @db.VarChar(200)
+  postalCode             String       @default("") @db.VarChar(20)
+  city                   String       @default("") @db.VarChar(100)
+  countryCode            String       @default("DE") @db.Char(2)
+  taxNumber              String       @default("") @db.VarChar(50)
+  vatId                  String       @default("") @db.VarChar(50)
+  vatStatus              VatStatus    @default(NOT_SET)
+  vatFrequency           VatFrequency @default(NOT_SET)
+  accountHolder          String       @default("") @db.VarChar(200)
+  iban                   String       @default("") @db.VarChar(34)
+  bic                    String       @default("") @db.VarChar(11)
+  currencyCode           String       @default("GBP") @db.Char(3)
   defaultHourlyRateMinor Int?
-  paymentTermsDays       Int       @default(14)
-  updatedAt              DateTime  @updatedAt @db.DateTime(3)
+  paymentTermsDays       Int          @default(14)
+  updatedAt              DateTime     @updatedAt @db.DateTime(3)
 }
 
 model Client {
