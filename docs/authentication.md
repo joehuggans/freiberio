@@ -1,12 +1,12 @@
 # Account sign-in and local decryption
 
-Passkeys authenticate the Freiberio account. The separate encryption recovery key decrypts business data in the browser. Neither the encryption key nor a local unlock passphrase is sent to account-authentication endpoints. Signing in with a passkey or an email link does not unlock the vault automatically.
+Passkeys authenticate the Freiberio account. The separate encryption recovery key decrypts business data in the browser. Neither the encryption key nor a data unlock passphrase is sent to account-authentication endpoints. Signing in with a passkey or an email link does not unlock the vault automatically.
 
 ## Everyday sign-in
 
 Choose **Sign in with a passkey / Mit Passkey anmelden**. Your device or password manager selects the account and asks for its PIN, fingerprint, face recognition or security key. Freiberio requires a discoverable credential and user verification. Passkey private keys stay with the authenticator; the database holds public credentials and account metadata.
 
-After sign-in, the existing encryption gate asks for this device's local passphrase or the encryption recovery key/file. A local passphrase works only where its wrapped key is already stored. On another device, import the encryption recovery key and optionally remember it under a new local passphrase. Passkey synchronization by a password manager does not synchronize Freiberio's wrapped encryption keys.
+After sign-in, the existing encryption gate asks for this device's data unlock passphrase or the encryption recovery key/file. A data unlock passphrase works only where its wrapped key is already stored. On another device, import the encryption recovery key and optionally remember it under a new data unlock passphrase. Passkey synchronization by a password manager does not synchronize Freiberio's wrapped encryption keys.
 
 Passkeys are bound to the hostname in `BETTER_AUTH_URL`; the expected WebAuthn origin is configured explicitly from that URL. A passkey registered on `freiberio.ddev.site` is not a production-domain credential. Browser/authenticator support is required. This is not a claim of post-quantum passkey authentication; the existing AES-256 business-data encryption is unchanged.
 
@@ -18,11 +18,18 @@ The remaining credential record was deleted without reading its hash. The subseq
 
 Password sign-in, registration, setting/changing, verification and reset routes are blocked, and Better Auth email/password authentication is disabled. The sign-in form, legacy credential queries and automatic password-retirement hook have been removed. Restoring an old credential row cannot re-enable password sign-in. Better Auth's core `Account` model still includes its unused password column for schema compatibility; no schema migration or deployment script was needed.
 
-Open **Account access / Kontozugang** from either the locked screen or the workspace sidebar to manage/test passkeys and verify the recovery email. Until that address is verified, account recovery by email remains unavailable. Development tools must never enroll an authenticator or encryption key for the real owner.
+Open **Account access / Kontozugang** from either the locked screen or the workspace sidebar to manage passkeys and verify the recovery email. The Recovery email section appears only while verification is outstanding. Account recovery by email requires a verified address. Development tools must never enroll an authenticator or encryption key for the real owner.
 
 ## New accounts
 
-When registration is open, enter a name and email and follow the single-use email link. This verifies mailbox ownership before creating the account, then opens Account access to add a passkey. Continue to the mandatory encryption setup before entering business data. Registration still closes after the first account unless `ALLOW_SIGNUP=true`; the database hook enforces this again when an email link is redeemed, including competing first-account registrations.
+**Email verification is the first required registration stage.** When registration is open:
+
+1. Enter a name and email. Requesting the link creates only a pending verification record, not a user account or signed-in session.
+2. Follow the valid, single-use email link. Only then does Better Auth create the account with `emailVerified: true` and establish a session.
+3. Add a passkey from Account access. There is no passkey-name prompt.
+4. Choose **Go to your workspace / Zu deinem Arbeitsbereich** and complete mandatory encryption setup before entering business data.
+
+An invalid, expired or reused link must not create an account. Passkey registration requires an authenticated session. Registration still closes after the first account unless `ALLOW_SIGNUP=true`; the database hook enforces this again when an email link is redeemed, including competing first-account registrations. Do not add a direct unverified-account signup path.
 
 ## Account recovery and passkey management
 
@@ -30,7 +37,11 @@ When registration is open, enter a name and email and follow the single-use emai
 
 Email recovery grants account access and the ability to replace data, not decryption of existing data. Anyone controlling that mailbox can recover the account, so protect it appropriately. If every encryption key is also lost, use the separate explicit plaintext-backup replacement flow; see [backups](backups.md). No staff key recovery or escrow exists.
 
-Adding, renaming or removing passkeys requires a sign-in within the last ten minutes. Use **Sign in again** if the session is older. Removal also requires a verified email and configured delivery, so removing the final passkey leaves an independent way back in. Removing a passkey does not by itself revoke existing sessions; email recovery revokes other sessions. Authentication labels are readable account metadata, so do not put business secrets in them.
+Adding or removing passkeys requires a sign-in within the last ten minutes. If a session is older, go to the workspace, sign out there (also available on the locked screen), and sign in again before changing passkeys. The account page has no test-sign-in, sign-in-again or sign-out buttons. Removal also requires a verified email and configured delivery, so removing the final passkey leaves an independent way back in. Removing a passkey does not by itself revoke existing sessions; email recovery revokes other sessions.
+
+Multiple passkeys remain supported so a separate authenticator can serve as a backup; see [MDN's guidance on multiple passkeys](https://developer.mozilla.org/en-US/docs/Web/Security/Authentication/Passkeys#creating_multiple_passkeys). Adding a passkey requires no name. Existing labels are preserved and creation dates are shown; labels are readable account metadata.
+
+**Go to your workspace** remains available even when no passkey is registered, so recovery users are not trapped on account settings. It navigates to the existing encryption gate; it does not unlock data or bypass mandatory encryption setup.
 
 ## Email delivery
 
@@ -65,3 +76,9 @@ HTTP fixtures bootstrap short-lived sessions with `tests/fixtures/auth-session.t
 Allow at least one minute without authentication test traffic before repeating a failed browser run: local runs share an IP and use the application's actual rate limits. The suite waits once when its initial recovery request is throttled; it does not disable rate limiting.
 
 The implementation follows [Better Auth passkeys](https://better-auth.com/docs/plugins/passkey), [magic links](https://better-auth.com/docs/plugins/magic-link) and [WebAuthn](https://www.w3.org/TR/webauthn-3/). Future changes must preserve the separation between authentication credentials and workspace decryption keys.
+
+## Session duration and running timers
+
+Account sessions last 14 days and become eligible for renewal after one day. The separate browser workspace lock now allows 24 hours without interaction; reload, sign-out and manual locking still discard the in-memory key. Closing/reloading or leaving one tab idle does not lock another active tab; explicit manual lock and sign-out still propagate across tabs. Passkey management retains its ten-minute fresh-sign-in requirement.
+
+Starting a timer saves its start timestamp in the encrypted workspace. Account expiry, workspace locking and closing the browser do not stop it. After signing in and unlocking again, elapsed time includes the entire absence until Stop successfully saves an end timestamp. A failed Start has not confirmed a running timer; a Stop rejected because the account session expired leaves the saved timer running. If a network response is lost, reload and inspect the saved state before retrying.

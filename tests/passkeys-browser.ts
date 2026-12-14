@@ -184,12 +184,14 @@ async function main() {
     await bootstrap(context);
     await page.goto(origin + "/account?next=%2Freports");
     await expectText(page, "Account access");
-    await page.getByLabel("Passkey name (optional)").fill("Fictional test device");
+    assert.equal(await page.locator("input[name=passkeyName]").count(), 0);
     await page.getByRole("button", {name: "Add passkey", exact: true}).click();
-    await expectText(page, "Passkey added. Test sign-in before relying on it.");
+    await expectText(page, "Passkey added.");
     assert.equal(state()[0].passwordCount, 0);
-    assert.equal(state()[0].passkeys[0].name, "Fictional test device");
-    assert.equal(await page.getByRole("button", {name: "Test passkey sign-in", exact: true}).isDisabled(), false);
+    assert.equal(state()[0].passkeys[0].name, null);
+    for (const name of ["Test passkey sign-in", "Sign in again", "Sign out"])
+      assert.equal(await page.getByRole("button", {name, exact: true}).count(), 0);
+    assert.equal(await page.getByRole("link", {name: "Go to your workspace", exact: true}).getAttribute("href"), "/reports");
     assert.equal((await post(context, "/api/auth/passkey/delete-passkey", {id: state()[0].passkeys[0].id})).status(), 403);
 
     // Real authenticator signatures: bad origins, replay and missing UV fail.
@@ -214,12 +216,13 @@ async function main() {
     await page.getByRole("button", {name: "Wiederherstellungs-E-Mail bestätigen", exact: true}).click();
     await expectText(page, "Bestätigungs-E-Mail angefordert. Öffne den Link darin und kehre dann zu dieser Seite zurück.");
     await page.goto(await mailLink(context, "Bestätige deine Freiberio-Wiederherstellungs-E-Mail"));
-    await expectText(page, "Deine Wiederherstellungs-E-Mail ist bestätigt.");
+    await expectText(page, "Kontozugang");
+    assert.equal(state()[0].verified, true);
+    assert.equal(await page.getByRole("heading", {name: "Wiederherstellungs-E-Mail", exact: true}).count(), 0);
     await page.getByRole("combobox").selectOption("en");
-    await expectText(page, "Your recovery email is verified.");
+    await expectText(page, "Account access");
+    assert.equal(await page.getByRole("heading", {name: "Recovery email", exact: true}).count(), 0);
     await bootstrap(anonymous);
-    await page.getByRole("button", {name: "Test passkey sign-in", exact: true}).click();
-    await expectText(page, "Passkey sign-in verified.");
     assert.equal(state()[0].passwordCount, 0);
     assert.equal((await post(context, "/api/auth/set-password", {newPassword: password})).status(), 404);
     assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password})).status(), 403);
@@ -231,13 +234,14 @@ async function main() {
     await authenticator(foreign, otherPage);
     await bootstrap(foreign, true);
     await otherPage.goto(origin + "/account");
-    await otherPage.getByLabel("Passkey name (optional)").fill("Other fictional device");
     await otherPage.getByRole("button", {name: "Add passkey", exact: true}).click();
-    await expectText(otherPage, "Passkey added. Test sign-in before relying on it.");
+    await expectText(otherPage, "Passkey added.");
     const foreignId = state()[1].passkeys[0].id;
     assert.equal((await post(context, "/api/auth/passkey/delete-passkey", {id: foreignId})).status(), 401);
     fixture("age-sessions");
     assert.equal((await post(context, "/api/auth/passkey/delete-passkey", {id: state()[0].passkeys[0].id})).status(), 401);
+    await page.getByRole("link", {name: "Go to your workspace", exact: true}).click();
+    await expectText(page, "Unlock your workspace");
     await page.getByRole("button", {name: "Sign out", exact: true}).click();
     await page.waitForURL(/\/signin$/);
     await page.goto(origin + "/signin?next=%2Freports");
@@ -246,6 +250,7 @@ async function main() {
     await page.waitForURL(/\/reports$/);
     await expectText(page, "Unlock your workspace");
     assert.equal(await page.getByLabel("Recovery key", {exact: true}).getAttribute("type"), "password");
+    assert.equal(await page.getByLabel("Data unlock passphrase (at least 16 characters)", {exact: true}).count(), 1);
     console.log("PASS passkey-only sign-in preserves deep links and still requires separate local decryption");
 
     await page.goto(origin + "/account");
@@ -254,11 +259,18 @@ async function main() {
     await page.getByRole("combobox", {name: "Language"}).selectOption("de");
     await expectText(page, "Kontozugang");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    assert.equal(await page.getByRole("link", {name: "Zu deinem Arbeitsbereich", exact: true}).count(), 1);
+    for (const name of ["Passkey-Anmeldung testen", "Erneut anmelden", "Abmelden"])
+      assert.equal(await page.getByRole("button", {name, exact: true}).count(), 0);
+    if (process.env.PASSKEY_TEST_SCREENSHOTS)
+      await page.screenshot({path: join(process.env.PASSKEY_TEST_SCREENSHOTS, "account-de.png"), fullPage: true});
     await page.getByRole("combobox").selectOption("en");
     await expectText(page, "Account access");
     await page.setViewportSize({width: 1280, height: 900});
     await page.emulateMedia({colorScheme: "light"});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    if (process.env.PASSKEY_TEST_SCREENSHOTS)
+      await page.screenshot({path: join(process.env.PASSKEY_TEST_SCREENSHOTS, "account-en.png"), fullPage: true});
 
     // A new device with no passkey recovers account access via verified email.
     const recovery = await browser.newContext({ignoreHTTPSErrors: true});
@@ -281,14 +293,14 @@ async function main() {
     assert.ok(new URL(replay.headers().location, origin).searchParams.has("error"));
     assert.equal(await (await anonymous.request.get(origin + "/api/auth/get-session")).json(), null);
     await recoveryPage.goto(origin + "/account");
-    await expectText(recoveryPage, "Fictional test device");
+    await expectText(recoveryPage, "Passkey");
     recoveryPage.once("dialog", dialog => void dialog.accept());
-    await recoveryPage.getByRole("button", {name: "Remove passkey Fictional test device", exact: true}).click();
+    await recoveryPage.getByRole("button", {name: "Remove passkey Passkey", exact: true}).click();
     await expectText(recoveryPage, "Passkey removed.");
     assert.equal(state()[0].passkeys.length, 0);
     await authenticator(recovery, recoveryPage);
     await recoveryPage.getByRole("button", {name: "Add passkey", exact: true}).click();
-    await expectText(recoveryPage, "Passkey added. Test sign-in before relying on it.");
+    await expectText(recoveryPage, "Passkey added.");
     assert.equal(state()[0].digest, original[0].digest);
     console.log("PASS verified email recovers account access and replaces lost passkeys without decrypting or changing the vault");
 

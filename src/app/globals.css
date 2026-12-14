@@ -502,7 +502,7 @@ p {
   display: grid;
   grid-template-columns:
     minmax(140px, 1fr) minmax(120px, 155px)
-    128px 184px 104px 90px 76px 32px;
+    128px 184px 104px 90px 112px 32px;
   align-items: center;
   padding: 8px;
   min-height: 64px;
@@ -513,7 +513,7 @@ p {
 .entry-bar-timer {
   grid-template-columns:
     minmax(140px, 1fr) minmax(120px, 190px) 128px minmax(120px, 1fr)
-    90px 76px 32px;
+    90px 112px 32px;
 }
 .entry-bar-live {
   border-color: var(--accent);
@@ -681,9 +681,10 @@ p {
   color: var(--accent);
 }
 .entry-bar-submit {
-  height: 38px;
-  padding: 8px 10px;
-  font-size: 0.875rem;
+  margin-inline: 8px;
+  min-height: 44px;
+  padding: 10px 14px;
+  font-size: 0.9375rem;
   border-radius: 5px;
 }
 .entry-bar-modes {
@@ -741,9 +742,9 @@ p {
 .entry-bar-error {
   margin: 12px 0 0;
 }
-@container (max-width: 910px) {
+@container (max-width: 1060px) {
   .entry-bar {
-    grid-template-columns: minmax(120px, 1fr) 128px 184px 104px 90px 76px 32px;
+    grid-template-columns: minmax(120px, 1fr) 128px 184px 104px 90px 112px 32px;
   }
   .entry-bar .entry-bar-description {
     grid-column: 1 / -1;
@@ -757,10 +758,10 @@ p {
   .entry-bar-timer {
     grid-template-columns:
       minmax(120px, 1fr) 128px minmax(120px, 1fr)
-      90px 76px 32px;
+      90px 112px 32px;
   }
 }
-@container (max-width: 784px) {
+@container (max-width: 920px) {
   .entry-bar,
   .entry-bar-timer {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -812,7 +813,7 @@ p {
   .entry-bar-submit {
     grid-column: 2;
     grid-row: 5;
-    height: 40px;
+    min-height: 44px;
   }
   .entry-bar-started {
     grid-column: 1;

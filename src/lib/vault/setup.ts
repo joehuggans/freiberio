@@ -45,12 +45,12 @@ export function encryptionSetupBlockers(state: {
   if (state.remember) {
     if (state.passphrase.length < 16)
       missing.push(
-        "Use a separate local passphrase of at least 16 characters.",
+        "Use a data unlock passphrase of at least 16 characters.",
       );
     if (state.passphrase.length > 1024)
-      missing.push("Use a local passphrase of at most 1,024 characters.");
+      missing.push("Use a data unlock passphrase of at most 1,024 characters.");
     if (state.passphrase !== state.confirmPassphrase)
-      missing.push("The local passphrases do not match.");
+      missing.push("The data unlock passphrases do not match.");
   }
   if (!state.acknowledged)
     missing.push("Tick the acknowledgement checkbox above to continue.");

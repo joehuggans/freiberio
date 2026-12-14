@@ -26,6 +26,6 @@ export const lockedMessage = "Unlock your encrypted workspace first.";
 export const conflictMessage =
   "Your workspace changed on another device. Reload before trying again.";
 export const decryptMessage =
-  "Could not unlock this data. Check your recovery key or local passphrase.";
+  "Could not unlock this data. Check your recovery key or data unlock passphrase.";
 export const saveMessage =
   "Could not confirm the encrypted save. Reload and check your workspace before retrying.";

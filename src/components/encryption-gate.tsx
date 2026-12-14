@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLanguage } from "./language-provider";
 import { LanguageSwitcher } from "./language-switcher";
 import { ThemeToggle } from "./theme-toggle";
@@ -21,7 +21,7 @@ import {
 } from "@/lib/vault/crypto";
 import {
   isUnlocked,
-  onVaultLock,
+  onVaultChange,
   lockVault,
   openVault,
   serverJson,
@@ -42,7 +42,11 @@ export function EncryptionGate({
 }) {
   const { t, errorText } = useLanguage();
   const navigation = useNavigationGuard();
-  const [unlocked, setUnlocked] = useState(false);
+  const unlocked = useSyncExternalStore(
+    onVaultChange,
+    () => isUnlocked(owner),
+    () => false,
+  );
   const [ready, setReady] = useState(false);
   const [workspaceId, setWorkspaceId] = useState("");
   const [envelope, setEnvelope] = useState<VaultEnvelope | null>(null);
@@ -72,7 +76,7 @@ export function EncryptionGate({
   useEffect(() => {
     let active = true;
     function clear() {
-      setUnlocked(false);
+      if (isUnlocked(owner)) return;
       setSecret("");
       setVerify("");
       setPassphrase("");
@@ -80,9 +84,8 @@ export function EncryptionGate({
       setReady(false);
       setRetry((n) => n + 1);
     }
-    const unsubscribe = onVaultLock(clear);
+    const unsubscribe = onVaultChange(clear);
     if (isUnlocked(owner)) {
-      setUnlocked(true);
       setReady(true);
       return unsubscribe;
     }
@@ -129,16 +132,17 @@ export function EncryptionGate({
   useEffect(() => {
     if (!unlocked) return;
     let timer: ReturnType<typeof setTimeout>;
+    // Automatic locks belong to this tab. Explicit lock/sign-out still broadcast.
     const reset = () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         navigation.clear();
-        lockVault();
-      }, 15 * 60_000);
+        lockVault(false);
+      }, 24 * 60 * 60_000);
     };
     const hide = () => {
       navigation.clear();
-      lockVault();
+      lockVault(false);
     };
     const remote = (event: StorageEvent) => {
       if (event.key === "freiberio-lock") {
@@ -180,7 +184,7 @@ export function EncryptionGate({
   async function rememberKey(value: string, keyId: string) {
     if (!remember) return;
     if (passphrase !== confirmPassphrase)
-      throw new Error("The local passphrases do not match.");
+      throw new Error("The data unlock passphrases do not match.");
     const storageKey = deviceKey(keyId);
     const wrapped = await wrapRecoveryKey(value, passphrase, storageKey);
     try {
@@ -206,10 +210,9 @@ export function EncryptionGate({
     setRecovery(false);
     setImporting(false);
     setAck(false);
-    setUnlocked(true);
     navigation.clear();
   }
-  async function unlock() {
+  async function unlock(submittedPassphrase = passphrase) {
     if (!envelope) return;
     await run(async () => {
       const latest = await serverJson("/api/vault");
@@ -219,7 +222,7 @@ export function EncryptionGate({
         remembered && !importing
           ? await unwrapRecoveryKey(
               localStorage.getItem(storageKey) ?? "",
-              passphrase,
+              submittedPassphrase,
               storageKey,
             )
           : secret.trim();
@@ -283,7 +286,7 @@ export function EncryptionGate({
       throw new Error("Could not read the recovery key file.");
     return (await file.text()).trim();
   }
-  if (unlocked && isUnlocked(owner)) return <>{children}</>;
+  if (unlocked) return <>{children}</>;
   return (
     <main className="encryption-gate">
       <header>
@@ -291,7 +294,20 @@ export function EncryptionGate({
         <LanguageSwitcher />
         <ThemeToggle />
       </header>
-      <section className="profile-card">
+      <form
+        className="profile-card"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!ready || busy) return;
+          if (settingUp) {
+            if (!setupBlockers.length) void enable();
+          } else {
+            // Read the input itself: password managers may fill without a React change event.
+            const fields = new FormData(event.currentTarget);
+            void unlock(String(fields.get("data-unlock-passphrase") ?? passphrase));
+          }
+        }}
+      >
         <h1>
           {t(
             settingUp ? "Set up workspace encryption" : "Unlock your workspace",
@@ -299,12 +315,9 @@ export function EncryptionGate({
         </h1>
         <p>
           {t(
-            "Your recovery key stays with you. Freiberio cannot recover it. Signing in does not unlock your data.",
-          )}
-        </p>
-        <p className="field-note">
-          {t(
-            "A compromised website or device can read data while unlocked. Account details and access metadata remain visible to the server.",
+            settingUp
+              ? "Keep your recovery key somewhere safe. You’ll need it on a new device or if you forget your data unlock passphrase."
+              : "Your workspace is encrypted. Unlock it on this device with your data unlock passphrase or recovery key.",
           )}
         </p>
         {!ready ? (
@@ -371,6 +384,7 @@ export function EncryptionGate({
             )}
             {!secret ? (
               <button
+                type="button"
                 className="button primary"
                 disabled={busy || !initial}
                 onClick={() => {
@@ -392,6 +406,7 @@ export function EncryptionGate({
                   />
                 </label>
                 <button
+                  type="button"
                   className="button secondary"
                   disabled={busy}
                   onClick={() =>
@@ -439,16 +454,25 @@ export function EncryptionGate({
         ) : (
           <>
             {remembered && !importing ? (
-              <label>
-                {t("Local passphrase")}
-                <input
-                  type="password"
-                  autoComplete="off"
-                  value={passphrase}
-                  disabled={busy}
-                  onChange={(e) => setPassphrase(e.target.value)}
-                />
-              </label>
+              <>
+                <label>
+                  {t("Data unlock passphrase")}
+                  <input
+                    type="password"
+                    id="data-unlock-passphrase"
+                    name="data-unlock-passphrase"
+                    aria-describedby="data-unlock-help"
+                    autoComplete="current-password"
+                    required
+                    value={passphrase}
+                    disabled={busy}
+                    onChange={(e) => setPassphrase(e.target.value)}
+                  />
+                </label>
+                <p id="data-unlock-help" className="field-note">
+                  {t("Unlocks your encrypted data on this device. This passphrase never reaches Freiberio.")}
+                </p>
+              </>
             ) : (
               <>
                 <label>
@@ -493,7 +517,7 @@ export function EncryptionGate({
             {remember && (
               <>
                 <label>
-                  {t("Separate local passphrase (at least 16 characters)")}
+                  {t("Data unlock passphrase (at least 16 characters)")}
                   <input
                     type="password"
                     autoComplete="new-password"
@@ -503,7 +527,7 @@ export function EncryptionGate({
                   />
                 </label>
                 <label>
-                  {t("Confirm local passphrase")}
+                  {t("Confirm data unlock passphrase")}
                   <input
                     type="password"
                     autoComplete="new-password"
@@ -567,15 +591,10 @@ export function EncryptionGate({
         )}
         {ready && (
           <button
+            type="submit"
             className="button primary"
             aria-describedby={settingUp ? "encryption-setup-help" : undefined}
-            disabled={
-              busy ||
-              (settingUp
-                ? setupBlockers.length > 0
-                : !passphrase && (!secret || (remembered && !importing)))
-            }
-            onClick={() => void (settingUp ? enable() : unlock())}
+            disabled={busy || (settingUp && setupBlockers.length > 0)}
           >
             {t(
               busy
@@ -590,6 +609,7 @@ export function EncryptionGate({
         )}
         {ready && recovery && (
           <button
+            type="button"
             className="button secondary"
             disabled={busy}
             onClick={() => {
@@ -610,6 +630,7 @@ export function EncryptionGate({
           <div className="encryption-actions">
             {remembered && (
               <button
+                type="button"
                 className="button secondary"
                 disabled={busy}
                 onClick={() => {
@@ -618,11 +639,12 @@ export function EncryptionGate({
                   setConfirmPassphrase("");
                 }}
               >
-                {t(importing ? "Use local passphrase" : "Use recovery key")}
+                {t(importing ? "Use data unlock passphrase" : "Use recovery key")}
               </button>
             )}
             {remembered && (
               <button
+                type="button"
                 className="button secondary"
                 disabled={busy}
                 onClick={() => {
@@ -639,6 +661,7 @@ export function EncryptionGate({
               </button>
             )}
             <button
+              type="button"
               className="button secondary"
               disabled={busy}
               onClick={() => {
@@ -656,7 +679,7 @@ export function EncryptionGate({
         )}
         <p className="field-note">
           {t(
-            "The workspace locks on reload, sign-out or after 15 minutes without interaction. Save your changes before leaving it idle.",
+            "The workspace locks on reload, sign-out or after 24 hours without interaction. Running timers continue while locked.",
           )}
         </p>
         {error && (
@@ -667,6 +690,7 @@ export function EncryptionGate({
         <div className="encryption-actions">
           <a className="button secondary" href="/account">{t("Account access")}</a>
           <button
+            type="button"
             className="button secondary"
             disabled={busy}
             onClick={() => {
@@ -677,6 +701,7 @@ export function EncryptionGate({
             {t("Retry")}
           </button>
           <button
+            type="button"
             className="button secondary"
             disabled={busy}
             onClick={() =>
@@ -693,7 +718,7 @@ export function EncryptionGate({
             {t("Sign out")}
           </button>
         </div>
-      </section>
+      </form>
     </main>
   );
 }

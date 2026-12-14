@@ -163,7 +163,7 @@ export async function wrapRecoveryKey(
 ) {
   if (passphrase.length < 16 || passphrase.length > 1024)
     throw new Error(
-      "Use a separate local passphrase of at least 16 characters.",
+      "Use a data unlock passphrase of at least 16 characters.",
     );
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));

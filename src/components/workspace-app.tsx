@@ -683,7 +683,7 @@ export function WorkspaceApp({
               aria-label={t("Lock workspace")}
               title={t("Lock workspace")}
               onClick={() => {
-                if (!busy && navigation.confirmLeave()) {
+                if (navigation.confirmLeave()) {
                   navigation.clear();
                   lockVault();
                 }

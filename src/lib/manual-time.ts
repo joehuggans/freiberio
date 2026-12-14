@@ -15,23 +15,24 @@ export function manualInterval(
   end: string,
   now = new Date(),
 ) {
-  function parse(day: string, time: string) {
-    const value = `${day}T${time}`;
-    const parsed = new Date(value);
-    if (
-      !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ||
-      !Number.isFinite(parsed.getTime()) ||
-      localInput(parsed).slice(0, 16) !== value
-    ) {
-      throw new Error("Choose a valid local date and time.");
-    }
-    return parsed;
-  }
-  const startedAt = parse(date, start);
-  const endedAt = parse(endDate, end);
+  const startedAt = parseLocalTime(date, start);
+  const endedAt = parseLocalTime(endDate, end);
   return {
     startedAt: startedAt.toISOString(),
     endedAt: endedAt.toISOString(),
     seconds: duration(startedAt, endedAt, now),
   };
+}
+
+export function parseLocalTime(day: string, time: string) {
+  const value = `${day}T${time}`;
+  const parsed = new Date(value);
+  if (
+    !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value) ||
+    !Number.isFinite(parsed.getTime()) ||
+    localInput(parsed).slice(0, 16) !== value
+  ) {
+    throw new Error("Choose a valid local date and time.");
+  }
+  return parsed;
 }

@@ -91,3 +91,54 @@ test("browser transport only sends ciphertext, serializes writes, rejects stale 
     globalThis.fetch = realFetch;
   }
 });
+
+test("a saved timer survives session expiry and includes time spent locked", async (t) => {
+  const realFetch = globalThis.fetch;
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T10:00:00Z") });
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const owner = "timer-session-test";
+  const backup = exampleBackup();
+  backup.clients[0].archived = false;
+  backup.projects[0].archived = false;
+  let stored = await encryptWorkspace(key, backup, {
+    workspaceId: owner, keyId: crypto.randomUUID(), revision: 1,
+  });
+  let expired = false;
+  globalThis.fetch = async (_input, init) => {
+    if (expired) return Response.json({ error: "Please sign in." }, { status: 401 });
+    if (init?.method === "PUT") {
+      const body = JSON.parse(String(init.body));
+      assert.equal(body.expectedRevision, stored.revision);
+      stored = body.envelope;
+      return Response.json({ ok: true });
+    }
+    return Response.json({ workspaceId: owner, envelope: stored });
+  };
+  const write = (body: object) => workspaceRequest("/api/workspace", {
+    method: "POST", body: JSON.stringify(body),
+  });
+  try {
+    openVault(owner, key, stored, backup);
+    assert.equal((await write({
+      action: "start", projectId: backup.projects[0].id,
+      description: "Across expiry", status: "UNBILLED",
+    })).status, 200);
+    const running = (await decryptWorkspace(key, stored)).entries.find((e) => !e.endedAt)!;
+    assert.ok(running);
+    expired = true;
+    assert.equal((await write({ action: "stop", id: running.id })).status, 401);
+    assert.equal(isUnlocked(owner), false);
+    assert.equal((await decryptWorkspace(key, stored)).entries.find((e) => e.id === running.id)!.endedAt, null);
+    t.mock.timers.tick(25 * 60 * 60_000);
+    expired = false;
+    openVault(owner, key, stored, await decryptWorkspace(key, stored));
+    assert.equal((await write({ action: "stop", id: running.id })).status, 200);
+    const stopped = (await decryptWorkspace(key, stored)).entries.find((e) => e.id === running.id)!;
+    assert.equal(stopped.startedAt, running.startedAt);
+    assert.equal(stopped.durationSeconds, 25 * 60 * 60);
+  } finally {
+    lockVault(false);
+    globalThis.fetch = realFetch;
+    t.mock.timers.reset();
+  }
+});

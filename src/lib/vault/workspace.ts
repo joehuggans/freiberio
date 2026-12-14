@@ -3,7 +3,8 @@ import { type WorkspaceBackup } from "../workspace-backup";
 import {
   clientSchema,
   projectSchema,
-  entrySchema,
+  startSchema,
+  timerStartSchema,
   manualSchema,
   editSchema,
   idsSchema,
@@ -374,13 +375,10 @@ export function workspaceWrite(data: Snapshot, input: unknown) {
         duplicate();
       const fields =
         body.action === "start"
-          ? entrySchema.parse(body)
+          ? startSchema.parse(body)
           : manualSchema.parse(body);
       project(fields.projectId);
-      const startedAt =
-        "startedAt" in fields
-          ? z.iso.datetime().parse(fields.startedAt)
-          : timestamp;
+      const startedAt = fields.startedAt ?? timestamp;
       const endedAt =
         "endedAt" in fields ? z.iso.datetime().parse(fields.endedAt) : null;
       data.entries.push({
@@ -393,6 +391,16 @@ export function workspaceWrite(data: Snapshot, input: unknown) {
         durationSeconds: endedAt ? duration(startedAt, endedAt) : null,
         invoiceLineId: null,
       });
+      break;
+    }
+    case "set-start": {
+      const itemId = id();
+      const entry = data.entries.find((e) => e.id === itemId && !e.endedAt);
+      if (!entry) invalid("This timer has already been stopped.");
+      if (entry.invoiceLineId)
+        invalid("Remove this time from its invoice draft before editing it.");
+      entry.startedAt = timerStartSchema.parse(body.startedAt);
+      entry.updatedAt = timestamp;
       break;
     }
     case "stop": {

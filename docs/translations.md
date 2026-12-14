@@ -29,6 +29,6 @@ Backup warnings, confirmations, previews, reminders and errors use the same Engl
 
 `npm test` includes catalogue placeholder checks, language negotiation, formatting, translated tax reminders and source checks for hard-coded JSX/accessibility copy and application errors. Run `npm run typecheck` and `npm run build` too. Browser-check both languages, narrow screens and switching with unsaved forms. Integration tests include the German encryption gate, metadata and language preferences. Browser data unit tests cover translated tax reminders and CSV exports without translating user data. They use fictional local fixtures and clean them up.
 
-Encryption setup, key verification, local passphrase unlock, key-loss recovery and encrypted backup controls must all use the same English/German catalogue. Recovery-key and encrypted-envelope formats are locale-independent. Never localize or log key material.
+Encryption setup, key verification, data unlock passphrase unlock, key-loss recovery and encrypted backup controls must all use the same English/German catalogue. Recovery-key and encrypted-envelope formats are locale-independent. Never localize or log key material.
 
 Passkey sign-in, account management and email recovery use the same catalogue. The temporary password-transition controls and their translations have been removed. Account emails follow the request language cookie or `Accept-Language`; never include business records or encryption secrets in them. Authenticator prompts are provided by the browser/operating system and follow its language settings.

@@ -2,7 +2,7 @@
 
 Open **Backups / Datensicherungen** after unlocking the workspace. Encrypted JSON backup is the primary option. Optional unencrypted JSON exports are still available after a plaintext warning acknowledgement. Both are generated in the browser; the server receives only encrypted data during restoration.
 
-Encrypted backups require the recovery key that was in use when they were created. Keep the key separately and retain it for old backups even after replacing a lost-key workspace. Anyone possessing both can decrypt the file. The local device passphrase is not a portable backup password.
+Encrypted backups require the recovery key that was in use when they were created. Keep the key separately and retain it for old backups even after replacing a lost-key workspace. Anyone possessing both can decrypt the file. The data unlock passphrase is not a portable backup password.
 
 An unencrypted export can recover its records even if every encryption key is lost. Anyone with the file can read personal, customer, bank and billing details. Store it privately, keep independent copies and never attach it to public issues. Default backup/key filenames are ignored by Git; renamed copies are not automatically protected.
 

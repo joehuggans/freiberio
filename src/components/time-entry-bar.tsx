@@ -13,6 +13,7 @@ import {
   localInput,
 } from "@/lib/types";
 import { manualInterval, suggestedEndDate } from "@/lib/manual-time";
+import { TimerStartDialog } from "./timer-start-dialog";
 import { SelectField } from "./select-field";
 
 type Dates = { date: string; start: string; endDate: string; end: string };
@@ -45,6 +46,8 @@ export function TimeEntryBar({
     endDate: "",
     end: "",
   });
+  const [timerStart, setTimerStart] = useState<string | null>(null);
+  const [startOpen, setStartOpen] = useState(false);
   const [dateOpen, setDateOpen] = useState(false);
   const [error, setError] = useState("");
   const customEndDate = useRef(false);
@@ -150,7 +153,9 @@ export function TimeEntryBar({
         body.startedAt = times.startedAt;
         body.endedAt = times.endedAt;
       }
+      if (mode === "timer" && timerStart) body.startedAt = timerStart;
       if (await onSave(body)) {
+        if (mode === "timer") setTimerStart(null);
         setDescription("");
         if (mode === "manual") descriptionInput.current?.focus();
       }
@@ -335,16 +340,22 @@ export function TimeEntryBar({
             </div>
           </>
         ) : (
-          <span className="entry-bar-started">
-            {live
-              ? t("Started {time}", {
-                  time: new Date(running.startedAt).toLocaleTimeString(
+          <button
+            type="button"
+            className="entry-bar-started text-button"
+            aria-label={t("Edit timer start")}
+            disabled={busy}
+            onClick={() => setStartOpen(true)}
+          >
+            {live || timerStart
+              ? t("Start time: {time}", {
+                  time: new Date(live ? running.startedAt : timerStart!).toLocaleString(
                     dateLocale,
-                    { hour: "2-digit", minute: "2-digit" },
+                    { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" },
                   ),
                 })
-              : null}
-          </span>
+              : t("Start time: Now")}
+          </button>
         )}
         <output
           className="entry-bar-duration"
@@ -356,7 +367,9 @@ export function TimeEntryBar({
               ? interval
                 ? formatDuration(interval.seconds)
                 : "--:--:--"
-              : "00:00:00"}
+              : timerStart
+                ? formatDuration((Date.now() - Date.parse(timerStart)) / 1000)
+                : "00:00:00"}
         </output>
         <button
           className={`button primary entry-bar-submit ${live ? "stop-button" : ""}`}
@@ -398,6 +411,24 @@ export function TimeEntryBar({
           </button>
         </div>
       </form>
+      {startOpen && (
+        <TimerStartDialog
+          key={live ? running.id : "new"}
+          startedAt={live ? running.startedAt : timerStart}
+          running={live}
+          busy={busy}
+          onClose={() => setStartOpen(false)}
+          onApply={async (startedAt) => {
+            if (live) {
+              if (!await onSave({ action: "set-start", id: running.id, startedAt })) return false;
+            } else {
+              setTimerStart(startedAt);
+            }
+            setStartOpen(false);
+            return true;
+          }}
+        />
+      )}
       {mode === "manual" && otherDay && (
         <p className="entry-bar-note">
           {t("Ends {date} at {time}.", {

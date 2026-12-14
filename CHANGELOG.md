@@ -6,6 +6,16 @@ Initial development version of Freiberio.
 
 ### Added
 
+- Reload confirmations are limited to unsaved forms; saved workspaces reload without a misleading unsaved-changes warning. Manual locking immediately displays the unlock screen, including during pending saves. Unlock instructions now describe opening encrypted data on this device, with separate recovery-key guidance during setup. The unlock form supports Enter and password-manager autofill submission while keeping the passphrase browser-only.
+
+- Larger time-entry Start/Add/Stop buttons with responsive spacing; automatic reload/close/inactivity locks now affect only their own tab, while explicit lock and sign-out still propagate.
+
+- Editable timer start dates and times before starting and while running, with browser-local date/time validation, future-time rejection and English/German controls.
+
+- Workspace inactivity lock extended to 24 hours, with bilingual timer-continuity information on the unlock screen and save warnings kept with editable forms. Added a regression test for timer continuity through account expiry and a 25-hour absence.
+
+- Simpler account access with unnamed passkey enrollment, verified recovery-email controls hidden, and “Go to your workspace” navigation. Documented verification-first registration and clarified “Data unlock passphrase” wording in English and German.
+
 - Passkey sign-in with required device verification, separate local workspace unlock, bilingual account management and verified-email recovery/signup. The owner enrolled/tested their passkey and explicitly retired their password before email verification; the credential and temporary password transition are removed, and password routes are disabled. The sign-in button, explanation and recovery link have clearer spacing on desktop and mobile.
 - Local Mailpit/configurable SMTP delivery, hashed single-use recovery links and virtual-authenticator browser coverage.
 - Clear English/German key, passphrase and acknowledgement prerequisites beside the encryption setup button.
