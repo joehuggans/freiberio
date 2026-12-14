@@ -25,7 +25,7 @@ A failed validation or rejected save preserves the current snapshot. If the resp
 
 ## If every key is lost
 
-If you also lost your sign-in passkeys, first regain account access through your verified recovery email and register a replacement passkey. This does not decrypt the old vault; see [account recovery](authentication.md#account-recovery-and-passkey-management).
+If you also lost your sign-in passkeys, first regain account access with your account password or verified recovery email and register a replacement passkey. For a sole-owner installation without email delivery, the interactive server password-reset command restores account access. This does not decrypt the old vault; see [account recovery](authentication.md#account-recovery-and-passkey-management).
 
 On the locked screen, choose **Lost every key? Recover from a backup**. Select a plaintext export, review its record counts, generate and verify a new recovery key, choose device storage/passphrase if wanted, and confirm replacement. Only records in that export return. The original ciphertext cannot be decrypted without the original key; the screen offers an old-ciphertext download in case the key is found later. Freiberio staff cannot recover the missing records.
 

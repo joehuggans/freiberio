@@ -3406,3 +3406,11 @@ label,
 .passkey-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .passkey-list small { display: block; color: var(--muted); margin-top: .2rem; }
 .account-access .profile-card > p { overflow-wrap: anywhere; }
+
+.account-password-field { position: relative; display: flex; align-items: center; }
+.account-password-field input { width: 100%; padding-right: 3rem; }
+.account-password-field > button { position: absolute; right: .65rem; display: inline-flex; padding: .35rem; }
+.account-password-form { display: flex; flex-direction: column; gap: 1rem; }
+.account-password-form > label { display: flex; flex-direction: column; gap: .5rem; }
+.account-password-form .field-note { margin: 0; }
+.auth-passkey-options { margin-top: 1.5rem; }

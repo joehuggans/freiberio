@@ -15,7 +15,7 @@ export async function sendAuthEmail(
   to: string,
   url: string,
   locale: Locale,
-  purpose: "signin" | "verify",
+  purpose: "signin" | "verify" | "reset",
 ) {
   if (!authMailConfigured()) throw new Error("Email delivery is not configured.");
   const local = localMail();
@@ -35,9 +35,11 @@ export async function sendAuthEmail(
     disableUrlAccess: true,
   });
   const t = translator(locale);
-  const subject = t(purpose === "signin" ? "Your Freiberio sign-in link" : "Verify your Freiberio recovery email");
+  const subject = t(purpose === "signin" ? "Your Freiberio sign-in link" : purpose === "reset"
+    ? "Reset your Freiberio account password" : "Verify your Freiberio recovery email");
   const message = t(purpose === "signin"
     ? "Use this link within 10 minutes to access your account. It works once."
+    : purpose === "reset" ? "Use this link within 10 minutes to choose a new account password. It works once and signs out all devices."
     : "Use this link within 10 minutes to verify your recovery email address.");
   try {
     await transport.sendMail({

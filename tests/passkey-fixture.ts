@@ -40,6 +40,8 @@ async function main() {
       const user = await db.user.findUniqueOrThrow({where: {id}, select: {emailVerified: true}});
       const vault = await db.encryptedWorkspace.findUniqueOrThrow({where: {workspaceId: id}});
       result.push({ verified: user.emailVerified,
+        resetTokens: await db.verification.count({where: {value: id}}),
+        plainResetTokens: await db.verification.count({where: {value: id, identifier: {startsWith: "reset-password:"}}}),
         passwordCount: await db.account.count({where: {userId: id, providerId: "credential", password: {not: null}}}),
         passkeys: await db.passkey.findMany({where: {userId: id}, select: {id: true, name: true}}),
         sessions: await db.session.count({where: {userId: id}}),
@@ -49,6 +51,8 @@ async function main() {
     console.log(JSON.stringify(result));
   } else if (operation === "expire-links") {
     await db.verification.updateMany({where: {identifier: {startsWith: "magic-link:"}, value: {contains: ids[0]}}, data: {expiresAt: new Date(Date.now() - 1000)}});
+  } else if (operation === "expire-password-resets") {
+    await db.verification.updateMany({where: {value: ids[0]}, data: {expiresAt: new Date(Date.now() - 1000)}});
   } else if (operation === "age-sessions") {
     await db.session.updateMany({where: {userId: ids[0]}, data: {createdAt: new Date(Date.now() - 700_000)}});
   } else if (operation === "cleanup") {

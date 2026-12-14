@@ -4,23 +4,42 @@ import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/a
 import { magicLink } from "better-auth/plugins";
 import { passkey } from "@better-auth/passkey";
 import { db } from "./db";
+import { accountPassword } from "./account-password";
+import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./password-policy";
 import { authLocale, canSendSignInEmail } from "./auth-policy";
 import { authMailConfigured, sendAuthEmail } from "./auth-mail";
 
 const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000");
-const passwordRoutes = new Set([
-  "/sign-in/email", "/sign-up/email", "/change-password", "/set-password",
-  "/request-password-reset", "/reset-password", "/verify-password",
-]);
 
 export const auth = betterAuth({
   appName: "Freiberio",
   baseURL: process.env.BETTER_AUTH_URL,
   secret: process.env.BETTER_AUTH_SECRET,
   database: prismaAdapter(db, { provider: "mysql", transaction: true }),
-  // Accounts authenticate with passkeys or verified email, never passwords.
-  emailAndPassword: { enabled: false },
+  emailAndPassword: {
+    enabled: true,
+    // Registration remains email-link-first; passwords never create users.
+    disableSignUp: true,
+    requireEmailVerification: true,
+    minPasswordLength: PASSWORD_MIN_LENGTH,
+    maxPasswordLength: PASSWORD_MAX_LENGTH,
+    resetPasswordTokenExpiresIn: 600,
+    revokeSessionsOnPasswordReset: true,
+    onPasswordReset: async ({user}) => {
+      await db.verification.deleteMany({where: {value: user.id}});
+    },
+    sendResetPassword: async ({user, token}, request) => {
+      if (!user.emailVerified) return;
+      // Fragments stay in the browser, out of server request/referrer logs.
+      const url = new URL("/reset-password", origin);
+      url.hash = new URLSearchParams({token}).toString();
+      try { await sendAuthEmail(user.email, url.href, authLocale(request?.headers), "reset"); }
+      catch { console.error("Account email delivery failed."); }
+    },
+  },
+  verification: {storeIdentifier: {default: "plain", overrides: {"reset-password:": "hashed"}}},
   plugins: [
+    accountPassword,
     passkey({
       rpID: origin.hostname,
       rpName: "Freiberio",
@@ -63,9 +82,18 @@ export const auth = betterAuth({
   },
   hooks: {
     before: createAuthMiddleware(async (ctx) => {
-      if (passwordRoutes.has(ctx.path) || ctx.path.startsWith("/reset-password/"))
-        throw new APIError("FORBIDDEN", { message: "Use a passkey or an email sign-in link." });
-      if (ctx.path === "/sign-in/magic-link" && !authMailConfigured())
+      if (ctx.path === "/sign-up/email")
+        throw new APIError("FORBIDDEN", {message: "Verify your email using a sign-in link before creating an account."});
+      if (ctx.path === "/change-password") {
+        const session = await getSessionFromCtx(ctx);
+        if (!session || Date.now() - new Date(session.session.createdAt).getTime() >= 600_000)
+          throw new APIError("UNAUTHORIZED", {message: "Sign in again before changing your account password."});
+        const user = await db.user.findUnique({where: {id: session.user.id}, select: {emailVerified: true}});
+        if (!user?.emailVerified)
+          throw new APIError("FORBIDDEN", {message: "Verify your email before setting an account password."});
+        ctx.body.revokeOtherSessions = true;
+      }
+      if (["/sign-in/magic-link", "/request-password-reset"].includes(ctx.path) && !authMailConfigured())
         throw new APIError("SERVICE_UNAVAILABLE", { message: "Email delivery is not configured." });
       if (ctx.path === "/send-verification-email") {
         const session = await getSessionFromCtx(ctx);
@@ -115,6 +143,14 @@ export const auth = betterAuth({
     },
   },
   databaseHooks: {
+    verification: {create: {before: async (verification, ctx) => {
+      if (ctx?.path === "/request-password-reset") {
+        const user = await db.user.findUnique({where: {id: verification.value}, select: {emailVerified: true}});
+        // Veto token creation, with the same generic response as unknown users.
+        if (!user?.emailVerified) return false;
+      }
+      return {data: verification};
+    }}},
     user: {
       create: {
         before: async (user) => {
@@ -129,6 +165,11 @@ export const auth = betterAuth({
   rateLimit: {
     enabled: true, window: 60, max: 60,
     customRules: {
+      "/sign-in/email": { window: 60, max: 10 },
+      "/set-account-password": { window: 60, max: 5 },
+      "/change-password": { window: 60, max: 5 },
+      "/request-password-reset": { window: 60, max: 5 },
+      "/reset-password": { window: 60, max: 5 },
       "/sign-in/magic-link": { window: 60, max: 5 },
       "/send-verification-email": { window: 60, max: 3 },
       "/passkey/generate-authenticate-options": { window: 60, max: 15 },

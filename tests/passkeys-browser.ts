@@ -20,7 +20,7 @@ const missingEmail = `passkey-missing-${run}@example.test`;
 const password = "Fictional-passkey-test-only-2026!";
 const challenges = new Set<string>();
 const pending: Promise<void>[] = [];
-type FixtureState = {verified: boolean; passwordCount: number; passkeys: {id: string; name: string | null}[]; digest: string; sessions: number};
+type FixtureState = {verified: boolean; passwordCount: number; passkeys: {id: string; name: string | null}[]; digest: string; sessions: number; resetTokens: number; plainResetTokens: number};
 function fixture(operation: string) {
   try {
     return execFileSync("ddev", ["exec", "npx", "tsx", "tests/passkey-fixture.ts", operation, run], {
@@ -127,21 +127,15 @@ async function main() {
     const original = state();
     assert.equal((await anonymous.request.get(origin + "/api/auth/passkey/generate-register-options")).status(), 401);
     fixture("add-password-canary");
-    // Even a restored old password hash must never re-enable password login.
-    for (const [path, body] of [
-      ["/sign-in/email", {email, password}],
-      ["/sign-up/email", {email: missingEmail, name: "Fictional", password}],
-      ["/set-password", {newPassword: password}],
-      ["/change-password", {currentPassword: password, newPassword: password}],
-      ["/request-password-reset", {email}],
-      ["/reset-password", {token: "fictional-disabled-token", newPassword: password}],
-      ["/verify-password", {password}],
-    ] as const) {
-      // setPassword has no HTTP endpoint in this Better Auth version.
-      const expected = path === "/set-password" ? 404 : 403;
-      assert.equal((await post(anonymous, "/api/auth" + path, body)).status(), expected, path);
-    }
-    assert.equal((await anonymous.request.get(origin + "/api/auth/reset-password/fictional-disabled-token?callbackURL=%2Faccount", {maxRedirects: 0})).status(), 403);
+    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password})).status(), 403, "Unverified email cannot use a valid password");
+    assert.equal((await post(anonymous, "/api/auth/sign-up/email", {email: missingEmail, name: "Fictional", password})).status(), 403, "Registration remains verification-first");
+    assert.equal((await post(anonymous, "/api/auth/set-account-password", {newPassword: password})).status(), 401);
+    const unknownReset = await post(anonymous, "/api/auth/request-password-reset", {email: missingEmail});
+    const unverifiedReset = await post(anonymous, "/api/auth/request-password-reset", {email});
+    assert.equal(unknownReset.status(), 200);
+    assert.equal(unverifiedReset.status(), 200);
+    assert.equal(await unknownReset.text(), await unverifiedReset.text());
+    assert.equal(state()[0].resetTokens, 0, "Unverified account receives no usable password-reset token");
     fixture("remove-password-canary");
     assert.equal((await post(anonymous, "/api/auth/send-verification-email", {email})).status(), 401);
     assert.equal((await post(anonymous, "/api/auth/sign-in/magic-link", {email}, "https://foreign.invalid")).status(), 403);
@@ -167,7 +161,7 @@ async function main() {
       await page.emulateMedia({colorScheme: theme});
       await page.getByRole("combobox").selectOption(locale);
       await expectText(page, locale === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey");
-      assert.equal(await page.locator("input[type=password]").count(), 0);
+      assert.equal(await page.locator("input[type=password]").count(), 1);
       assert.equal(await page.getByRole("button", {name: /Switch from a password|Vom Passwort umsteigen/}).count(), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
       const button = await page.locator(".auth-passkey-options .auth-submit").boundingBox();
@@ -225,9 +219,9 @@ async function main() {
     await bootstrap(anonymous);
     assert.equal(state()[0].passwordCount, 0);
     assert.equal((await post(context, "/api/auth/set-password", {newPassword: password})).status(), 404);
-    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password})).status(), 403);
+    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password})).status(), 401);
     assert.equal(state()[0].digest, original[0].digest);
-    console.log("PASS password routes stay disabled, passkey enrollment/testing preserve ciphertext and sign-in layouts have room in both languages");
+    console.log("PASS verification-first registration, passkey enrollment and bilingual password/passkey layouts");
 
     const otherPage = await foreign.newPage();
     watch(otherPage);
@@ -245,13 +239,13 @@ async function main() {
     await page.getByRole("button", {name: "Sign out", exact: true}).click();
     await page.waitForURL(/\/signin$/);
     await page.goto(origin + "/signin?next=%2Freports");
-    assert.equal(await page.locator("input[type=password]").count(), 0);
+    assert.equal(await page.locator("input[type=password]").count(), 1);
     await page.getByRole("button", {name: "Sign in with a passkey", exact: true}).click();
     await page.waitForURL(/\/reports$/);
     await expectText(page, "Unlock your workspace");
     assert.equal(await page.getByLabel("Recovery key", {exact: true}).getAttribute("type"), "password");
     assert.equal(await page.getByLabel("Data unlock passphrase (at least 16 characters)", {exact: true}).count(), 1);
-    console.log("PASS passkey-only sign-in preserves deep links and still requires separate local decryption");
+    console.log("PASS passkey sign-in preserves deep links and still requires separate local decryption");
 
     await page.goto(origin + "/account");
     await page.setViewportSize({width: 360, height: 640});
@@ -314,6 +308,92 @@ async function main() {
     assert.equal(state()[0].digest, original[0].digest);
     assert.equal(state()[1].digest, original[1].digest);
     console.log("PASS generic email responses, closed signup, expired/replayed links, ownership, freshness and bilingual layouts");
+
+    // Initial password setup requires a fresh verified session and cannot
+    // overwrite an existing credential.
+    await recoveryPage.goto(origin + "/account");
+    await recoveryPage.getByLabel("New account password", {exact: true}).fill(password);
+    await recoveryPage.getByLabel("Confirm account password", {exact: true}).fill(password);
+    await recoveryPage.getByRole("button", {name: "Set account password", exact: true}).click();
+    await expectText(recoveryPage, "Account password saved. Your encrypted workspace is unchanged.");
+    assert.equal(state()[0].passwordCount, 1);
+    assert.equal((await post(recovery, "/api/auth/set-account-password", {newPassword: password + "2"})).status(), 400);
+    assert.equal((await post(foreign, "/api/auth/set-account-password", {newPassword: password}, "https://foreign.invalid")).status(), 403);
+    const login = await browser.newContext({ignoreHTTPSErrors: true});
+    const loginPage = await login.newPage();
+    assert.equal((await post(login, "/api/auth/sign-in/email", {email, password: password + "wrong"})).status(), 401);
+    await loginPage.goto(origin + "/signin?next=%2Freports");
+    await loginPage.getByLabel("Email address", {exact: true}).fill(email);
+    await loginPage.getByLabel("Account password", {exact: true}).fill(password);
+    await loginPage.getByRole("button", {name: "Sign in with email and password", exact: true}).click();
+    await loginPage.waitForURL(/\/reports$/);
+    await expectText(loginPage, "Unlock your workspace");
+    const changedPassword = password + "-changed";
+    assert.equal((await post(login, "/api/auth/change-password", {currentPassword: "wrong", newPassword: changedPassword})).status(), 400);
+    await loginPage.goto(origin + "/account");
+    await loginPage.getByLabel("Current account password", {exact: true}).fill(password);
+    await loginPage.getByLabel("New account password", {exact: true}).fill(changedPassword);
+    await loginPage.getByLabel("Confirm account password", {exact: true}).fill(changedPassword);
+    await loginPage.getByRole("button", {name: "Change password", exact: true}).click();
+    await expectText(loginPage, "Account password saved. Your encrypted workspace is unchanged.");
+    assert.equal(await (await recovery.request.get(origin + "/api/auth/get-session")).json(), null, "Password change revokes other sessions");
+    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password})).status(), 401, "Old password fails");
+    fixture("age-sessions");
+    assert.equal((await post(login, "/api/auth/change-password", {currentPassword: changedPassword, newPassword: password})).status(), 401);
+    assert.equal((await post(login, "/api/auth/set-account-password", {newPassword: password})).status(), 403);
+    console.log("PASS password setup, email/password sign-in, separate vault unlock, password changes and session revocation");
+
+    // Email reset is independent of the current password and works once. Its
+    // token is hashed at rest, carried only in a fragment, and then cleared.
+    await anonymous.clearCookies();
+    const resetPage = await anonymous.newPage();
+    await resetPage.goto(origin + "/signin");
+    await resetPage.getByRole("button", {name: "Forgot your account password?", exact: true}).click();
+    await resetPage.getByLabel("Email address", {exact: true}).fill(email);
+    await resetPage.getByRole("button", {name: "Send password reset link", exact: true}).click();
+    await expectText(resetPage, "If this address belongs to a verified account, a password reset link will arrive shortly.");
+    const resetLink = await mailLink(anonymous, "Reset your Freiberio account password");
+    const resetUrl = new URL(resetLink);
+    assert.equal(resetUrl.pathname, "/reset-password");
+    assert.equal(resetUrl.search, "");
+    const resetToken = new URLSearchParams(resetUrl.hash.slice(1)).get("token")!;
+    assert.ok(resetToken);
+    assert.equal(state()[0].plainResetTokens, 0);
+    assert.equal(state()[0].resetTokens, 1);
+    const requests: string[] = [];
+    resetPage.on("request", request => requests.push(request.url()));
+    await resetPage.goto(resetLink);
+    await resetPage.getByLabel("New account password", {exact: true}).waitFor();
+    assert.equal(new URL(resetPage.url()).hash, "");
+    const resetPassword = password + "-reset";
+    await resetPage.getByLabel("New account password", {exact: true}).fill(resetPassword);
+    await resetPage.getByLabel("Confirm account password", {exact: true}).fill(resetPassword + "wrong");
+    await resetPage.getByRole("button", {name: "Reset account password", exact: true}).click();
+    await expectText(resetPage, "Account passwords do not match.");
+    await resetPage.getByRole("combobox").selectOption("de");
+    assert.equal(await resetPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await resetPage.getByRole("combobox").selectOption("en");
+    await resetPage.getByLabel("Confirm account password", {exact: true}).fill(resetPassword);
+    await resetPage.getByRole("button", {name: "Reset account password", exact: true}).click();
+    await expectText(resetPage, "Account password reset. Sign in with your new password, then unlock your workspace.");
+    assert.ok(requests.every(url => !url.includes(resetToken)), "Reset token is absent from HTTP request URLs");
+    assert.equal(state()[0].sessions, 0);
+    assert.equal(state()[0].resetTokens, 0);
+    assertDenied((await post(anonymous, "/api/auth/reset-password", {token: resetToken, newPassword: password})).status(), "Reset token replay");
+    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password: changedPassword})).status(), 401);
+    assert.equal((await post(anonymous, "/api/auth/sign-in/email", {email, password: resetPassword})).status(), 200);
+    await resetPage.goto(origin + "/reports");
+    await expectText(resetPage, "Unlock your workspace");
+    assert.equal((await post(anonymous, "/api/auth/request-password-reset", {email})).status(), 200);
+    const expiredReset = new URL(await mailLink(anonymous, "Reset your Freiberio account password"));
+    fixture("expire-password-resets");
+    assertDenied((await post(anonymous, "/api/auth/reset-password", {token: new URLSearchParams(expiredReset.hash.slice(1)).get("token"), newPassword: password})).status(), "Expired reset token");
+    assert.equal(state()[0].digest, original[0].digest);
+    assert.equal(state()[1].digest, original[1].digest);
+    assert.equal(state()[0].passkeys.length, 1);
+    console.log("PASS one-use hashed password reset, expiry, hidden URL token, revoked sessions and unchanged encrypted data/passkeys");
+    await login.close();
+
   } finally {
     try {
       await Promise.all(pending);
@@ -332,6 +412,6 @@ async function main() {
 }
 main().catch(error => {
   // Test-only login tokens must not leak through navigation/timeout diagnostics.
-  console.error(String(error instanceof Error ? error.stack : error).replace(/([?&]token=)[^&\s]+/g, "$1[redacted]"));
+  console.error(String(error instanceof Error ? error.stack : error).replace(/([?&#]token=)[^&\s]+/g, "$1[redacted]"));
   process.exitCode = 1;
 });
