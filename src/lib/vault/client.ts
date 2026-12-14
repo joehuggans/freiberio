@@ -24,7 +24,7 @@ let session: Session | null = null;
 let generation = 0;
 let queue: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
-export const onVaultLock = (callback: () => void) => {
+export const onVaultChange = (callback: () => void) => {
   listeners.add(callback);
   return () => {
     listeners.delete(callback);
@@ -52,6 +52,7 @@ export function openVault(
 ) {
   generation++;
   session = { owner, key, envelope, backup };
+  listeners.forEach((listener) => listener());
 }
 export function downloadFile(
   text: string,

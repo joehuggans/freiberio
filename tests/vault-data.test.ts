@@ -215,6 +215,30 @@ test("browser timer and archive rules retain exact duration and prevent duplicat
     }),
   );
 });
+test("timers can be backdated and adjusted without changing other fields", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T10:00:00Z") });
+  const { h, project } = populated();
+  const start = { action: "start", projectId: project.id, description: "Forgot to start", status: "UNBILLED" };
+  for (const startedAt of ["invalid", "2026-12-14T10:01:00Z"]) {
+    assert.throws(() => h.write("workspace", { ...start, startedAt }));
+    assert.equal(h.data.entries.length, 0);
+  }
+  h.write("workspace", { ...start, startedAt: "2026-12-13T23:30:25.123Z" });
+  const original = { ...h.data.entries[0] };
+  assert.equal(original.startedAt, "2026-12-13T23:30:25.123Z");
+  const edit = { action: "set-start", id: original.id };
+  assert.throws(() => h.write("workspace", { ...edit, startedAt: "2026-12-14T10:01:00Z" }));
+  assert.deepEqual(h.data.entries[0], original);
+  h.write("workspace", { ...edit, startedAt: "2026-12-14T09:00:00Z" });
+  assert.deepEqual(h.data.entries[0], { ...original, startedAt: "2026-12-14T09:00:00Z" });
+  assert.throws(() => h.write("workspace", start));
+  h.write("workspace", { action: "stop", id: original.id });
+  assert.equal(h.data.entries[0].durationSeconds, 3600);
+  assert.throws(() => h.write("workspace", { ...edit, startedAt: original.startedAt }));
+  h.write("workspace", start);
+  assert.equal(h.data.entries[1].startedAt, "2026-12-14T10:00:00.000Z");
+});
+
 test("browser invoices preserve exact seconds, VAT snapshots, reservations, stale-version protection and release", async () => {
   const { h, client, project } = populated();
   h.write("workspace", manual(project.id));

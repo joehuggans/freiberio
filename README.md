@@ -51,7 +51,7 @@ Business data is encrypted before server storage. Account details and access met
 
 ## Built with
 
-Next.js, React, TypeScript, MySQL, Prisma and Better Auth. DDEV is used for local development; production hosting is planned on CloudPanel with Node.js and MySQL.
+Next.js, React, TypeScript, MySQL, Prisma and Better Auth. DDEV is used for local development.
 
 ## Project status
 

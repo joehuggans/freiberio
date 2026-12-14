@@ -43,6 +43,13 @@ export const entrySchema = z.object({
     .max(2000),
   status: statusSchema,
 });
+export const timerStartSchema = z.iso.datetime().refine(
+  (value) => Date.parse(value) <= Date.now(),
+  "A running timer must start in the past.",
+);
+export const startSchema = entrySchema.extend({
+  startedAt: timerStartSchema.optional(),
+});
 export const manualSchema = entrySchema.extend({
   startedAt: z.iso.datetime(),
   endedAt: z.iso.datetime(),
