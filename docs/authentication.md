@@ -1,24 +1,38 @@
 # Account sign-in and local decryption
 
-Passkeys authenticate the Freiberio account. The separate encryption recovery key decrypts business data in the browser. Neither the encryption key nor a data unlock passphrase is sent to account-authentication endpoints. Signing in with a passkey or an email link does not unlock the vault automatically.
+An account password, a passkey or a verified-email link authenticates the Freiberio account. The separate encryption recovery key decrypts business data in the browser. Neither the encryption key nor a data unlock passphrase is sent to account-authentication endpoints. Account sign-in does not unlock the vault automatically, regardless of the authentication method.
 
 ## Everyday sign-in
 
-Choose **Sign in with a passkey / Mit Passkey anmelden**. Your device or password manager selects the account and asks for its PIN, fingerprint, face recognition or security key. Freiberio requires a discoverable credential and user verification. Passkey private keys stay with the authenticator; the database holds public credentials and account metadata.
+Enter your verified email address and account password, or choose **Sign in with a passkey / Mit Passkey anmelden**. Your device or password manager selects the account and asks for its PIN, fingerprint, face recognition or security key. Freiberio requires a discoverable credential and user verification. Passkey private keys stay with the authenticator; the database holds public credentials and account metadata.
 
 After sign-in, the existing encryption gate asks for this device's data unlock passphrase or the encryption recovery key/file. A data unlock passphrase works only where its wrapped key is already stored. On another device, import the encryption recovery key and optionally remember it under a new data unlock passphrase. Passkey synchronization by a password manager does not synchronize Freiberio's wrapped encryption keys.
 
 Passkeys are bound to the hostname in `BETTER_AUTH_URL`; the expected WebAuthn origin is configured explicitly from that URL. A passkey registered on `freiberio.ddev.site` is not a production-domain credential. Browser/authenticator support is required. This is not a claim of post-quantum passkey authentication; the existing AES-256 business-data encryption is unchanged.
 
-## Completed password retirement
+## Account passwords
 
-The temporary password transition has been removed. On 13 December 2026 the owner confirmed that they had enrolled and tested their own passkey. A metadata-only check found one passkey and an unverified email, so the previous verification safeguard had retained the old password credential. The owner explicitly chose to retire password access and verify the email later.
+At the owner's request on 14 December 2026, email/password authentication is available again alongside passkeys. The previously retired hash remains deleted; choose a new password. No schema migration is required. Better Auth hashes passwords with its default salted scrypt implementation. Passwords must contain 15–128 characters; spaces and password-manager paste/autofill are supported. These passwords reach the authentication server over HTTPS and have no role in workspace encryption.
 
-The remaining credential record was deleted without reading its hash. The subsequent audit found zero password-bearing account rows and zero `credential` provider records, with the passkey and existing sessions preserved. The encrypted workspace checksum was unchanged. This check covers the current database; it does not erase historical database copies or backups.
+Open **Account access / Kontozugang** to set an initial password or change an existing one. Initial setup requires an authoritative session created within the last ten minutes and a verified account email. Concurrent setup requests are serialized and an existing password cannot be overwritten through this endpoint. Changes also require the current password and a fresh sign-in. Successful setup/change revokes other sessions. Sign in again through the usual workspace sign-out flow if your session is too old.
 
-Password sign-in, registration, setting/changing, verification and reset routes are blocked, and Better Auth email/password authentication is disabled. The sign-in form, legacy credential queries and automatic password-retirement hook have been removed. Restoring an old credential row cannot re-enable password sign-in. Better Auth's core `Account` model still includes its unused password column for schema compatibility; no schema migration or deployment script was needed.
+**Forgot your account password?** sends a ten-minute, single-use reset link only to a verified account address. Unknown and unverified addresses receive the same generic response; unverified accounts receive no usable reset token. This does not guarantee identical network timings. Reset identifiers are hashed in the verification table. The link carries its token in a fragment, which is read into browser memory and removed from the address bar; the token is submitted in the reset POST body. It is not put in HTTP request URLs or referrers. Reloading after it is cleared requires reopening the original email link. A successful reset atomically consumes the token, changes/creates the password and revokes all sessions. Other pending password reset tokens are also removed. It does not sign you in automatically. Expired and reused links fail.
 
-Open **Account access / Kontozugang** from either the locked screen or the workspace sidebar to manage passkeys and verify the recovery email. The Recovery email section appears only while verification is outstanding. Account recovery by email requires a verified address. Development tools must never enroll an authenticator or encryption key for the real owner.
+Password sign-in works without SMTP. Email signup, sign-in links and password-reset emails require configured delivery. Password reset never bypasses mailbox verification, creates an account, changes passkeys, decrypts data or replaces an encryption key.
+
+### Sole-owner terminal reset without SMTP
+
+For a one-account installation, run this **yourself** in an interactive terminal from the application directory, as the application OS user, with its normal `.env` and Node 24:
+
+```sh
+npm run account:reset-password
+# German prompts:
+npm run account:reset-password -- --lang=de
+```
+
+The command refuses zero/multiple accounts, an unverified email, duplicate credential records, piped input and password arguments. It prompts twice without echoing the password, rechecks the sole verified account under database locks, creates/updates its password hash, and revokes all sessions and pending authentication links/challenges. Passkeys and workspace ciphertext remain unchanged. The command can be used again for recovery, but requires trusted server terminal access; it has no HTTP endpoint. Never put passwords in shell history, chat, logs, Git, environment variables or deployment secrets. Agents must not run this to choose or enter a real owner's password.
+
+Keep the encryption recovery key independently: a terminal account reset cannot recover encrypted business data if that key and all remembered device keys are lost.
 
 ## New accounts
 
@@ -26,7 +40,7 @@ Open **Account access / Kontozugang** from either the locked screen or the works
 
 1. Enter a name and email. Requesting the link creates only a pending verification record, not a user account or signed-in session.
 2. Follow the valid, single-use email link. Only then does Better Auth create the account with `emailVerified: true` and establish a session.
-3. Add a passkey from Account access. There is no passkey-name prompt.
+3. Set an account password and/or add a passkey from Account access. There is no passkey-name prompt.
 4. Choose **Go to your workspace / Zu deinem Arbeitsbereich** and complete mandatory encryption setup before entering business data.
 
 An invalid, expired or reused link must not create an account. Passkey registration requires an authenticated session. Registration still closes after the first account unless `ALLOW_SIGNUP=true`; the database hook enforces this again when an email link is redeemed, including competing first-account registrations. Do not add a direct unverified-account signup path.
@@ -47,7 +61,7 @@ Multiple passkeys remain supported so a separate authenticator can serve as a ba
 
 DDEV always uses its local Mailpit SMTP listener (`127.0.0.1:1025`), without sending external email. Open `https://freiberio.ddev.site:8026` or run `ddev mailpit` to read locally captured messages. Captured login links are sensitive; do not copy them into logs, issues or screenshots. Tests search and delete only their own fictional messages.
 
-Outside DDEV, configure `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, and, if required, `SMTP_USER`/`SMTP_PASSWORD`. Implicit TLS uses `SMTP_SECURE=true` (normally port 465); otherwise STARTTLS is required (normally port 587). Without delivery configuration, email signup/recovery and passkey removal are unavailable; existing passkeys still work. No production SMTP credentials or deployment scripts are supplied here.
+Outside DDEV, configure `MAIL_FROM`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, and, if required, `SMTP_USER`/`SMTP_PASSWORD`. Implicit TLS uses `SMTP_SECURE=true` (normally port 465); otherwise STARTTLS is required (normally port 587). Without delivery configuration, email signup/recovery and passkey removal are unavailable; existing account passwords and passkeys still work. No production SMTP credentials or deployment scripts are supplied here.
 
 Email subjects, instructions, errors and all account controls support English and German. The request's language cookie takes precedence over `Accept-Language`. Never log account-email tokens, SMTP credentials or raw transport errors.
 
@@ -57,7 +71,9 @@ Authentication rate limits currently use Better Auth's process-local memory stor
 
 ## Implementation and verification
 
-- `src/lib/auth.ts`: Better Auth passkey/magic-link plugins, origin/RP binding, required user verification, registration policy, fresh-session checks, rate limits and disabled password routes.
+- `src/lib/auth.ts`: Better Auth passkey/magic-link plugins, origin/RP binding, required user verification, registration policy, fresh-session checks, rate limits, verified-email password access and reset policy.
+- `src/lib/account-password.ts`: fresh-session, verified-account initial password setup with concurrent-write protection.
+- `scripts/reset-owner-password.ts`: private terminal reset for a sole verified owner.
 - `src/lib/auth-mail.ts`: local Mailpit or configured SMTP delivery with safe errors and bilingual text.
 - `src/lib/auth-policy.ts`: recovery eligibility, language selection and safe account return paths.
 - `src/components/sign-in.tsx`, `src/components/account-access.tsx`, `/account`: sign-in and account management. The account page is available while the vault is locked and contains no business data.
@@ -67,11 +83,13 @@ Run the usual DDEV unit, integration, type and build checks. The extra browser s
 
 ```sh
 npm run test:passkeys
+# Python 3 + DDEV: creates/removes a disposable database with fictional data only.
+npm run test:owner-password
 ```
 
 `PASSKEY_TEST_BROWSER` can select another installed Chromium executable. Playwright Core does not install a browser. The suite uses a disposable browser profile, virtual authenticators, guarded fictional accounts and locally captured email, and cleans up its fixtures. It does not enroll credentials for the real owner. Browser and database integration tests are local checks, not an independent security audit or an isolated CI environment.
 
-HTTP fixtures bootstrap short-lived sessions with `tests/fixtures/auth-session.ts`, restricted to local DDEV and explicitly fictional user IDs/email addresses. This is test-only code, not an application endpoint. The browser suite then exercises real passkey and email sign-in, and proves that a deliberately seeded old password hash cannot enable password routes. `PASSKEY_TEST_SCREENSHOTS` can select a directory for English/German public sign-in screenshots; it never captures real account or business data.
+HTTP fixtures bootstrap short-lived sessions with `tests/fixtures/auth-session.ts`, restricted to local DDEV and explicitly fictional user IDs/email addresses. This is test-only code, not an application endpoint. The browser suite then exercises real passkey and email sign-in, and tests password setup/sign-in/change/reset, unverified-password rejection, session revocation, expired/replayed reset links, and unchanged ciphertext/passkeys. Direct email/password signup stays blocked. `PASSKEY_TEST_SCREENSHOTS` can select a directory for English/German public sign-in screenshots; it never captures real account or business data.
 
 Allow at least one minute without authentication test traffic before repeating a failed browser run: local runs share an IP and use the application's actual rate limits. The suite waits once when its initial recovery request is throttled; it does not disable rate limiting.
 
@@ -82,3 +100,5 @@ The implementation follows [Better Auth passkeys](https://better-auth.com/docs/p
 Account sessions last 14 days and become eligible for renewal after one day. The separate browser workspace lock now allows 24 hours without interaction; reload, sign-out and manual locking still discard the in-memory key. Closing/reloading or leaving one tab idle does not lock another active tab; explicit manual lock and sign-out still propagate across tabs. Passkey management retains its ten-minute fresh-sign-in requirement.
 
 Starting a timer saves its start timestamp in the encrypted workspace. Account expiry, workspace locking and closing the browser do not stop it. After signing in and unlocking again, elapsed time includes the entire absence until Stop successfully saves an end timestamp. A failed Start has not confirmed a running timer; a Stop rejected because the account session expired leaves the saved timer running. If a network response is lost, reload and inspect the saved state before retrying.
+
+The owner-command integration test uses a separate randomly named local database. It covers English/German hidden prompts, hash verification, sole/verified-account restrictions, confirmation, refusal of piped input, session/link revocation and unchanged workspace/passkey canaries. It never resets an account in the application database.

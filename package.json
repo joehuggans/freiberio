@@ -14,7 +14,9 @@
     "version:check": "node scripts/check-version.mjs",
     "icons:generate": "node scripts/generate-icons.mjs",
     "test:integration": "tsx tests/encryption-integration.ts && tsx tests/routing-integration.ts && tsx tests/localization-integration.ts",
-    "test:passkeys": "tsx tests/passkeys-browser.ts"
+    "test:passkeys": "tsx tests/passkeys-browser.ts",
+    "account:reset-password": "tsx scripts/reset-owner-password.ts",
+    "test:owner-password": "python3 tests/owner-password-cli.py"
   },
   "dependencies": {
     "@better-auth/passkey": "^1.7.30",

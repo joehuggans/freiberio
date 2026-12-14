@@ -20,9 +20,10 @@ export default async function AccountPage({ searchParams }: {
       passkeys: { orderBy: { createdAt: "asc" }, select: { id: true, name: true, createdAt: true } },
     },
   });
+  const hasPassword = await db.account.count({where: {userId: session.user.id, providerId: "credential", password: {not: null}}}) > 0;
   const next = safeReturnPath(query.next);
   return <AccountAccess email={user.email} verified={user.emailVerified}
     passkeys={user.passkeys.map(p => ({ ...p, createdAt: p.createdAt.toISOString() }))}
-    emailAvailable={authMailConfigured()}
+    emailAvailable={authMailConfigured()} hasPassword={hasPassword}
     returnTo={next === "/account" ? "/" : next} linkError={!!query.error} />;
 }

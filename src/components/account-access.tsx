@@ -7,11 +7,14 @@ import { useLanguage } from "./language-provider";
 import { LanguageSwitcher } from "./language-switcher";
 import { ThemeToggle } from "./theme-toggle";
 import { WorkspaceLink } from "./navigation";
+import { AccountPasswordField, NewAccountPasswordFields } from "./account-password-fields";
+import { validAccountPassword } from "@/lib/password-policy";
 
-export function AccountAccess({ email, verified, emailAvailable, passkeys, returnTo, linkError }: {
+export function AccountAccess({ email, verified, emailAvailable, hasPassword, passkeys, returnTo, linkError }: {
   email: string;
   verified: boolean;
   emailAvailable: boolean;
+  hasPassword: boolean;
   passkeys: { id: string; name: string | null; createdAt: string }[];
   returnTo: string;
   linkError: boolean;
@@ -42,7 +45,7 @@ export function AccountAccess({ email, verified, emailAvailable, passkeys, retur
     <section className="profile-card">
       <h1>{t("Account access")}</h1>
       <p>{email}</p>
-      <p>{t("Passkeys sign you in. Your data unlock passphrase or recovery-key file unlocks your business data separately.")}</p>
+      <p>{t("Your account password or passkey signs you in. Your data unlock passphrase or recovery-key file unlocks your business data separately.")}</p>
       {!verified && <>
         <h2>{t("Recovery email")}</h2>
         <p>{t("Verify your email so you can regain account access if you lose your passkeys.")}</p>
@@ -54,6 +57,30 @@ export function AccountAccess({ email, verified, emailAvailable, passkeys, retur
         })}>{t("Verify recovery email")}</button>
       </>}
       {!emailAvailable && <p className="field-note">{t("Email delivery is not configured. Recovery by email and passkey removal are unavailable.")}</p>}
+      <h2>{t("Account password")}</h2>
+      <p>{t(hasPassword ? "Changing your account password signs out your other devices." : "Set an account password to sign in with your email address.")}</p>
+      {!verified && <p className="field-note">{t("Verify your email before setting an account password.")}</p>}
+      <form className="account-password-form" onSubmit={event => {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const values = new FormData(form);
+        void run(async () => {
+          const newPassword = String(values.get("newPassword"));
+          if (!validAccountPassword(newPassword)) throw new Error("Use an account password of 15–128 characters.");
+          if (newPassword !== values.get("confirmPassword")) throw new Error("Account passwords do not match.");
+          const result = hasPassword
+            ? await authClient.changePassword({newPassword, currentPassword: String(values.get("currentPassword")), revokeOtherSessions: true})
+            : await authClient.$fetch("/set-account-password", {method: "POST", body: {newPassword}});
+          if (result.error) throw new Error(result.error.status === 401 || result.error.status === 403
+            ? "Sign in again before changing your account password." : "Could not save your password. Check your current password or sign in again.");
+          form.reset();
+          setNotice("Account password saved. Your encrypted workspace is unchanged.");
+        });
+      }}>
+        {hasPassword && <AccountPasswordField name="currentPassword" label={"Current account password"} current disabled={busy || !verified} />}
+        <NewAccountPasswordFields disabled={busy || !verified} />
+        <button className="button secondary" disabled={busy || !verified}>{t(busy ? "Working…" : hasPassword ? "Change password" : "Set account password")}</button>
+      </form>
       <h2>{t("Passkeys")}</h2>
       {passkeys.length === 0 && <p>{t("Add a passkey to sign in without an account password.")}</p>}
       <ul className="passkey-list">{passkeys.map(p => <li key={p.id}>

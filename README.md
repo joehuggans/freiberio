@@ -22,7 +22,7 @@ Planned home: **freiberio.de**.
 - Reports filtered by date, client, project, description and billing status, with CSV export.
 - Mandatory browser encryption with user-held recovery keys, device-local passphrases and encrypted storage from the first save.
 - Encrypted JSON backups, optional unencrypted recovery exports, validated restore and download reminders in English/German.
-- Passkey sign-in, verified-email account recovery and separate personal workspaces.
+- Email/password and passkey sign-in, verified-email account recovery and separate personal workspaces.
 - Responsive layouts, searchable project selectors, and light and dark themes that follow the device setting by default.
 - Business profiles, client billing details and client/project hourly rates with explicit currencies, including GBP and EUR.
 - Dedicated pages and shareable workspace URLs, including individual invoice drafts.
@@ -41,7 +41,7 @@ The public introduction on the sign-in page describes the intended PDF-capable l
 
 ## Backups and privacy
 
-Sign in with a passkey, then unlock your business data locally. Password login is disabled. Manage passkeys and verify your recovery email through **Account access / Kontozugang**; email recovery becomes available only after verification. See [account sign-in and recovery](docs/authentication.md).
+Sign in with your email and account password or a passkey, then unlock your business data locally. Manage your password, passkeys and recovery email through **Account access / Kontozugang**. Password access and email recovery require a verified address. An interactive sole-owner password reset is available when SMTP is not configured. See [account sign-in and recovery](docs/authentication.md).
 
 Encryption setup is mandatory before entering the workspace. Your browser generates a recovery key that Freiberio cannot recover; keep it safe. Devices can remember an encrypted key protected by a separate local passphrase. New accounts create an empty encrypted workspace before adding any business records. The initial owner’s conversion is complete, and its temporary conversion flow and legacy business tables have been removed.
 
