@@ -17,14 +17,18 @@ test("measures real elapsed time across midnight and DST changes", () => {
     7200,
   );
 });
-test("rejects reversed, invalid, future and excessively long intervals", () => {
+test("allows future ends but rejects future starts, reversed, invalid and excessively long intervals", () => {
   const now = new Date("2026-12-12T12:00:00Z");
   assert.throws(() =>
     duration("2026-12-10T12:00:00Z", "2026-12-10T11:00:00Z", now),
   );
   assert.throws(() => duration("bad", "bad", now));
+  assert.equal(
+    duration("2026-12-12T11:00:00Z", "2026-12-13T11:00:00Z", now),
+    86400,
+  );
   assert.throws(() =>
-    duration("2026-12-10T12:00:00Z", "2026-12-13T11:00:00Z", now),
+    duration("2026-12-12T12:01:00Z", "2026-12-13T11:00:00Z", now),
   );
   assert.throws(() =>
     duration("2026-10-01T12:00:00Z", "2026-12-10T11:00:00Z", now),

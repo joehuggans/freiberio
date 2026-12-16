@@ -30,15 +30,22 @@ test("overnight suggestions move forward by a calendar day", () => {
   );
 });
 
-test("the compact form validates zero, reversed, future and nonexistent local times", () => {
+test("the compact form allows a future end but rejects a future start", () => {
+  assert.equal(
+    manualInterval("2026-12-12", "18:00", "2026-12-13", "01:00", now).seconds,
+    7 * 3600,
+  );
+  assert.throws(() =>
+    manualInterval("2026-12-13", "10:00", "2026-12-13", "11:00", now),
+  );
+});
+
+test("the compact form validates zero, reversed and nonexistent local times", () => {
   assert.throws(() =>
     manualInterval("2026-12-10", "10:00", "2026-12-10", "10:00", now),
   );
   assert.throws(() =>
     manualInterval("2026-12-10", "11:00", "2026-12-10", "10:00", now),
-  );
-  assert.throws(() =>
-    manualInterval("2026-12-13", "10:00", "2026-12-13", "11:00", now),
   );
   assert.throws(() =>
     manualInterval("2026-02-30", "10:00", "2026-02-30", "11:00", now),

@@ -110,13 +110,7 @@ export function workspaceRead(
           e.description
             .toLocaleLowerCase()
             .includes(s.get("q")!.slice(0, 200).toLocaleLowerCase())) &&
-        (status
-          ? e.status === status
-          : s.get("billable") === "yes"
-            ? e.status !== "NON_BILLABLE"
-            : s.get("billable") === "no"
-              ? e.status === "NON_BILLABLE"
-              : true) &&
+        (!status || e.status === status) &&
         (!from || Date.parse(e.startedAt) >= Date.parse(from)) &&
         (!to || Date.parse(e.startedAt) < Date.parse(to))
       );

@@ -1,14 +1,23 @@
 "use client";
 
-import { workspaceRequest } from "@/lib/vault/client";
+import { isUnlocked, lockVault, workspaceRequest } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
-import { useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  emptyBusinessProfile,
+  profileFieldNames,
+  profileSectionSchemas,
+} from "@/lib/billing-validation";
+import { isProfilePath, profilePaths, type ProfileSection } from "@/lib/routes";
+import { WorkspaceLink, useUnsavedChanges } from "./navigation";
 import {
   Building2,
   CreditCard,
   ReceiptText,
   SlidersHorizontal,
   Check,
+  ChevronRight,
 } from "lucide-react";
 import type { BusinessProfile } from "@/lib/types";
 import {
@@ -27,61 +36,102 @@ type Draft = Omit<
   defaultHourlyRate: string;
   paymentTermsDays: string;
 };
-const empty: Draft = {
-  legalName: "",
-  tradingName: "",
-  email: "",
-  phone: "",
-  addressLine1: "",
-  addressLine2: "",
-  postalCode: "",
-  city: "",
-  countryCode: "DE",
-  taxNumber: "",
-  vatId: "",
-  vatStatus: "NOT_SET",
-  vatFrequency: "NOT_SET",
-  accountHolder: "",
-  iban: "",
-  bic: "",
-  currencyCode: "GBP",
-  defaultHourlyRate: "",
-  paymentTermsDays: "14",
-};
 function toDraft(profile: BusinessProfile | null): Draft {
-  if (!profile) return { ...empty };
-  // Whitelist form fields; do not retain server metadata in form submissions.
-  const draft = { ...empty };
-  for (const key of Object.keys(empty) as (keyof Draft)[]) {
-    if (key !== "defaultHourlyRate" && key !== "paymentTermsDays")
-      Object.assign(draft, { [key]: profile[key] });
-  }
-  draft.defaultHourlyRate = rateInput(
-    profile.defaultHourlyRateMinor,
-    profile.currencyCode,
-  );
-  draft.paymentTermsDays = String(profile.paymentTermsDays);
-  draft.countryCode = "DE";
-  return draft;
+  const { defaultHourlyRateMinor, ...values } = profile ?? emptyBusinessProfile;
+  return {
+    ...values,
+    countryCode: "DE",
+    defaultHourlyRate: rateInput(defaultHourlyRateMinor, values.currencyCode),
+    paymentTermsDays: String(values.paymentTermsDays),
+  };
 }
+
+// Only fields owned by the selected section cross the local save boundary.
+function sectionValues(draft: Draft, section: ProfileSection): Partial<Draft> {
+  return Object.fromEntries(
+    profileFieldNames(section).map((key) => [key, draft[key]]),
+  );
+}
+
+const sections = {
+  details: {
+    label: "Business details",
+    save: "Save business details",
+    Icon: Building2,
+  },
+  billing: {
+    label: "Billing defaults",
+    save: "Save billing defaults",
+    Icon: SlidersHorizontal,
+  },
+  tax: { label: "Tax details", save: "Save tax details", Icon: ReceiptText },
+  payment: {
+    label: "Payment details",
+    save: "Save payment details",
+    Icon: CreditCard,
+  },
+} as const;
+const sectionIds = Object.keys(sections) as ProfileSection[];
+
+function moveTabFocus(event: React.KeyboardEvent<HTMLElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const links = Array.from(event.currentTarget.querySelectorAll("a"));
+  const index = links.indexOf(event.target as HTMLAnchorElement);
+  if (index < 0) return;
+  let next: number;
+  switch (event.key) {
+    case "ArrowUp":
+      next = (index + links.length - 1) % links.length;
+      break;
+    case "ArrowDown":
+      next = (index + 1) % links.length;
+      break;
+    case "Home":
+      next = 0;
+      break;
+    case "End":
+      next = links.length - 1;
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+  links[next].focus();
+}
+
+type Feedback = "saving" | "saved" | { error: string; field?: string };
+type SectionFeedback = Partial<Record<ProfileSection, Feedback>>;
+const ProfileContext = createContext<{
+  draft: Draft;
+  dirtySections: ProfileSection[];
+  feedback: SectionFeedback;
+  currencyChanged: boolean;
+  save: (section: ProfileSection) => Promise<void>;
+  change: <K extends keyof Draft>(
+    section: ProfileSection,
+    key: K,
+    value: Draft[K],
+  ) => void;
+} | null>(null);
 
 export function BusinessProfileForm({
   onSaved,
-  onDirtyChange,
+  children,
 }: {
   onSaved: () => void;
-  onDirtyChange: (dirty: boolean) => void;
+  children: React.ReactNode;
 }) {
-  const { t, errorText, currencyOptions } = useLanguage();
+  const { t, errorText } = useLanguage();
+  const pathname = usePathname();
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [baseline, setBaseline] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [baseline, setBaseline] = useState(() => toDraft(null));
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(false);
+  const [feedback, setFeedback] = useState<SectionFeedback>({});
   const [retry, setRetry] = useState(0);
   const [currencyChanged, setCurrencyChanged] = useState(false);
-  const alert = useRef<HTMLDivElement>(null);
-  const dirty = draft !== null && JSON.stringify(draft) !== baseline;
+  const dirtySections = sectionIds.filter((id) =>
+    draft && profileFieldNames(id).some((key) => draft[key] !== baseline[key]),
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -99,7 +149,7 @@ export function BusinessProfileForm({
         if (!response.ok) throw new Error(body.error);
         const initial = toDraft(body.profile);
         setDraft(initial);
-        setBaseline(JSON.stringify(initial));
+        setBaseline(initial);
       })
       .catch((e) => {
         if (!controller.signal.aborted)
@@ -109,31 +159,84 @@ export function BusinessProfileForm({
       });
     return () => controller.abort();
   }, [retry]);
-  useEffect(() => {
-    onDirtyChange(dirty);
-  }, [dirty, onDirtyChange]);
-
-  function change<K extends keyof Draft>(key: K, value: Draft[K]) {
-    setDraft((current) => current && { ...current, [key]: value });
-    setSaved(false);
-  }
-  const field = (
-    key: keyof Draft,
-    label: string,
-    maxLength: number,
-    extra: React.InputHTMLAttributes<HTMLInputElement> = {},
-  ) => (
-    <label key={key}>
-      {label}
-      <input
-        name={key}
-        value={draft?.[key] || ""}
-        maxLength={maxLength}
-        onChange={(e) => change(key, e.target.value)}
-        {...extra}
-      />
-    </label>
+  useUnsavedChanges(
+    dirtySections.length > 0,
+    t("Discard unsaved business profile changes?"),
+    isProfilePath,
   );
+
+  function change<K extends keyof Draft>(
+    section: ProfileSection,
+    key: K,
+    value: Draft[K],
+  ) {
+    if (key === "currencyCode") {
+      if (value === draft?.currencyCode) return;
+      setCurrencyChanged(true);
+    }
+    setDraft((current) =>
+      current && {
+        ...current,
+        [key]: value,
+        ...(key === "currencyCode" ? { defaultHourlyRate: "" } : {}),
+      },
+    );
+    setFeedback((previous) => ({ ...previous, [section]: undefined }));
+  }
+
+  async function save(section: ProfileSection) {
+    if (!draft || feedback[section] === "saving" || !dirtySections.includes(section))
+      return;
+    const report = (result: Feedback) =>
+      setFeedback((previous) => ({ ...previous, [section]: result }));
+    const values = sectionValues(draft, section);
+    const fields =
+      section === "billing"
+        ? {
+            ...values,
+            paymentTermsDays:
+              draft.paymentTermsDays === "" ? NaN : Number(draft.paymentTermsDays),
+          }
+        : values;
+    const result = profileSectionSchemas[section].safeParse(fields);
+    if (!result.success) {
+      const issue = result.error.issues[0];
+      const field = String(issue.path[0]);
+      report({
+        field,
+        error: field === "paymentTermsDays"
+          ? "Enter a whole number of days from 0 to 365."
+          : issue.message,
+      });
+      return;
+    }
+    report("saving");
+    try {
+      const response = await workspaceRequest("/api/business-profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ section, fields }),
+      });
+      if (response.status === 401) {
+        window.location.assign("/signin");
+        return;
+      }
+      const body = await response.json();
+      if (!response.ok)
+        throw new Error(body.error || "Could not save your profile.");
+      const saved = sectionValues(toDraft(body.profile), section);
+      setDraft((current) => current && { ...current, ...saved });
+      setBaseline((current) => ({ ...current, ...saved }));
+      if (section === "billing") setCurrencyChanged(false);
+      report("saved");
+      onSaved();
+    } catch (e) {
+      report({
+        error: e instanceof Error ? e.message : "Could not save your profile.",
+      });
+    }
+  }
+
   if (!draft)
     return (
       <div className="profile-loading" role="status">
@@ -154,88 +257,140 @@ export function BusinessProfileForm({
     );
 
   return (
-    <form
-      className="business-profile"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (busy) return;
-        setBusy(true);
-        setError("");
-        setSaved(false);
-        try {
-          const response = await workspaceRequest("/api/business-profile", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              ...draft,
-              paymentTermsDays: Number(draft.paymentTermsDays),
-            }),
-          });
-          if (response.status === 401) {
-            window.location.assign("/signin");
-            return;
-          }
-          const body = await response.json();
-          if (!response.ok)
-            throw new Error(body.error || "Could not save your profile.");
-          const next = toDraft(body.profile);
-          setDraft(next);
-          setBaseline(JSON.stringify(next));
-          setSaved(true);
-          setCurrencyChanged(false);
-          onDirtyChange(false);
-          onSaved();
-        } catch (e) {
-          setError(
-            e instanceof Error ? e.message : "Could not save your profile.",
+    <div className="business-profile">
+      <nav
+        className="profile-tabs"
+        aria-label={t("Business profile sections")}
+        onKeyDown={moveTabFocus}
+      >
+        {sectionIds.map((id) => {
+          const { label, Icon } = sections[id];
+          const active = pathname === profilePaths[id];
+          const dirty = dirtySections.includes(id);
+          return (
+            <WorkspaceLink
+              key={id}
+              href={profilePaths[id]}
+              aria-current={active ? "page" : undefined}
+              aria-description={dirty ? t("Unsaved changes") : undefined}
+              scroll={false}
+            >
+              <Icon size={18} aria-hidden="true" />
+              {t(label)}
+              {dirty && <span className="profile-dirty" aria-hidden="true" />}
+              {active && !dirty && <ChevronRight size={16} aria-hidden="true" />}
+            </WorkspaceLink>
           );
-          requestAnimationFrame(() => alert.current?.focus());
-        } finally {
-          setBusy(false);
-        }
+        })}
+      </nav>
+      <ProfileContext.Provider
+        value={{ draft, dirtySections, feedback, change, save, currencyChanged }}
+      >
+        {children}
+      </ProfileContext.Provider>
+    </div>
+  );
+}
+
+export function BusinessProfileFields({
+  section,
+  owner,
+}: {
+  section: ProfileSection;
+  owner: string;
+}) {
+  const { t, errorText, currencyOptions } = useLanguage();
+  const router = useRouter();
+  // The shared layout can outlive the account session that opened it.
+  const sameOwner = isUnlocked(owner);
+  useEffect(() => {
+    if (!sameOwner) {
+      lockVault(false);
+      router.refresh();
+    }
+  }, [sameOwner, router]);
+  const context = useContext(ProfileContext);
+  const form = useRef<HTMLFormElement>(null);
+  const feedback = context?.feedback[section];
+  const issue = typeof feedback === "object" ? feedback : undefined;
+  useEffect(() => {
+    if (!issue) return;
+    const invalid = form.current?.elements.namedItem(issue.field ?? "");
+    if (invalid instanceof HTMLElement) invalid.focus();
+    else form.current?.querySelector<HTMLElement>('[role="alert"]')?.focus();
+  }, [issue]);
+  if (!sameOwner) return null;
+  if (!context) throw new Error("ProfileProvider is missing.");
+  const { draft, save, currencyChanged, dirtySections, change: edit } = context;
+  const busy = feedback === "saving";
+  const dirty = dirtySections.includes(section);
+  function change<K extends keyof Draft>(key: K, value: Draft[K]) {
+    edit(section, key, value);
+  }
+  const field = (
+    key: keyof Draft,
+    label: string,
+    maxLength: number,
+    extra: React.InputHTMLAttributes<HTMLInputElement> = {},
+  ) => (
+    <label key={key}>
+      {label}
+      <input
+        name={key}
+        value={draft[key]}
+        maxLength={maxLength}
+        aria-invalid={issue?.field === key || undefined}
+        onChange={(e) => change(key, e.target.value)}
+        {...extra}
+      />
+    </label>
+  );
+
+  return (
+    <form
+      ref={form}
+      className="profile-panel"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void save(section);
       }}
     >
-      {error && (
-        <div className="error-message" role="alert" tabIndex={-1} ref={alert}>
-          {errorText(error)}
+      {issue && (
+        <div className="error-message" role="alert" tabIndex={-1}>
+          {errorText(issue.error)}
         </div>
       )}
-      <div className="profile-grid">
-        <fieldset className="profile-card" disabled={busy}>
-          <legend>
-            <Building2 size={19} />
-            {t("Business details")}
-          </legend>
-          {field(
-            "legalName",
-            t("Full legal name / registered business name"),
-            200,
-            { required: true, autoComplete: "organization" },
-          )}
-          {field("tradingName", t("Trading name (optional)"), 200)}
-          <div className="form-two">
-            {field("email", t("Business email (optional)"), 254, {
-              type: "email",
-              autoComplete: "email",
-            })}
-            {field("phone", t("Phone (optional)"), 50, {
-              type: "tel",
-              autoComplete: "tel",
-            })}
-          </div>
-          <AddressFields
-            showCountry={false}
-            values={draft}
-            disabled={busy}
-            onChange={(key, value) => change(key, value)}
-          />
-        </fieldset>
-        <div className="profile-stack">
-          <fieldset className="profile-card" disabled={busy}>
-            <legend>
-              <SlidersHorizontal size={19} />
-              {t("Billing defaults")}
-            </legend>
+      <fieldset className="profile-card" disabled={busy}>
+        <legend>{t(sections[section].label)}</legend>
+        {section === "details" && (
+          <>
+            {field(
+              "legalName",
+              t("Full legal name / registered business name"),
+              200,
+              { required: true, autoComplete: "organization" },
+            )}
+            {field("tradingName", t("Trading name (optional)"), 200)}
+            <div className="form-two">
+              {field("email", t("Business email (optional)"), 254, {
+                type: "email",
+                autoComplete: "email",
+              })}
+              {field("phone", t("Phone (optional)"), 50, {
+                type: "tel",
+                autoComplete: "tel",
+              })}
+            </div>
+            <AddressFields
+              showCountry={false}
+              values={draft}
+              disabled={busy}
+              onChange={(key, value) => change(key, value)}
+            />
+          </>
+        )}
+        {section === "billing" && (
+          <>
             <label>
               {t("Billing currency")}
               <SelectField
@@ -244,17 +399,7 @@ export function BusinessProfileForm({
                 options={currencyOptions}
                 value={draft.currencyCode}
                 disabled={busy}
-                onChange={(value) => {
-                  if (value !== draft.currencyCode) {
-                    setDraft({
-                      ...draft,
-                      currencyCode: value as CurrencyCode,
-                      defaultHourlyRate: "",
-                    });
-                    setCurrencyChanged(true);
-                    setSaved(false);
-                  }
-                }}
+                onChange={(value) => change("currencyCode", value as CurrencyCode)}
               />
             </label>
             <p className="field-note">
@@ -290,12 +435,10 @@ export function BusinessProfileForm({
               required: true,
             })}
             <p className="field-note">{t("0 means due on receipt.")}</p>
-          </fieldset>
-          <fieldset className="profile-card" disabled={busy}>
-            <legend>
-              <ReceiptText size={19} />
-              {t("Tax details")}
-            </legend>
+          </>
+        )}
+        {section === "tax" && (
+          <>
             <label>
               {t("VAT status")}
               <SelectField
@@ -340,46 +483,42 @@ export function BusinessProfileForm({
             </p>
             {field("taxNumber", t("Tax number (Steuernummer, optional)"), 50)}
             {field("vatId", t("VAT ID (USt-IdNr., optional)"), 50)}
-          </fieldset>
-        </div>
-        <fieldset className="profile-card profile-payment" disabled={busy}>
-          <legend>
-            <CreditCard size={19} />
-            {t("Payment details")}
-          </legend>
-          <p className="field-note">
-            {t("Optional account details to show on future invoices.")}
-          </p>
-          {field("accountHolder", t("Account holder"), 200)}
-          <div className="form-two">
-            {field("iban", t("IBAN"), 50, {
-              autoCapitalize: "characters",
-              spellCheck: false,
-            })}
-            {field("bic", t("BIC / SWIFT (optional)"), 20, {
-              autoCapitalize: "characters",
-              spellCheck: false,
-            })}
-          </div>
-        </fieldset>
-      </div>
+          </>
+        )}
+        {section === "payment" && (
+          <>
+            <p className="field-note">
+              {t("Optional account details to show on future invoices.")}
+            </p>
+            {field("accountHolder", t("Account holder"), 200)}
+            <div className="form-two">
+              {field("iban", t("IBAN"), 50, {
+                autoCapitalize: "characters",
+                spellCheck: false,
+              })}
+              {field("bic", t("BIC / SWIFT (optional)"), 20, {
+                autoCapitalize: "characters",
+                spellCheck: false,
+              })}
+            </div>
+          </>
+        )}
+      </fieldset>
       <footer className="profile-actions">
         <span role="status">
           {busy ? (
             t("Saving…")
-          ) : saved ? (
+          ) : feedback === "saved" ? (
             <>
-              <Check size={16} />
-              {t("Business profile saved")}
+              <Check size={16} aria-hidden="true" />
+              {t("Changes saved")}
             </>
           ) : dirty ? (
             t("Unsaved changes")
-          ) : (
-            ""
-          )}
+          ) : null}
         </span>
         <button className="button primary" disabled={busy || !dirty}>
-          {busy ? t("Saving…") : t("Save business profile")}
+          {busy ? t("Saving…") : t(sections[section].save)}
         </button>
       </footer>
     </form>

@@ -5,6 +5,7 @@ import { ProjectColorPicker } from "./project-color-picker";
 import type { Client, Entry, Project } from "@/lib/types";
 import { localInput, inputTimestamp, statusLabels } from "@/lib/types";
 import { SelectField } from "./select-field";
+import { FutureEndWarning } from "./future-end-warning";
 import { AddressFields } from "./billing-fields";
 import { rateInput, effectiveRate, type CurrencyCode } from "@/lib/billing";
 type Save = (body: Record<string, unknown>) => Promise<boolean>;
@@ -393,6 +394,7 @@ export function EntryForm({
 }) {
   const { t } = useLanguage();
   const now = new Date();
+  const [end, setEnd] = useState(() => localInput(entry?.endedAt || now));
   const [billingStatus, setBillingStatus] = useState(
     entry?.status || "UNBILLED",
   );
@@ -479,7 +481,8 @@ export function EntryForm({
               type="datetime-local"
               step="1"
               required
-              defaultValue={localInput(entry?.endedAt || now)}
+              value={end}
+              onChange={(event) => setEnd(event.target.value)}
             />
           </label>
         )}
@@ -487,6 +490,7 @@ export function EntryForm({
       <p className="field-note">
         {t("Dates and times use your device’s local timezone.")}
       </p>
+      {(!entry || entry.endedAt) && <FutureEndWarning end={end} />}
       <label>
         {t("Billing status")}
         <SelectField

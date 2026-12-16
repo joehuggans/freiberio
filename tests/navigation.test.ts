@@ -85,6 +85,9 @@ test("sign-in returns only to supported workspace and account routes", () => {
     "/clients",
     "/projects",
     "/business-profile",
+    "/business-profile/billing",
+    "/business-profile/tax",
+    "/business-profile/payment",
     "/account",
   ])
     assert.equal(safeReturnPath(path), path);
@@ -94,6 +97,8 @@ test("sign-in returns only to supported workspace and account routes", () => {
     "javascript:alert(1)",
     "/invoices/../signin",
     "/invoices/%2f%2fevil.example",
+    "/business-profile/other",
+    "/business-profile/tax/extra",
     ["/clients"],
     null,
   ])

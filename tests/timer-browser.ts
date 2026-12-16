@@ -6,6 +6,8 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import { exampleBackup } from "./fixtures/workspace-backup";
+import { translator } from "../src/lib/i18n";
+import { checkProfileTabs } from "./profile-browser";
 import { generateRecoveryKey, importRecoveryKey, encryptWorkspace, decryptWorkspace, wrapRecoveryKey } from "../src/lib/vault/crypto";
 
 async function main() {
@@ -84,7 +86,76 @@ async function main() {
       await page.getByRole("button", { name: labels.start, exact: true }).waitFor();
       const ended = (await decryptWorkspace(key, stored)).entries.find(e => e.id === entry.id)!;
       assert.ok(ended.durationSeconds! >= 7200);
+      const t = translator(locale);
+      const futureEnd = local(-24 * 3600_000);
+      const warning = page.getByText(/ends in the future|endet in der Zukunft/);
+      const tracked = page.getByRole("button", { name: entry.description, exact: true });
+      await tracked.click();
+      const editor = page.getByRole("dialog");
+      const endField = editor.getByLabel(t("End"), { exact: true });
+      await endField.fill(futureEnd);
+      await warning.waitFor();
+      await endField.fill(local(600_000));
+      await warning.waitFor({ state: "hidden" });
+      await endField.fill(futureEnd);
+      await warning.waitFor();
+      await editor.getByLabel(t("Billing status"), { exact: true }).press("ArrowDown");
+      await page.getByRole("option", { name: t("Non-billable"), exact: true }).click();
+      await editor.getByRole("button", { name: t("Save changes"), exact: true }).click();
+      await editor.waitFor({ state: "hidden" });
+      const edited = (await decryptWorkspace(key, stored)).entries.find(e => e.id === entry.id)!;
+      assert.equal(edited.status, "NON_BILLABLE");
+      assert.ok(Date.parse(edited.endedAt!) > Date.now());
+      await page.getByRole("button", { name: t("Manual entry mode"), exact: true }).click();
+      await page.getByRole("button", { name: t("Choose entry dates"), exact: true }).click();
+      await page.getByLabel(t("End date"), { exact: true }).fill(futureEnd.slice(0, 10));
+      await page.getByRole("button", { name: t("Done"), exact: true }).click();
+      await warning.waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      await page.getByRole("button", { name: t("Timer mode"), exact: true }).click();
+      async function navigate(path: string) {
+        const menu = page.getByRole("button", { name: t("Open navigation") });
+        if (await menu.isVisible()) await menu.click();
+        await page.locator(`a[href="${path}"]`).first().click();
+        await page.waitForURL("**" + path);
+      }
+      await navigate("/reports");
+      const billedElsewhere = page.getByText("Saved description", { exact: true });
+      await billedElsewhere.waitFor();
+      assert.equal(await page.getByRole("combobox", { name: t("Billable"), exact: true }).count(), 0);
+      await page.getByLabel(t("Billing status"), { exact: true }).press("ArrowDown");
+      await page.getByRole("option", { name: t("Non-billable"), exact: true }).click();
+      await billedElsewhere.waitFor({ state: "hidden" });
+      await tracked.waitFor();
+      await page.getByRole("button", { name: t("Clear filters"), exact: true }).click();
+      await billedElsewhere.waitFor();
+      await tracked.waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      await navigate("/business-profile");
+      await checkProfileTabs(
+        page,
+        locale,
+        async () => (await decryptWorkspace(key, stored)).businessProfile!,
+        () => {
+          let release!: () => void;
+          heldSave = new Promise<void>((resolve) => { release = resolve; });
+          return () => {
+            release();
+            heldSave = null;
+          };
+        },
+      );
+      const profile = (await decryptWorkspace(key, stored)).businessProfile!;
+      assert.equal(profile.legalName, "Example studio");
+      assert.equal(profile.paymentTermsDays, 28);
+      assert.equal(profile.taxNumber, "Sample tax number");
+      assert.equal(profile.accountHolder, "Sample holder");
+      await navigate("/");
+      await page.locator('a[href="/business-profile/tax"]').click();
+      await page.waitForURL("**/business-profile/tax");
+      assert.equal(await page.locator('input[name="taxNumber"]').inputValue(), profile.taxNumber);
+      await navigate("/tracker");
+      console.log(`Future end warnings, editing and non-billable reports passed: ${locale}`);
       if (locale === "en") {
         const other = await context.newPage();
         async function unlockOther(target = other) {
