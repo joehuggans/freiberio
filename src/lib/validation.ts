@@ -69,8 +69,8 @@ export function duration(
     b = new Date(end).getTime();
   if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a)
     throw new Error("End time must be after start time.");
-  if (b > now.getTime() + 60_000)
-    throw new Error("Time entries cannot end in the future.");
+  if (a > now.getTime())
+    throw new Error("Time entries cannot start in the future.");
   if (b - a > 31 * 86400_000)
     throw new Error("An entry can span at most 31 days.");
   return Math.max(1, Math.floor((b - a) / 1000));

@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { vatFrequencyOptions } from "@/lib/billing";
 import { dashboardPeriod, type DashboardData } from "@/lib/dashboard";
-import { invoicePath, workspacePaths } from "@/lib/routes";
+import { invoicePath, profilePaths, workspacePaths } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
 
 export function HomeDashboard({
@@ -341,7 +341,7 @@ export function HomeDashboard({
                 {data.vatFrequency === "NOT_SET" ? (
                   <>
                     <WorkspaceLink
-                      href="/business-profile"
+                      href={profilePaths.tax}
                       className="home-text-link"
                     >
                       {t("Set your VAT frequency")}
@@ -350,7 +350,7 @@ export function HomeDashboard({
                   </>
                 ) : (
                   <WorkspaceLink
-                    href="/business-profile"
+                    href={profilePaths.tax}
                     className="home-text-link"
                   >
                     {t("VAT frequency: {frequency}", {

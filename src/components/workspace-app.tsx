@@ -99,7 +99,6 @@ const emptyFilters = {
   project: "",
   client: "",
   status: "",
-  billable: "",
   from: "",
   to: "",
 };
@@ -107,11 +106,13 @@ const entryModeStorageKey = "freiberio-entry-mode";
 export function WorkspaceApp({
   user,
   section: tab,
+  children,
   invoiceId,
   newInvoice = false,
 }: {
   user: { name: string; email: string };
   section: WorkspaceSection;
+  children?: React.ReactNode;
   invoiceId?: string;
   newInvoice?: boolean;
 }) {
@@ -134,14 +135,9 @@ export function WorkspaceApp({
     [refreshKey, setRefreshKey] = useState(0);
   const [entryMode, setEntryMode] = useState<TimeEntryMode>("manual");
   const latestFetch = useRef(0);
-  const [profileDirty, setProfileDirty] = useState(false);
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const reportIssueTrigger = useRef<HTMLButtonElement>(null);
-  useUnsavedChanges(
-    profileDirty,
-    t("Discard unsaved business profile changes?"),
-  );
   useUnsavedChanges(invoiceDirty, t("Discard unsaved invoice draft changes?"));
   useEffect(() => {
     try {
@@ -346,8 +342,6 @@ export function WorkspaceApp({
       ...f,
       [key]: value,
       ...(key === "client" ? { project: "" } : {}),
-      ...(key === "status" ? { billable: "" } : {}),
-      ...(key === "billable" ? { status: "" } : {}),
     }));
     setPage(1);
     setSelected([]);
@@ -782,14 +776,15 @@ export function WorkspaceApp({
           )}
           {tab === "business" && (
             <BusinessProfileForm
-              onDirtyChange={setProfileDirty}
               onSaved={() => {
                 void refresh();
                 try {
                   localStorage.setItem("freiberio-refresh", String(Date.now()));
                 } catch {}
               }}
-            />
+            >
+              {children}
+            </BusinessProfileForm>
           )}
           {tab === "tracker" && (
             <>
@@ -977,19 +972,6 @@ export function WorkspaceApp({
                     />
                   </label>
                   <label>
-                    {t("Billable")}
-                    <SelectField
-                      aria-label={t("Billable")}
-                      value={filters.billable}
-                      onChange={(value) => updateFilter("billable", value)}
-                      options={[
-                        { value: "", label: t("All time") },
-                        { value: "yes", label: t("Billable") },
-                        { value: "no", label: t("Non-billable") },
-                      ]}
-                    />
-                  </label>
-                  <label>
                     {t("Billing status")}
                     <SelectField
                       aria-label={t("Billing status")}
@@ -998,6 +980,10 @@ export function WorkspaceApp({
                       options={[
                         { value: "", label: t("Any status") },
                         { value: "UNBILLED", label: t(statusLabels.UNBILLED) },
+                        {
+                          value: "NON_BILLABLE",
+                          label: t(statusLabels.NON_BILLABLE),
+                        },
                         { value: "BILLED", label: t(statusLabels.BILLED) },
                       ]}
                     />

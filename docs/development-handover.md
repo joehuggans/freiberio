@@ -56,7 +56,10 @@ Workspace pages use real Next.js routes under the `(workspace)` route group:
 | `/reports`          | Filters, bulk billing status and CSV export |
 | `/clients`          | Client management                           |
 | `/projects`         | Project management                          |
-| `/business-profile` | Seller details and billing defaults         |
+| `/business-profile` | Business details and address                |
+| `/business-profile/billing` | Billing defaults                    |
+| `/business-profile/tax` | Tax details and VAT frequency           |
+| `/business-profile/payment` | Payment details                     |
 | `/backups`          | Encrypted/plaintext backup and restoration |
 | `/invoices`         | Saved drafts                                |
 | `/invoices/new`     | Unsaved draft editor                        |
@@ -70,12 +73,15 @@ Use `WorkspaceLink` from `src/components/navigation.tsx` for internal workspace 
 
 `src/lib/navigation-history.ts` preserves Next's history state while recording entry positions. Its capture-phase popstate listener restores the original position when Back/Forward is cancelled, without inserting dummy entries. The small head script in `src/app/layout.tsx` captures the position **before hydration**: Next can overwrite custom history state before client modules execute. Guard installation is deferred to a microtask so Next installs its own wrappers first and React's development effect replay does not retain retired wrappers. Keep the reload regression test and browser-check cancellation after a full reload when changing Next or this code. Do not modify Next's private history fields.
 
+The business profile layout keeps unsaved edits in memory inside the encryption gate across tab changes and Back and Forward navigation. Each page checks the session and preserves its own sign-in return path. Each tab validates and saves only its own fields, merging them into the current encrypted workspace. The first save can start on any tab using the existing defaults. A legal name is required when saving Business details. Leaving the profile, reloading or manually locking warns if any tab still has unsaved edits.
+
 ## Billing and draft invariants
 
 - Every project belongs to a client. Business addresses currently store Germany automatically; client countries are selectable.
 - Project colours use 12 distinct named presets plus custom hex colours. `src/lib/project-colors.ts` supplies light/dark shades for labels, icons, stripes and report bars. Custom values are stored exactly (normalised to lowercase); only their displayed shades adjust for readability. Creation allocates an unused preset within the workspace (including archived projects), then the least-used preset after exhaustion. Browser operations are serialized locally; encrypted whole-workspace revision checks arbitrate competing devices. Editing offers the presets and a custom colour picker with a theme-aware preview; Browser validation accepts only six-digit hex colours. Omitting colour on edit preserves it.
 - Hourly-rate precedence is project → client → business default, using only matching currencies. Blank means inherit; zero is an explicit zero rate. Currency changes never convert a saved rate silently.
 - Completed **Billable** time can be added to one draft, individually or grouped by project/rate. Running timers appear in the tracker bar and enter the time-entry list only after Stop. Tracker/manual mode remembers the last selection. The timer start label opens a date/time editor before starting or while running. New timers default to the time Start is pressed unless explicitly backdated. Applying a running start change saves only its timestamp; future or invalid local times are rejected. The editor uses device-local time and preserves seconds when an existing start is left unchanged.
+- Manual and edited time entries may end in the future after an inline warning. Saving counts the entire duration immediately in totals and makes Billable time available for drafts. Starts must be at or before the current time, and the 31-day limit still applies.
 - There is no separate draft title and no required invoice From/To range. The optional Billable time period filter is only a selection filter; changing it does not dirty the draft. Existing historical period values remain stored.
 - Drafts snapshot descriptions, source durations, quantities, unit rates and VAT. Each draft has one currency. Preserve exact seconds until the billable quantity is edited. Calculate money in integer minor units with half-up line rounding; calculate VAT from the rounded net line amount.
 - Linked time remains Billable but is reserved by the encrypted snapshot’s `invoiceLineId`. It cannot be edited, deleted or reassigned while linked. Removing a line/deleting a draft releases it. Browser graph validation, draft versions and ciphertext revision checks protect against duplicate linking and stale edits.

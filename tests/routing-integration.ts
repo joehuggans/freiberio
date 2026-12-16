@@ -73,6 +73,9 @@ async function main() {
       "/clients",
       "/projects",
       "/business-profile",
+      "/business-profile/billing",
+      "/business-profile/tax",
+      "/business-profile/payment",
       "/backups",
       "/invoices",
       "/invoices/new",
@@ -96,6 +99,11 @@ async function main() {
       assert.ok(!html.includes('href="#invoices"'), path);
     }
     const home = await read("/", cookie);
+    assert.equal((await read("/business-profile/other", cookie)).status, 404);
+    assert.equal(
+      (await read("/signin?next=%2Fbusiness-profile%2Ftax", cookie)).headers.get("location"),
+      "/business-profile/tax",
+    );
     assert.equal(home.status, 200);
     assert.ok((await home.text()).includes("Set up workspace encryption"));
     assert.equal((await read("/signin", cookie)).headers.get("location"), "/");

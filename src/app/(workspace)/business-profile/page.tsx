@@ -1,5 +1,5 @@
-import { WorkspacePage } from "@/components/workspace-page";
-export const dynamic = "force-dynamic";
+import { ProfilePage } from "@/components/workspace-page";
+
 export default function Page() {
-  return <WorkspacePage section="business" />;
+  return <ProfilePage section="details" />;
 }

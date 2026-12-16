@@ -14,6 +14,7 @@ import {
 } from "@/lib/types";
 import { manualInterval, suggestedEndDate } from "@/lib/manual-time";
 import { TimerStartDialog } from "./timer-start-dialog";
+import { FutureEndWarning } from "./future-end-warning";
 import { SelectField } from "./select-field";
 
 type Dates = { date: string; start: string; endDate: string; end: string };
@@ -316,7 +317,6 @@ export function TimeEntryBar({
                     <input
                       type="date"
                       value={dates.endDate}
-                      max={today}
                       onChange={(event) => {
                         customEndDate.current = true;
                         changeDates({ endDate: event.target.value });
@@ -445,6 +445,7 @@ export function TimeEntryBar({
           })}
         </p>
       )}
+      {mode === "manual" && <FutureEndWarning end={interval?.endedAt} />}
       {mode === "manual" && running && (
         <button
           className="text-button entry-running-notice"

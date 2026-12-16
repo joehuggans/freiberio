@@ -239,6 +239,38 @@ test("timers can be backdated and adjusted without changing other fields", (t) =
   assert.equal(h.data.entries[1].startedAt, "2026-12-14T10:00:00.000Z");
 });
 
+test("future ends count in full and non-billable reports filter entries, totals and CSV", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-14T10:00:00Z") });
+  const { h, client, project } = populated();
+  h.write("workspace", manual(project.id, "Billable work"));
+  const interval = {
+    ...manual(project.id, "Admin"),
+    status: "NON_BILLABLE",
+    startedAt: "2026-12-14T09:00:00Z",
+    endedAt: "2026-12-14T11:00:00Z",
+  };
+  h.write("workspace", interval);
+  assert.equal(h.data.entries[1].durationSeconds, 7200);
+  h.write("workspace", {
+    ...interval,
+    action: "edit-entry",
+    id: h.data.entries[1].id,
+    endedAt: "2026-12-15T01:00:00Z",
+  });
+  const filter = "workspace?status=NON_BILLABLE";
+  const report = await h.read(filter).json();
+  assert.equal(report.count, 1);
+  assert.equal(report.entries[0].description, "Admin");
+  assert.equal(report.groups[0]._sum.durationSeconds, 16 * 3600);
+  assert.equal(report.projectTotals[0]._sum.durationSeconds, 16 * 3600);
+  assert.equal(report.running, null);
+  const csv = await h.read(filter + "&export=csv", "de").text();
+  assert.match(csv, /Admin.*Nicht abrechenbar/);
+  assert.doesNotMatch(csv, /Billable work/);
+  const candidates = await h.read(`invoices?view=entries&client=${client.id}`).json();
+  assert.deepEqual(candidates.entries.map((e: Candidate) => e.description), ["Billable work"]);
+});
+
 test("browser invoices preserve exact seconds, VAT snapshots, reservations, stale-version protection and release", async () => {
   const { h, client, project } = populated();
   h.write("workspace", manual(project.id));
@@ -385,6 +417,46 @@ test("browser reports and dashboard include all entries, maintain currencies and
     55,
   );
 });
+test("profile sections can be saved before business details without changing other sections", () => {
+  const h = harness();
+  const save = (section: string, fields: unknown) =>
+    h.write("business-profile", { section, fields });
+  const tax = {
+    taxNumber: "Example number",
+    vatId: "",
+    vatStatus: "REGULAR",
+    vatFrequency: "MONTHLY",
+  };
+  save("tax", tax);
+  const initial = h.data.businessProfile!;
+  assert.equal(initial.legalName, "");
+  assert.equal(initial.paymentTermsDays, 14);
+  assert.equal(initial.vatFrequency, "MONTHLY");
+  assert.deepEqual(parseWorkspaceBackup(h.data), h.data);
+  const billing = {
+    currencyCode: "EUR",
+    defaultHourlyRate: "84,50",
+    paymentTermsDays: 0,
+  };
+  save("billing", billing);
+  save("payment", { accountHolder: "Example", iban: "", bic: "cobadeffxxx" });
+  const saved = h.data.businessProfile!;
+  assert.deepEqual(saved, {
+    ...initial,
+    updatedAt: saved.updatedAt,
+    currencyCode: "EUR",
+    defaultHourlyRateMinor: 8450,
+    paymentTermsDays: 0,
+    accountHolder: "Example",
+    bic: "COBADEFFXXX",
+  });
+  assert.throws(() => save("tax", { ...tax, legalName: "Unrelated" }));
+  assert.throws(() => save("unknown", tax));
+  assert.throws(() => save("billing", { ...billing, defaultHourlyRate: "-1" }));
+  assert.throws(() => save("payment", { accountHolder: "", iban: "invalid", bic: "" }));
+  assert.deepEqual(h.data.businessProfile, saved);
+});
+
 test("business profile and historical backups preserve all fields through client mutations", () => {
   const h = harness(exampleBackup());
   assert.deepEqual(parseWorkspaceBackup(h.data), h.data);

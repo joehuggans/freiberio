@@ -4,7 +4,12 @@ import {
   type WorkspaceBackup,
 } from "../workspace-backup";
 import { type Locale } from "../i18n";
-import { businessProfileSchema } from "../billing-validation";
+import {
+  businessProfileSchema,
+  emptyBusinessProfile,
+  profileSectionSchema,
+  profileSectionSchemas,
+} from "../billing-validation";
 import { summarizeWork } from "../dashboard";
 import { type CurrencyCode } from "../billing";
 import { nextTaxReminders } from "../tax-reminders";
@@ -137,13 +142,18 @@ export function writeData(
       result = invoicesWrite(data, input);
       break;
     case "/api/business-profile": {
-      const profile = businessProfileSchema.parse(input);
+      const current = data.businessProfile ?? emptyBusinessProfile;
+      const body = z.record(z.string(), z.unknown()).parse(input);
+      const section = profileSectionSchema.optional().parse(body.section);
+      const profile = section
+        ? profileSectionSchemas[section].parse(body.fields)
+        : businessProfileSchema.parse(body);
       data.businessProfile = {
+        ...current,
         ...profile,
-        vatFrequency:
-          profile.vatFrequency ??
-          data.businessProfile?.vatFrequency ??
-          "NOT_SET",
+        vatFrequency: "vatFrequency" in profile
+          ? profile.vatFrequency ?? current.vatFrequency
+          : current.vatFrequency,
         updatedAt: new Date().toISOString(),
       };
       result = { profile: data.businessProfile };

@@ -11,9 +11,10 @@ import {
 import Link from "next/link";
 import { installHistoryGuard } from "@/lib/navigation-history";
 
+type Blocker = { message: string; preservesDraft?: (path: string) => boolean };
 type NavigationGuard = {
-  register: (message: string) => () => void;
-  confirmLeave: () => boolean;
+  register: (blocker: Blocker) => () => void;
+  confirmLeave: (path?: string) => boolean;
   clear: () => void;
 };
 const NavigationContext = createContext<NavigationGuard | null>(null);
@@ -23,20 +24,23 @@ export function NavigationProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const blockers = useRef(new Map<symbol, string>());
+  const blockers = useRef(new Map<symbol, Blocker>());
   const [blocked, setBlocked] = useState(false);
-  const register = useCallback((message: string) => {
+  const register = useCallback((blocker: Blocker) => {
     const key = Symbol();
-    blockers.current.set(key, message);
+    blockers.current.set(key, blocker);
     setBlocked(true);
     return () => {
       blockers.current.delete(key);
       setBlocked(blockers.current.size > 0);
     };
   }, []);
-  const confirmLeave = useCallback(() => {
-    const message = blockers.current.values().next().value;
-    return !message || window.confirm(message);
+  const confirmLeave = useCallback((path?: string) => {
+    for (const { message, preservesDraft } of blockers.current.values()) {
+      if (path && preservesDraft?.(path)) continue;
+      return window.confirm(message);
+    }
+    return true;
   }, []);
   const clear = useCallback(() => {
     blockers.current.clear();
@@ -48,7 +52,10 @@ export function NavigationProvider({
     let cancelled = false;
     let uninstall: (() => void) | undefined;
     queueMicrotask(() => {
-      if (!cancelled) uninstall = installHistoryGuard(window, confirmLeave);
+      if (!cancelled)
+        uninstall = installHistoryGuard(window, () =>
+          confirmLeave(window.location.pathname),
+        );
     });
     return () => {
       cancelled = true;
@@ -80,11 +87,15 @@ export function useNavigationGuard() {
   if (!context) throw new Error("NavigationProvider is missing.");
   return context;
 }
-export function useUnsavedChanges(dirty: boolean, message: string) {
+export function useUnsavedChanges(
+  dirty: boolean,
+  message: string,
+  preservesDraft?: Blocker["preservesDraft"],
+) {
   const { register } = useNavigationGuard();
   useEffect(
-    () => (dirty ? register(message) : undefined),
-    [dirty, message, register],
+    () => (dirty ? register({ message, preservesDraft }) : undefined),
+    [dirty, message, preservesDraft, register],
   );
 }
 export function WorkspaceLink({
@@ -104,7 +115,8 @@ export function WorkspaceLink({
           event.preventDefault();
           return;
         }
-        if (!confirmLeave()) {
+        const path = typeof props.href === "string" ? props.href : undefined;
+        if (!confirmLeave(path)) {
           event.preventDefault();
           return;
         }
