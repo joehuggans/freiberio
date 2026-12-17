@@ -61,6 +61,8 @@ export type Data = {
   weekSeconds: number;
 };
 export type BusinessProfile = {
+  numbering?: import("./invoice-number").Numbering;
+  logo?: string;
   legalName: string;
   tradingName: string;
   email: string;

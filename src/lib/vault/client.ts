@@ -15,6 +15,7 @@ import { readData, writeData } from "./data";
 import { DataError } from "./workspace";
 
 type Session = {
+  selection?: { clientId: string; ids: string[] };
   owner: string;
   key: CryptoKey;
   envelope: VaultEnvelope;
@@ -190,7 +191,20 @@ export async function workspaceRequest(
             "Your workspace changed. Download a new backup before restoring.",
             409,
           );
-        await save(original, epoch, parseWorkspaceBackup(input.backup));
+        const restored = parseWorkspaceBackup(input.backup);
+        const byId = new Map(restored.invoices.map((i) => [i.id, i]));
+        if (
+          original.backup.invoices.some(
+            (i) =>
+              i.issued && JSON.stringify(i) !== JSON.stringify(byId.get(i.id)),
+          ) ||
+          (original.backup.businessProfile?.numbering?.next ?? 1) >
+            (restored.businessProfile?.numbering?.next ?? 1)
+        )
+          throw new DataError(
+            "This restore would change issued invoices or roll back the invoice sequence.",
+          );
+        await save(original, epoch, restored);
         return Response.json({ ok: true });
       }
       const { backup, result } = writeData(
@@ -237,4 +251,16 @@ export async function readEncryptedBackup(
   recoveryKey?: CryptoKey,
 ) {
   return decryptWorkspace(recoveryKey ?? current().key, input);
+}
+
+// A one-use handoff between routes, scoped to this unlocked tab. No IDs in
+// browser storage, router state, network requests or URLs.
+export function stageInvoiceEntries(clientId: string, ids: string[]) {
+  current().selection = { clientId, ids };
+}
+export function takeInvoiceEntries() {
+  const s = current(),
+    selection = s.selection;
+  delete s.selection;
+  return selection;
 }

@@ -1,3 +1,5 @@
+import { berlinDay } from "../invoice-number";
+import { prepareDocument, reviewSchema } from "../invoice-issue";
 import { z } from "zod";
 import { type WorkspaceBackup } from "../workspace-backup";
 import { effectiveRate, type CurrencyCode } from "../billing";
@@ -16,8 +18,14 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     const invoice = data.invoices.find(
       (i) => i.id === idSchema.parse(params.get("id")),
     );
-    if (!invoice) invalid("Draft not found.", 404);
-    return { invoice };
+    if (!invoice) invalid("Invoice not found", 404);
+    return {
+      invoice,
+      context: {
+        profile: data.businessProfile,
+        customer: data.clients.find((c) => c.id === invoice.clientId),
+      },
+    };
   }
   if (params.get("view") === "entries") {
     const clientId = idSchema.parse(params.get("client"));
@@ -30,11 +38,13 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
       if (Date.parse(from) >= Date.parse(to))
         invalid("Choose a valid date range.");
     }
+    const selected = new Set(params.getAll("entry"));
     const entries = data.entries
       .filter(
         (e) =>
           data.projects.find((p) => p.id === e.projectId)?.clientId ===
             clientId &&
+          (!selected.size || selected.has(e.id)) &&
           e.status === "UNBILLED" &&
           e.endedAt &&
           (!from || Date.parse(e.startedAt) >= Date.parse(from)) &&
@@ -89,20 +99,86 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     .min(1)
     .max(100000)
     .parse(params.get("page") || 1);
+  const q = params.get("q")?.trim().toLowerCase(),
+    filter = params.get("status");
+  const today = berlinDay();
+  const matches = data.invoices.filter(
+    (i) =>
+      (!q ||
+        [i.clientName, i.issued?.number, i.issued?.buyer.name].some((v) =>
+          v?.toLowerCase().includes(q),
+        )) &&
+      (!filter ||
+        (filter === "past"
+          ? i.issued && i.issued.due < today
+          : filter === "issued"
+            ? !!i.issued
+            : !i.issued)),
+  );
   return {
-    invoices: [...data.invoices]
+    invoices: matches
       .sort(
         (a, b) =>
           b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
       )
       .slice((page - 1) * 25, page * 25),
-    count: data.invoices.length,
+    count: matches.length,
   };
 }
 export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
   const request = z.record(z.string(), z.unknown()).parse(body);
-  const action = z.enum(["save", "delete"]).parse(request.action);
+  const action = z.enum(["save", "delete", "issue"]).parse(request.action);
   const timestamp = nowISO();
+  const target = data.invoices.find((i) => i.id === request.id);
+  if (target?.issued)
+    invalid("Issued invoices cannot be changed or deleted.", 409);
+  if (action === "issue") {
+    if (
+      !target ||
+      target.version !== request.version ||
+      request.confirmed !== true
+    )
+      invalid("Reload the draft and confirm the review before issuing.", 409);
+    const review = reviewSchema.parse(request.review);
+    const profile = data.businessProfile;
+    if (!profile || review.date !== berlinDay())
+      invalid("Reload the draft and confirm the review before issuing.", 409);
+    const customer = data.clients.find((c) => c.id === target.clientId)!;
+    const issued = prepareDocument(target, { profile, customer }, review);
+    if (
+      JSON.stringify(issued) !== JSON.stringify(request.document) ||
+      data.invoices.some((i) => i.issued?.number === issued.number)
+    )
+      invalid(
+        "The invoice details changed. Reload and review them again.",
+        409,
+      );
+    const ids = new Set(target.lines.map((l) => l.id));
+    for (const entry of data.entries) {
+      if (!entry.invoiceLineId || !ids.has(entry.invoiceLineId)) continue;
+      if (
+        !entry.endedAt ||
+        Date.parse(entry.endedAt) > Date.parse(timestamp) ||
+        berlinDay(new Date(entry.startedAt)) < review.from ||
+        berlinDay(new Date(Date.parse(entry.endedAt) - 1)) > review.to
+      )
+        invalid(
+          "The service period must cover all linked work and the work must have ended.",
+        );
+      entry.status = "BILLED";
+      entry.updatedAt = timestamp;
+    }
+    target.issued = issued;
+    target.updatedAt = timestamp;
+    target.version++;
+    data.version = 2;
+    profile.numbering = {
+      ...issued.numbering,
+      next: issued.numbering.next + 1,
+    };
+    profile.updatedAt = timestamp;
+    return { invoice: target };
+  }
   function release(lineIds: string[]) {
     data.entries.forEach((e) => {
       if (e.invoiceLineId && lineIds.includes(e.invoiceLineId)) {

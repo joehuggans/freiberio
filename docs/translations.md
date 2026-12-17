@@ -2,7 +2,7 @@
 
 Freiberio supports exactly English (`en`) and German (`de`). Every new feature must include both languages. This requirement applies to interface text, accessible names, validation and confirmation messages, exports, metadata and future generated invoices/PDFs. No third-language framework or locale-prefixed routes are needed.
 
-The selector in the public header and workspace top bar saves a one-year `freiberio-language` preference cookie for this browser. Without a saved choice, the server selects the highest-priority supported browser language from `Accept-Language`, falling back to English. A shared client provider receives that initial language, so server HTML, metadata and the hydrated interface agree. Switching updates the context and refreshes server content without remounting forms or changing URLs. The logo uses `WorkspaceLink` to return to `/`, respecting unsaved-change guards.
+The language switcher shows only the other language’s flag (UK for English, Germany for German). The public header and workspace top bar save a one-year `freiberio-language` preference cookie for this browser. Without a saved choice, the server selects the highest-priority supported browser language from `Accept-Language`, falling back to English. A shared client provider receives that initial language, so server HTML, metadata and the hydrated interface agree. Switching updates the context and refreshes server content without remounting forms or changing URLs. The logo uses `WorkspaceLink` to return to `/`, respecting unsaved-change guards.
 
 ## Writing translated text
 
@@ -21,7 +21,7 @@ Pass translated static options to `SelectField` at their source. Never automatic
 
 Application errors/notices remain canonical English messages in state and API responses and are translated with `errorText()` at display time. Add each new application message to the catalogue; extend `errorMessage()` for parameterized validation messages. Unknown errors use a translated fallback rather than leaking internal text. Browser-native date controls and validation chrome follow the browser's own language settings.
 
-Tax reminders and CSV headings/statuses are translated in the unlocked browser. Their dates, selection logic, machine identifiers and exported user data stay unchanged. Future invoice issuing must explicitly decide the document language and snapshot generated text; changing the interface language must never rewrite an issued invoice.
+Tax reminders and CSV headings/statuses are translated in the unlocked browser. Their dates, selection logic, machine identifiers and exported user data stay unchanged. The invoice review screen uses a separate text dropdown with English and Deutsch. Issuing saves the language, generated labels, localized country names and VAT notices so that changing the interface language cannot rewrite an issued invoice.
 
 ## Verification
 

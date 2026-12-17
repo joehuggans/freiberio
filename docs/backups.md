@@ -8,7 +8,7 @@ An unencrypted export can recover its records even if every encryption key is lo
 
 ## Contents
 
-The payload is the versioned `freiberio-workspace` format, version `1`. It includes all saved clients, projects, time entries, business-profile fields and drafts, including archived records, historical invoice snapshots, source links, exact durations, VAT, zero/unset rates and running timers. Credentials, sessions, ownership IDs, device preferences and unsaved forms are excluded. PDFs, issued invoices, receipts and bank imports are not yet implemented.
+The payload is the versioned `freiberio-workspace` format. Existing version `1` data remains readable. Saving numbering settings or issuing an invoice switches the payload to version `2` with its sequence settings and any logo. It includes all saved clients, projects, time entries, business-profile fields and drafts, including archived records, historical invoice snapshots, source links, exact durations, VAT, zero/unset rates and running timers. Credentials, sessions, ownership IDs, device preferences and unsaved forms are excluded. Issued records include the document language, dates, number, parties, payment instructions, generated wording, line items and Billed links. Retain the original PDF downloads separately. Backups preserve the source records for regeneration.
 
 Encrypted files use the authenticated envelope described in [encryption architecture](encryption.md). The plaintext limit is 64 MiB, with up to 100,000 rows per top-level collection; base64 ciphertext has a larger limit. Oversized files fail explicitly. Export is independent of tracker pagination and filters. Field names and user-entered content stay unchanged across English/German interfaces.
 
@@ -19,7 +19,7 @@ Encrypted files use the authenticated envelope described in [encryption architec
 3. Check the preview and explicitly confirm replacement. The browser validates the complete graph, saved totals and time reservations.
 4. The browser encrypts the imported snapshot under the current destination key and saves with a revision check. Changes made elsewhere since the fresh backup block replacement until you download/review again.
 
-Restore replaces rather than merges. Credentials remain unchanged. IDs inside the encrypted snapshot are preserved, including linked source records: separate encrypted workspaces have independent ID namespaces, so there is no database collision across accounts. A running timer resumes from its saved start time; review it immediately after restoring an old backup. Close other editing tabs first.
+An unlocked restore rejects a lower invoice counter and missing or altered issued invoices. Restore replaces rather than merges. Credentials remain unchanged. IDs inside the encrypted snapshot are preserved, including linked source records: separate encrypted workspaces have independent ID namespaces, so there is no database collision across accounts. A running timer resumes from its saved start time; review it immediately after restoring an old backup. Close other editing tabs first.
 
 A failed validation or rejected save preserves the current snapshot. If the response is lost, reload and inspect before retrying: lack of a response does not prove failure. A successful restore reloads the workspace, which requires unlocking again.
 
@@ -27,7 +27,7 @@ A failed validation or rejected save preserves the current snapshot. If the resp
 
 If you also lost your sign-in passkeys, first regain account access with your account password or verified recovery email and register a replacement passkey. For a sole-owner installation without email delivery, the interactive server password-reset command restores account access. This does not decrypt the old vault; see [account recovery](authentication.md#account-recovery-and-passkey-management).
 
-On the locked screen, choose **Lost every key? Recover from a backup**. Select a plaintext export, review its record counts, generate and verify a new recovery key, choose device storage/passphrase if wanted, and confirm replacement. Only records in that export return. The original ciphertext cannot be decrypted without the original key; the screen offers an old-ciphertext download in case the key is found later. Freiberio staff cannot recover the missing records.
+On the locked screen, choose **Lost every key? Recover from a backup**. Select a plaintext export, review its record counts, generate and verify a new recovery key, choose device storage/passphrase if wanted, and confirm replacement. Only records in that export return. Without the old key the browser cannot check missing invoices or number reuse. Reconcile retained invoices and correct the next number before issuing again. The original ciphertext cannot be decrypted without the original key; the screen offers an old-ciphertext download in case the key is found later. Freiberio staff cannot recover the missing records.
 
 New accounts can finish mandatory key setup, then import plaintext or encrypted backups while unlocked. Encrypted backups always require their source recovery key.
 

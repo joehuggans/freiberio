@@ -370,7 +370,7 @@ export function EncryptionGate({
                 {recoveryBackup && (
                   <p>
                     {t(
-                      "Recovery file: {clients} clients, {projects} projects, {entries} time entries, {invoices} drafts.",
+                      "Recovery file: {clients} clients, {projects} projects, {entries} time entries, {invoices} invoices.",
                       {
                         clients: recoveryBackup.clients.length,
                         projects: recoveryBackup.projects.length,

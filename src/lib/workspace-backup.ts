@@ -1,3 +1,5 @@
+import { checkDocument, issuedSchema } from "./invoice-issue";
+import { numberingSchema, logoSchema } from "./invoice-number";
 import { z } from "zod";
 
 // This is a portable data format, not a database dump. Authentication records,
@@ -19,6 +21,8 @@ const address = {
 };
 
 const profileSchema = z.strictObject({
+  numbering: numberingSchema.optional(),
+  logo: logoSchema.optional(),
   legalName: text(200),
   tradingName: text(200),
   email: text(254),
@@ -106,6 +110,7 @@ const invoiceSchema = z.strictObject({
   id,
   clientId: id,
   clientName: text(120),
+  issued: issuedSchema.optional(),
   title: text(200),
   currencyCode: currency,
   periodFrom: z.iso.date().nullable(),
@@ -122,7 +127,7 @@ const invoiceSchema = z.strictObject({
 
 export const workspaceBackupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
-  version: z.literal(1),
+  version: z.union([z.literal(1), z.literal(2)]),
   exportedAt: timestamp,
   workspace: z.strictObject({ name: text(200), createdAt: timestamp }),
   businessProfile: profileSchema.nullable(),
@@ -154,6 +159,33 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
   const entries = unique(data.entries);
   unique(data.invoices);
   const lines = unique(data.invoices.flatMap((invoice) => invoice.lines));
+  const numbering = data.businessProfile?.numbering;
+  requireValid(
+    data.version === 2
+      ? !!numbering
+      : !numbering && !data.businessProfile?.logo,
+  );
+  const numbers = new Set<string>();
+  const issuedLines = new Set<string>();
+  const sequences = new Set<number>();
+  for (const invoice of data.invoices) {
+    const doc = invoice.issued;
+    if (!doc) continue;
+    requireValid(
+      numbering &&
+        doc.numbering.next < numbering.next &&
+        !sequences.has(doc.numbering.next) &&
+        !numbers.has(doc.number),
+    );
+    try {
+      checkDocument(invoice, doc);
+    } catch {
+      throw new Error(invalidBackupMessage);
+    }
+    sequences.add(doc.numbering.next);
+    numbers.add(doc.number);
+    invoice.lines.forEach((l) => issuedLines.add(l.id));
+  }
   let running = 0;
   for (const project of projects.values())
     requireValid(clients.has(project.clientId));
@@ -175,7 +207,11 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
     }
     if (entry.invoiceLineId !== null) {
       requireValid(lines.has(entry.invoiceLineId));
-      requireValid(entry.status === "UNBILLED" && entry.endedAt !== null);
+      requireValid(
+        entry.status ===
+          (issuedLines.has(entry.invoiceLineId) ? "BILLED" : "UNBILLED") &&
+          entry.endedAt !== null,
+      );
     }
   }
   requireValid(running <= 1);

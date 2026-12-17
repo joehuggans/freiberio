@@ -1,3 +1,4 @@
+import { numberingSchema, logoSchema } from "./invoice-number";
 import { z } from "zod";
 import type { BusinessProfile } from "./types";
 import type { ProfileSection } from "./routes";
@@ -94,6 +95,8 @@ const profileInputs = {
       ),
   }),
   billing: z.strictObject({
+    numbering: numberingSchema.optional(),
+    logo: logoSchema.or(z.literal("")).optional(),
     currencyCode: currencySchema,
     defaultHourlyRate: z.string(),
     paymentTermsDays: z.number().int().min(0).max(365),

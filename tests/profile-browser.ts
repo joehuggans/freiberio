@@ -61,10 +61,10 @@ export async function checkProfileTabs(
   await open("tax");
   await field("taxNumber").fill("Sample tax number");
   const other = locale === "de" ? "en" : "de";
-  await page.getByLabel(t("Language"), { exact: true }).selectOption(other);
+  await page.getByRole("button", { name: other === "de" ? "Deutsch" : "English", exact: true }).click();
   await page.getByRole("group", { name: translator(other)("Tax details") }).waitFor();
   assert.equal(await field("taxNumber").inputValue(), "Sample tax number");
-  await page.getByLabel(translator(other)("Language"), { exact: true }).selectOption(locale);
+  await page.getByRole("button", { name: locale === "de" ? "Deutsch" : "English", exact: true }).click();
   await checkSection("tax");
   await page.goBack();
   await checkSection("billing");

@@ -1,6 +1,9 @@
 "use client";
 
-import { workspaceRequest } from "@/lib/vault/client";
+import { berlinDay } from "@/lib/invoice-number";
+import { InvoiceReview, QuickPdf } from "./invoice-review";
+import type { ReviewContext } from "@/lib/invoice-issue";
+import { takeInvoiceEntries, workspaceRequest } from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import { invoicePath } from "@/lib/routes";
@@ -19,7 +22,6 @@ import {
   linesFromEntries,
   type Candidate,
   type DraftInvoice,
-  type DraftSummary,
   type EditorLine,
 } from "@/lib/invoices";
 import { SelectField } from "./select-field";
@@ -108,7 +110,14 @@ export function Invoices({
     number: numberValue,
   } = useLanguage();
   const router = useRouter();
-  const [invoices, setInvoices] = useState<DraftSummary[]>([]);
+  const [invoices, setInvoices] = useState<DraftInvoice[]>([]);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const [review, setReview] = useState<{
+    invoice: DraftInvoice;
+    context: ReviewContext;
+  }>();
+  const staged = useRef<ReturnType<typeof takeInvoiceEntries>>(undefined);
   const [count, setCount] = useState(0);
   const [page, setPage] = useState(1);
   const [listKey, setListKey] = useState(0);
@@ -142,19 +151,32 @@ export function Invoices({
     if (mode !== "list") return;
     const controller = new AbortController();
     setLoading(true);
-    api(`/api/invoices?page=${page}`, undefined, controller.signal)
-      .then((body) => {
-        setInvoices(body.invoices);
-        setCount(body.count);
-      })
-      .catch((e) => {
-        if (!controller.signal.aborted) setError(e.message);
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [page, listKey, mode]);
+    setError("");
+    const timeout = setTimeout(
+      () =>
+        void api(
+          "/api/invoices?" +
+            new URLSearchParams({ page: String(page), q: query, status }),
+          undefined,
+          controller.signal,
+        )
+          .then((body) => {
+            setInvoices(body.invoices);
+            setCount(body.count);
+          })
+          .catch((e) => {
+            if (!controller.signal.aborted) setError(e.message);
+          })
+          .finally(() => {
+            if (!controller.signal.aborted) setLoading(false);
+          }),
+      query ? 200 : 0,
+    );
+    return () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [page, listKey, mode, query, status]);
   useEffect(() => {
     if (mode === "edit" && invoiceId) void openInvoice(invoiceId);
     else if (mode === "new") newDraft();
@@ -233,7 +255,10 @@ export function Invoices({
     setNotice("");
     try {
       const body = await api("/api/invoices?id=" + encodeURIComponent(id));
-      if (requestId === openRequest.current) install(body.invoice);
+      if (requestId === openRequest.current) {
+        install(body.invoice);
+        if (body.invoice.issued) setReview(body);
+      }
     } catch (e) {
       if (requestId === openRequest.current) setError((e as Error).message);
     } finally {
@@ -251,6 +276,47 @@ export function Invoices({
     setEditor(next);
     setBaseline(JSON.stringify(next));
     setShowPicker(true);
+    staged.current ??= takeInvoiceEntries();
+    const selection = staged.current;
+    if (selection) {
+      const params = new URLSearchParams({
+        view: "entries",
+        client: selection.clientId,
+      });
+      selection.ids.forEach((id) => params.append("entry", id));
+      const token = ++openRequest.current;
+      setBusy(true);
+      api("/api/invoices?" + params)
+        .then(({ entries }: { entries: Candidate[] }) => {
+          if (token !== openRequest.current) return;
+          const client = clients.find((c) => c.id === selection.clientId);
+          if (
+            !client ||
+            !entries.length ||
+            entries.length !== selection.ids.length ||
+            entries.some(
+              (e) => e.invoiceId || e.currencyCode !== entries[0].currencyCode,
+            )
+          )
+            throw new Error(
+              "The selected time changed. Select the entries again.",
+            );
+          setEditor({
+            ...next,
+            clientId: client.id,
+            clientName: client.name,
+            currencyCode: entries[0].currencyCode,
+            lines: linesFromEntries(entries, "ENTRY"),
+          });
+          setShowPicker(false);
+        })
+        .catch((e) => {
+          if (token === openRequest.current) setError(e.message);
+        })
+        .finally(() => {
+          if (token === openRequest.current) setBusy(false);
+        });
+    }
     setFilterPeriod(false);
     setError("");
     setNotice("");
@@ -301,6 +367,38 @@ export function Invoices({
       setBusy(false);
     }
   }
+  async function beginReview() {
+    if (!editor?.id || dirty || busy) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await api(
+        "/api/invoices?id=" + encodeURIComponent(editor.id),
+      );
+      if (data.invoice.version !== editor.version && !data.invoice.issued)
+        throw new Error("Reload the draft before saving.");
+      setReview(data);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (review)
+    return (
+      <InvoiceReview
+        invoice={review.invoice}
+        context={review.context}
+        onBack={() => setReview(undefined)}
+        onIssued={(invoice) => {
+          setReview({ ...review, invoice });
+          onChanged();
+          window.scrollTo(0, 0);
+        }}
+      />
+    );
   const addedIds = new Set(
     editor?.lines.flatMap((line) => line.entries.map((entry) => entry.id)) ||
       [],
@@ -345,7 +443,7 @@ export function Invoices({
     }
   }
   return (
-    <section className="invoices-section" aria-label={t("Invoice drafts")}>
+    <section className="invoices-section" aria-label={t("Invoices")}>
       {error && (
         <div className="error-message" role="alert">
           {errorText(error)}
@@ -358,7 +456,7 @@ export function Invoices({
       )}
       {mode !== "list" && !editor ? (
         <div className="invoice-empty">
-          {!error && <p role="status">{t("Loading draft…")}</p>}
+          {!error && <p role="status">{t("Loading invoice…")}</p>}
           <WorkspaceLink className="button secondary small" href="/invoices">
             {t("Back to invoices")}
           </WorkspaceLink>
@@ -367,13 +465,15 @@ export function Invoices({
         <>
           <div className="invoice-toolbar">
             <p>
-              {t(count === 1 ? "{count} draft" : "{count} drafts", { count })}
+              {t(count === 1 ? "{count} invoice" : "{count} invoices", {
+                count,
+              })}
             </p>
             <div className="invoice-actions">
               <button
                 type="button"
                 className="icon-button"
-                aria-label={t("Refresh drafts")}
+                aria-label={t("Refresh invoices")}
                 disabled={busy || loading}
                 onClick={() => setListKey((key) => key + 1)}
               >
@@ -384,12 +484,41 @@ export function Invoices({
               </WorkspaceLink>
             </div>
           </div>
+          <div className="invoice-search">
+            <input
+              type="search"
+              aria-label={t("Search by client or invoice number")}
+              placeholder={t("Search by client or invoice number")}
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+            <select
+              aria-label={t("Invoice status")}
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="">{t("All invoices")}</option>
+              <option value="draft">{t("Drafts")}</option>
+              <option value="issued">{t("Issued")}</option>
+              <option value="past">{t("Past due date")}</option>
+            </select>
+          </div>
           {loading ? (
-            <p role="status">{t("Loading drafts…")}</p>
+            <p role="status">{t("Loading invoices…")}</p>
           ) : !invoices.length ? (
             <div className="invoice-empty">
               <ReceiptText size={30} />
-              <h2>{t("No invoice drafts yet")}</h2>
+              <h2>
+                {t(
+                  query || status ? "No matching invoices" : "No invoices yet",
+                )}
+              </h2>
               <p>
                 {clients.length
                   ? t(
@@ -403,19 +532,48 @@ export function Invoices({
               {invoices.map((invoice) => (
                 <article className="invoice-list-row" key={invoice.id}>
                   <div>
-                    <span className="invoice-draft-badge">{t("Draft")}</span>
+                    <span
+                      className={
+                        invoice.issued
+                          ? "invoice-entry-link"
+                          : "invoice-draft-badge"
+                      }
+                    >
+                      {t(invoice.issued ? "Issued" : "Draft")}
+                    </span>{" "}
+                    <strong>{invoice.issued?.number}</strong>{" "}
+                    {invoice.issued && invoice.issued.due < berlinDay() && (
+                      <span className="invoice-date-passed">
+                        {t("Past due date")}
+                      </span>
+                    )}
                     <h2>
                       <WorkspaceLink
                         className="invoice-title-button"
                         href={invoicePath(invoice.id)}
                       >
-                        {invoice.clientName}
+                        {invoice.issued?.buyer.name ?? invoice.clientName}
                       </WorkspaceLink>
                     </h2>
                     <p>
-                      {t("Created")}{" "}
-                      {new Date(invoice.createdAt).toLocaleDateString(
-                        dateLocale,
+                      {invoice.issued ? (
+                        <>
+                          {t("Issued")} ·{" "}
+                          {new Date(
+                            invoice.issued.date + "T12:00",
+                          ).toLocaleDateString(dateLocale)}{" "}
+                          · {t("Due date")} ·{" "}
+                          {new Date(
+                            invoice.issued.due + "T12:00",
+                          ).toLocaleDateString(dateLocale)}
+                        </>
+                      ) : (
+                        <>
+                          {t("Created")}{" "}
+                          {new Date(invoice.createdAt).toLocaleDateString(
+                            dateLocale,
+                          )}
+                        </>
                       )}
                     </p>
                   </div>
@@ -438,15 +596,23 @@ export function Invoices({
                       )}
                     </span>
                   </div>
-                  <WorkspaceLink
-                    className="button secondary small"
-                    href={invoicePath(invoice.id)}
-                    aria-label={t("Open draft {name}", {
-                      name: invoice.clientName,
-                    })}
-                  >
-                    {t("Open draft")}
-                  </WorkspaceLink>
+                  <div className="invoice-actions">
+                    {invoice.issued && <QuickPdf invoice={invoice} />}
+                    <WorkspaceLink
+                      className="button secondary small"
+                      href={invoicePath(invoice.id)}
+                      aria-label={t(
+                        invoice.issued
+                          ? "Open invoice {name}"
+                          : "Open draft {name}",
+                        {
+                          name: invoice.clientName,
+                        },
+                      )}
+                    >
+                      {t(invoice.issued ? "Open invoice" : "Open draft")}
+                    </WorkspaceLink>
+                  </div>
                 </article>
               ))}
             </div>
@@ -480,7 +646,7 @@ export function Invoices({
         <>
           <div className="invoice-toolbar">
             <WorkspaceLink className="button secondary small" href="/invoices">
-              <ArrowLeft size={16} /> {t("Drafts")}
+              <ArrowLeft size={16} /> {t("Invoices")}
             </WorkspaceLink>
             <div className="invoice-actions">
               <span className="invoice-draft-badge">
@@ -1030,7 +1196,19 @@ export function Invoices({
                     ? "—"
                     : formatRate(grandTotal, editor.currencyCode)}
                 </strong>
-                <p>{t("This draft cannot be issued or sent yet.")}</p>
+                {dirty && (
+                  <p>
+                    {t("Save the draft before reviewing or downloading it.")}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={busy || dirty || !editor.id}
+                  onClick={beginReview}
+                >
+                  {t("Review & issue")}
+                </button>
                 {calculationError && (
                   <p className="invoice-calculation-note">
                     {errorText(calculationError)}

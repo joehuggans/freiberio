@@ -79,7 +79,8 @@ function dashboard(
     (e) => e.status === "UNBILLED" && !e.invoiceLineId,
   );
   const totals = new Map<string, number>();
-  data.invoices.forEach((i) =>
+  const drafts = data.invoices.filter((i) => !i.issued);
+  drafts.forEach((i) =>
     totals.set(
       i.currencyCode,
       (totals.get(i.currencyCode) ?? 0) + i.subtotalMinor,
@@ -92,14 +93,14 @@ function dashboard(
       seconds: ready.reduce((a, e) => a + (e.durationSeconds ?? 0), 0),
       count: ready.length,
     },
-    draftCount: data.invoices.length,
+    draftCount: drafts.length,
     draftTotals: [...totals]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([currencyCode, subtotalMinor]) => ({
         currencyCode,
         subtotalMinor,
       })),
-    drafts: [...data.invoices]
+    drafts: drafts
       .sort(
         (a, b) =>
           b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
@@ -151,11 +152,19 @@ export function writeData(
       data.businessProfile = {
         ...current,
         ...profile,
-        vatFrequency: "vatFrequency" in profile
-          ? profile.vatFrequency ?? current.vatFrequency
-          : current.vatFrequency,
+        vatFrequency:
+          "vatFrequency" in profile
+            ? (profile.vatFrequency ?? current.vatFrequency)
+            : current.vatFrequency,
         updatedAt: new Date().toISOString(),
       };
+      const saved = data.businessProfile;
+      if (!saved.logo) delete saved.logo;
+      if (saved.numbering) {
+        if (current.numbering && saved.numbering.next < current.numbering.next)
+          invalid("The next invoice number cannot move backwards.");
+        data.version = 2;
+      }
       result = { profile: data.businessProfile };
       break;
     }
