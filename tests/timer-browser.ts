@@ -55,7 +55,7 @@ async function main() {
       await page.getByLabel("Project for time entry", { exact: true }).click();
       await page.getByRole("option", { name: "Example work · Home", exact: true }).click();
       if (locale === "de") {
-        await page.getByLabel("Language", { exact: true }).selectOption("de");
+        await page.getByRole("button", { name: "Deutsch", exact: true }).click();
       }
       const labels = locale === "en"
         ? { edit: "Edit timer start", date: "Start date", time: "Start time", apply: "Apply", start: "Start", stop: "Stop" }

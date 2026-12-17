@@ -26,6 +26,8 @@ import {
   vatFrequencyOptions,
   type CurrencyCode,
 } from "@/lib/billing";
+import { defaultNumbering } from "@/lib/invoice-number";
+import { InvoiceSettings } from "./invoice-settings";
 import { AddressFields } from "./billing-fields";
 import { SelectField } from "./select-field";
 
@@ -40,6 +42,8 @@ function toDraft(profile: BusinessProfile | null): Draft {
   const { defaultHourlyRateMinor, ...values } = profile ?? emptyBusinessProfile;
   return {
     ...values,
+    numbering: values.numbering ?? defaultNumbering,
+    logo: values.logo ?? "",
     countryCode: "DE",
     defaultHourlyRate: rateInput(defaultHourlyRateMinor, values.currencyCode),
     paymentTermsDays: String(values.paymentTermsDays),
@@ -129,8 +133,10 @@ export function BusinessProfileForm({
   const [feedback, setFeedback] = useState<SectionFeedback>({});
   const [retry, setRetry] = useState(0);
   const [currencyChanged, setCurrencyChanged] = useState(false);
-  const dirtySections = sectionIds.filter((id) =>
-    draft && profileFieldNames(id).some((key) => draft[key] !== baseline[key]),
+  const dirtySections = sectionIds.filter(
+    (id) =>
+      draft &&
+      profileFieldNames(id).some((key) => draft[key] !== baseline[key]),
   );
 
   useEffect(() => {
@@ -174,18 +180,23 @@ export function BusinessProfileForm({
       if (value === draft?.currencyCode) return;
       setCurrencyChanged(true);
     }
-    setDraft((current) =>
-      current && {
-        ...current,
-        [key]: value,
-        ...(key === "currencyCode" ? { defaultHourlyRate: "" } : {}),
-      },
+    setDraft(
+      (current) =>
+        current && {
+          ...current,
+          [key]: value,
+          ...(key === "currencyCode" ? { defaultHourlyRate: "" } : {}),
+        },
     );
     setFeedback((previous) => ({ ...previous, [section]: undefined }));
   }
 
   async function save(section: ProfileSection) {
-    if (!draft || feedback[section] === "saving" || !dirtySections.includes(section))
+    if (
+      !draft ||
+      feedback[section] === "saving" ||
+      !dirtySections.includes(section)
+    )
       return;
     const report = (result: Feedback) =>
       setFeedback((previous) => ({ ...previous, [section]: result }));
@@ -195,7 +206,9 @@ export function BusinessProfileForm({
         ? {
             ...values,
             paymentTermsDays:
-              draft.paymentTermsDays === "" ? NaN : Number(draft.paymentTermsDays),
+              draft.paymentTermsDays === ""
+                ? NaN
+                : Number(draft.paymentTermsDays),
           }
         : values;
     const result = profileSectionSchemas[section].safeParse(fields);
@@ -204,9 +217,12 @@ export function BusinessProfileForm({
       const field = String(issue.path[0]);
       report({
         field,
-        error: field === "paymentTermsDays"
-          ? "Enter a whole number of days from 0 to 365."
-          : issue.message,
+        error:
+          field === "paymentTermsDays"
+            ? "Enter a whole number of days from 0 to 365."
+            : field === "numbering"
+              ? "Use a prefix of up to 16 letters or digits, a positive number and 1 to 9 digits."
+              : issue.message,
       });
       return;
     }
@@ -278,13 +294,22 @@ export function BusinessProfileForm({
               <Icon size={18} aria-hidden="true" />
               {t(label)}
               {dirty && <span className="profile-dirty" aria-hidden="true" />}
-              {active && !dirty && <ChevronRight size={16} aria-hidden="true" />}
+              {active && !dirty && (
+                <ChevronRight size={16} aria-hidden="true" />
+              )}
             </WorkspaceLink>
           );
         })}
       </nav>
       <ProfileContext.Provider
-        value={{ draft, dirtySections, feedback, change, save, currencyChanged }}
+        value={{
+          draft,
+          dirtySections,
+          feedback,
+          change,
+          save,
+          currencyChanged,
+        }}
       >
         {children}
       </ProfileContext.Provider>
@@ -337,7 +362,7 @@ export function BusinessProfileFields({
       {label}
       <input
         name={key}
-        value={draft[key]}
+        value={String(draft[key] ?? "")}
         maxLength={maxLength}
         aria-invalid={issue?.field === key || undefined}
         onChange={(e) => change(key, e.target.value)}
@@ -399,7 +424,9 @@ export function BusinessProfileFields({
                 options={currencyOptions}
                 value={draft.currencyCode}
                 disabled={busy}
-                onChange={(value) => change("currencyCode", value as CurrencyCode)}
+                onChange={(value) =>
+                  change("currencyCode", value as CurrencyCode)
+                }
               />
             </label>
             <p className="field-note">
@@ -435,6 +462,12 @@ export function BusinessProfileFields({
               required: true,
             })}
             <p className="field-note">{t("0 means due on receipt.")}</p>
+            <InvoiceSettings
+              numbering={draft.numbering!}
+              logo={draft.logo}
+              onNumbering={(n) => change("numbering", n)}
+              onLogo={(l) => change("logo", l)}
+            />
           </>
         )}
         {section === "tax" && (

@@ -1,13 +1,13 @@
 # Development handover
 
-Updated: 14 December 2026. **Early development — not ready for use or deployment.** Read `AGENTS.md` before changing code. The README carries the public warning.
+Updated: 16 December 2026. **Early development — not ready for use or deployment.** Read `AGENTS.md` before changing code. The README carries the public warning.
 
 ## Product decisions to preserve
 
 - Freiberio is free, open-source time tracking and invoicing for freelancers in Germany, with clients worldwide. The repository is `https://github.com/joehuggans/freiberio`; the intended domain is `freiberio.de`. Keep the existing GPL-3.0-only licence.
 - English and German are the only supported languages. All future features must include both translations; see [the translation guide](translations.md). Do not frame the product around one foreign client country.
 - Use the existing sans-serif typography, blue light/dark palettes, icon theme toggle and device theme default. Keep logged-in text functional.
-- The owner requires complete invoice PDF export before the first deployment. Homepage PDF wording describes the intended launch, not an implemented capability.
+- The owner requires complete invoice PDF export before the first deployment. Browser PDF downloads are implemented for the [supported service invoices](invoicing-roadmap.md#issuing-and-pdf-export).
 - Public installation and deployment instructions are deliberately deferred. Paid hosted services, donations and bank integration are possibilities, not agreed product or licensing changes.
 - The owner requested a local commit of this work on 13 December 2026. A local commit does not authorize pushing, merging, publishing a release or deploying; those remain separate steps.
 
@@ -61,9 +61,9 @@ Workspace pages use real Next.js routes under the `(workspace)` route group:
 | `/business-profile/tax` | Tax details and VAT frequency           |
 | `/business-profile/payment` | Payment details                     |
 | `/backups`          | Encrypted/plaintext backup and restoration |
-| `/invoices`         | Saved drafts                                |
+| `/invoices`         | Drafts and issued invoices                   |
 | `/invoices/new`     | Unsaved draft editor                        |
-| `/invoices/[id]`    | A particular saved draft                    |
+| `/invoices/[id]`    | A draft or read-only issued invoice                    |
 
 `src/lib/routes.ts` is the shared path map. `src/components/workspace-page.tsx` checks the session on every server-rendered page. Every workspace page renders the encryption gate before business views. Invoice existence is checked in the unlocked browser because the server has no plaintext invoice index; known invoice routes return the gate, then a local not-found error for absent IDs. Vault API handlers independently enforce authorization and workspace binding. `WorkspaceApp` is keyed by the canonical path so state cannot bleed between drafts.
 
@@ -76,6 +76,8 @@ Use `WorkspaceLink` from `src/components/navigation.tsx` for internal workspace 
 The business profile layout keeps unsaved edits in memory inside the encryption gate across tab changes and Back and Forward navigation. Each page checks the session and preserves its own sign-in return path. Each tab validates and saves only its own fields, merging them into the current encrypted workspace. The first save can start on any tab using the existing defaults. A legal name is required when saving Business details. Leaving the profile, reloading or manually locking warns if any tab still has unsaved edits.
 
 ## Billing and draft invariants
+
+See [issuing and PDF export](invoicing-roadmap.md#issuing-and-pdf-export). The browser prepares issued snapshots in `src/lib/invoice-issue.ts`, commits them in `src/lib/vault/invoices.ts` and renders PDFs in `src/lib/invoice-pdf.ts`. After issue the linked time stays locked as Billed. The home draft totals exclude issued records. Payload version 2 extends version 1 with numbering and issued records. The encryption envelope remains version 1. Run `node --import tsx tests/invoice-browser.ts` on the host for fictional desktop and narrow-screen checks of settings, selection, issuing and download.
 
 - Every project belongs to a client. Business addresses currently store Germany automatically; client countries are selectable.
 - Project colours use 12 distinct named presets plus custom hex colours. `src/lib/project-colors.ts` supplies light/dark shades for labels, icons, stripes and report bars. Custom values are stored exactly (normalised to lowercase); only their displayed shades adjust for readability. Creation allocates an unused preset within the workspace (including archived projects), then the least-used preset after exhaustion. Browser operations are serialized locally; encrypted whole-workspace revision checks arbitrate competing devices. Editing offers the presets and a custom colour picker with a theme-aware preview; Browser validation accepts only six-digit hex colours. Omitting colour on edit preserves it.
@@ -199,8 +201,8 @@ For browser checks on this workstation, obtain the bundled `chrome-devtools` CLI
 
 ## Remaining release work
 
-1. Implement invoice issuing, unique numbering, dates, party snapshots and immutable issued records. Separate invoice/payment states from time-entry status.
-2. Implement and verify full PDF export before first deployment, including long/multipage invoices, supported characters, currencies and VAT wording. Structured e-invoices are separate work.
+1. Add corrections and cancellations for issued invoices. Keep future settlement allocations separate from invoice and time-entry status.
+2. Review invoice compliance and verify full PDF export before first deployment, including long/multipage invoices, supported characters, currencies and VAT wording. Structured e-invoices are separate work.
 3. Complete the deferred production privacy/security work, including secret scanning, log review, server-only boundaries, isolated integration CI, dependency review and private backups. See [the security backlog](development-backlog.md); unchecked tasks are not implemented safeguards.
 4. Configure CloudPanel and an owner-approved GitHub production deployment workflow. The protected environment was configured previously, but no deployment workflow or live environment secrets are configured in this work. Recheck repository settings before relying on them.
    Agree and implement reproducible database initialization before deployment or fresh installations; SQL migrations are currently local-only at the owner's request.

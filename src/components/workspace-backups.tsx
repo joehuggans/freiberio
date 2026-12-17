@@ -262,7 +262,7 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
         <h2>{t("Download a backup")}</h2>
         <p>
           {t(
-            "Includes your saved clients, projects, time entries, business profile and invoice drafts, including archived records. Unsaved changes and account credentials are not included.",
+            "Includes your saved clients, projects, time entries, business profile and invoices, including archived records. Unsaved changes and account credentials are not included.",
           )}
         </p>
         <p>
@@ -380,7 +380,7 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
                 <dd>{counts.entries}</dd>
               </div>
               <div>
-                <dt>{t("Invoice drafts")}</dt>
+                <dt>{t("Invoices")}</dt>
                 <dd>{counts.invoices}</dd>
               </div>
               <div>

@@ -159,7 +159,10 @@ async function main() {
     for (const [locale, width, height, theme] of [["en", 1280, 900, "light"], ["de", 360, 640, "dark"]] as const) {
       await page.setViewportSize({width, height});
       await page.emulateMedia({colorScheme: theme});
-      await page.getByRole("combobox").selectOption(locale);
+      if (await page.locator("html").getAttribute("lang") !== locale)
+        await page.getByRole("button", { name: locale === "de" ? "Deutsch" : "English", exact: true }).click();
+      assert.equal(await page.locator(".language-switcher button").count(), 1);
+      await page.getByRole("button", { name: locale === "de" ? "English" : "Deutsch", exact: true }).waitFor();
       await expectText(page, locale === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey");
       assert.equal(await page.locator("input[type=password]").count(), 1);
       assert.equal(await page.getByRole("button", {name: /Switch from a password|Vom Passwort umsteigen/}).count(), 0);
@@ -172,7 +175,7 @@ async function main() {
         await page.screenshot({path: join(process.env.PASSKEY_TEST_SCREENSHOTS, `signin-${locale}.png`), fullPage: true});
       }
     }
-    await page.getByRole("combobox").selectOption("en");
+    await page.getByRole("button", { name: "English", exact: true }).click();
     await page.setViewportSize({width: 1280, height: 900});
     await page.emulateMedia({colorScheme: "light"});
     await bootstrap(context);
@@ -206,14 +209,14 @@ async function main() {
     await device.cdp.send("WebAuthn.setResponseOverrideBits", {authenticatorId: device.authenticatorId, isBogusSignature: false});
     console.log("PASS passkey registration, origin binding, single-use challenge, signature and user-verification checks");
 
-    await page.getByRole("combobox", {name: "Language"}).selectOption("de");
+    await page.getByRole("button", { name: "Deutsch", exact: true }).click();
     await page.getByRole("button", {name: "Wiederherstellungs-E-Mail bestätigen", exact: true}).click();
     await expectText(page, "Bestätigungs-E-Mail angefordert. Öffne den Link darin und kehre dann zu dieser Seite zurück.");
     await page.goto(await mailLink(context, "Bestätige deine Freiberio-Wiederherstellungs-E-Mail"));
     await expectText(page, "Kontozugang");
     assert.equal(state()[0].verified, true);
     assert.equal(await page.getByRole("heading", {name: "Wiederherstellungs-E-Mail", exact: true}).count(), 0);
-    await page.getByRole("combobox").selectOption("en");
+    await page.getByRole("button", { name: "English", exact: true }).click();
     await expectText(page, "Account access");
     assert.equal(await page.getByRole("heading", {name: "Recovery email", exact: true}).count(), 0);
     await bootstrap(anonymous);
@@ -250,7 +253,7 @@ async function main() {
     await page.goto(origin + "/account");
     await page.setViewportSize({width: 360, height: 640});
     await page.emulateMedia({colorScheme: "dark"});
-    await page.getByRole("combobox", {name: "Language"}).selectOption("de");
+    await page.getByRole("button", { name: "Deutsch", exact: true }).click();
     await expectText(page, "Kontozugang");
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
     assert.equal(await page.getByRole("link", {name: "Zu deinem Arbeitsbereich", exact: true}).count(), 1);
@@ -258,7 +261,7 @@ async function main() {
       assert.equal(await page.getByRole("button", {name, exact: true}).count(), 0);
     if (process.env.PASSKEY_TEST_SCREENSHOTS)
       await page.screenshot({path: join(process.env.PASSKEY_TEST_SCREENSHOTS, "account-de.png"), fullPage: true});
-    await page.getByRole("combobox").selectOption("en");
+    await page.getByRole("button", { name: "English", exact: true }).click();
     await expectText(page, "Account access");
     await page.setViewportSize({width: 1280, height: 900});
     await page.emulateMedia({colorScheme: "light"});
@@ -370,9 +373,9 @@ async function main() {
     await resetPage.getByLabel("Confirm account password", {exact: true}).fill(resetPassword + "wrong");
     await resetPage.getByRole("button", {name: "Reset account password", exact: true}).click();
     await expectText(resetPage, "Account passwords do not match.");
-    await resetPage.getByRole("combobox").selectOption("de");
+    await resetPage.getByRole("button", { name: "Deutsch", exact: true }).click();
     assert.equal(await resetPage.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
-    await resetPage.getByRole("combobox").selectOption("en");
+    await resetPage.getByRole("button", { name: "English", exact: true }).click();
     await resetPage.getByLabel("Confirm account password", {exact: true}).fill(resetPassword);
     await resetPage.getByRole("button", {name: "Reset account password", exact: true}).click();
     await expectText(resetPage, "Account password reset. Sign in with your new password, then unlock your workspace.");

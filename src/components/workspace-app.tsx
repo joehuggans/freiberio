@@ -1,6 +1,11 @@
 "use client";
 
-import { workspaceRequest, downloadFile, lockVault } from "@/lib/vault/client";
+import {
+  stageInvoiceEntries,
+  workspaceRequest,
+  downloadFile,
+  lockVault,
+} from "@/lib/vault/client";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import {
@@ -360,14 +365,54 @@ export function WorkspaceApp({
     setPage(1);
     setSelected([]);
   }
+  const picked = entries.filter((e) => selected.includes(e.id));
+  const project = picked[0]?.project;
+  const eligible =
+    project &&
+    picked.length === selected.length &&
+    picked.every(
+      (e) =>
+        e.status === "UNBILLED" &&
+        e.endedAt &&
+        !e.invoiceLine &&
+        e.project.clientId === project.clientId &&
+        e.project.currencyCode === project.currencyCode,
+    );
+  const createInvoice = selected.length > 0 && (
+    <>
+      <button
+        className="button primary small"
+        disabled={busy || loading || !eligible}
+        onClick={() => {
+          if (!eligible || !navigation.confirmLeave()) return;
+          stageInvoiceEntries(project.clientId, selected);
+          router.push("/invoices/new");
+        }}
+      >
+        <ReceiptText size={15} />
+        {t("Create invoice")}
+      </button>
+      {!eligible && (
+        <span className="field-note">
+          {t(
+            "Select completed Billable entries for one client and one currency.",
+          )}
+        </span>
+      )}
+    </>
+  );
   const entryRow = (e: Entry, report = false) => (
     <div className={`entry-row ${!e.endedAt ? "is-running" : ""}`} key={e.id}>
-      {report && (
+      {(report || tab === "tracker") && (
         <input
           className="row-check"
           type="checkbox"
           aria-label={t("Select {description}", { description: e.description })}
-          disabled={!e.endedAt || !!e.invoiceLine}
+          disabled={
+            !e.endedAt ||
+            !!e.invoiceLine ||
+            (!report && e.status !== "UNBILLED")
+          }
           checked={selected.includes(e.id)}
           onChange={(ev) =>
             setSelected((s) =>
@@ -412,10 +457,10 @@ export function WorkspaceApp({
           {e.invoiceLine && (
             <WorkspaceLink
               className="invoice-entry-link"
-              title={t("Open the draft containing this time")}
+              title={t("Open linked invoice")}
               href={invoicePath(e.invoiceLine.invoiceId)}
             >
-              {t("In draft")}
+              {t(e.status === "BILLED" ? "Issued" : "In draft")}
             </WorkspaceLink>
           )}
         </div>
@@ -424,7 +469,11 @@ export function WorkspaceApp({
         className={`status-badge ${e.status.toLowerCase()}`}
         title={
           e.invoiceLine
-            ? t("Remove this time from its draft to change its billing status")
+            ? e.status === "BILLED"
+              ? t("Linked to an issued invoice")
+              : t(
+                  "Remove this time from its draft to change its billing status",
+                )
             : t("Edit billing status")
         }
         disabled={!!e.invoiceLine}
@@ -503,7 +552,9 @@ export function WorkspaceApp({
           className="icon-button"
           title={
             e.invoiceLine
-              ? t("Remove this time from its draft before editing")
+              ? e.status === "BILLED"
+                ? t("Linked to an issued invoice")
+                : t("Remove this time from its draft before editing")
               : t("Edit entry")
           }
           disabled={!!e.invoiceLine}
@@ -516,7 +567,9 @@ export function WorkspaceApp({
           className="icon-button danger-hover"
           title={
             e.invoiceLine
-              ? t("Remove this time from its draft before deleting")
+              ? e.status === "BILLED"
+                ? t("Linked to an issued invoice")
+                : t("Remove this time from its draft before deleting")
               : t("Delete entry")
           }
           disabled={!!e.invoiceLine}
@@ -587,7 +640,9 @@ export function WorkspaceApp({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <WorkspaceLink className="nav-item" href="/account">{t("Account access")}</WorkspaceLink>
+          <WorkspaceLink className="nav-item" href="/account">
+            {t("Account access")}
+          </WorkspaceLink>
           <button
             ref={reportIssueTrigger}
             className="nav-item"
@@ -866,9 +921,20 @@ export function WorkspaceApp({
                 </h2>
                 <span>{loading ? t("Updating…") : t("Most recent first")}</span>
               </div>
+              {!!selected.length && (
+                <div className="bulk-toolbar">
+                  <button
+                    className="button secondary small"
+                    onClick={() => setSelected([])}
+                  >
+                    {t("Clear selection ({count})", { count: selected.length })}
+                  </button>
+                  {createInvoice}
+                </div>
+              )}
               {entries.length ? (
                 Object.entries(grouped).map(([date, list]) => (
-                  <section className="day-group" key={date}>
+                  <section className="day-group report-table" key={date}>
                     <header>
                       <h3>{dateLabel(date)}</h3>
                       <span>
@@ -1099,6 +1165,7 @@ export function WorkspaceApp({
                   </label>
                   {!!selected.length && (
                     <div>
+                      {createInvoice}
                       <button
                         className="button small secondary"
                         disabled={busy}

@@ -1,13 +1,13 @@
 # Freiberio
 
 > [!WARNING]
-> **Not ready for use.** Freiberio is an early development project and is not ready for real business records, invoicing or production deployment. Invoice issuing and PDF export are not implemented yet; features and data structures may change.
+> **Not ready for use.** Freiberio is an early development project and is not ready for real business records, invoicing or production deployment. Review tax treatment and document format before relying on any output. Features and data structures may change.
 
 Free, open-source time tracking and invoicing for freelancers in Germany.
 
-Freiberio brings clients, projects, billable time and invoice drafts into one workspace, focused on German **Freiberufler**.
+Freiberio brings clients, projects, billable time and invoices into one workspace, focused on German **Freiberufler**.
 
-**Status:** early development. Time tracking and invoice drafts are available today. Issuing invoices, PDF exports, bookkeeping and tax reports are still in development or planned. The interface supports English and German; all future features will support both languages.
+**Status:** early development. Time tracking, invoice drafts, issuing and PDF downloads are available for testing. Bookkeeping and tax reports are planned. The interface supports English and German; all future features will support both languages.
 
 Planned home: **freiberio.de**.
 
@@ -25,19 +25,20 @@ Planned home: **freiberio.de**.
 - Email/password and passkey sign-in, verified-email account recovery and separate personal workspaces.
 - Responsive layouts, searchable project selectors, and light and dark themes that follow the device setting by default.
 - Business profiles, client billing details and client/project hourly rates with explicit currencies, including GBP and EUR.
-- Dedicated pages and shareable workspace URLs, including individual invoice drafts.
+- Dedicated pages and shareable workspace URLs, including saved and issued invoices.
 - Invoice drafts from tracked time and manual items, with saved quantities/rates and protection against using the same time twice.
 - Per-line VAT with 0%, 7% and 19% choices and required reasons for 0% treatment.
+- Invoice review, unique numbering, read-only issued records and English or German PDF downloads for completed services. See the [scope and limitations](docs/invoicing-roadmap.md#issuing-and-pdf-export).
 
 ## Roadmap
 
-- Invoice issuing, numbering and PDF exports — required before the first deployment.
+- Invoice corrections and cancellations.
 - Payment tracking and structured e-invoices.
 - Expenses, receipt uploads and bank CSV imports.
 - VAT reports and exports for review and submission through ELSTER.
 - EÜR preparation.
 
-The public introduction on the sign-in page describes the intended PDF-capable launch. These roadmap items are not capabilities of the current version; see [the invoicing roadmap](docs/invoicing-roadmap.md) for the launch requirements. Feedback and contributions are welcome as the project develops.
+Feedback and contributions are welcome as the project develops.
 
 ## Backups and privacy
 
