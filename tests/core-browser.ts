@@ -8,7 +8,10 @@ import { newExpense } from "../src/lib/ledger";
 import { receivables } from "./fixtures/receivables";
 
 export function coreWorkspace() {
-  const d = receivables([47500, 50000, 10000], [56525, -9520, -1500, 71400]);
+  const d = receivables(
+    [47500, 50000, 10000],
+    [56525, -9520, -1500, 71400, -9520],
+  );
   d.businessProfile!.vatFrequency = "QUARTERLY";
   const doc = d.invoices[0].issued!;
   const [credit, debit] = d.transactions!;
@@ -17,7 +20,9 @@ export function coreWorkspace() {
   credit.counterparty = doc.buyer.name;
   debit.description = "Wolkenpost";
   debit.reference = "WP-4310 WP-4311";
-  d.ledger!.expenses = [7140, 2380].map((n, k) => ({
+  d.transactions![4].description = "Competing bills";
+  d.transactions![4].reference = "Wolkenpost WP-4312 WP-4311 WP-4310";
+  d.ledger!.expenses = [7140, 2380, 2380].map((n, k) => ({
     ...newExpense("REGULAR", "2026-12-01", n),
     supplier: "Wolkenpost",
     reference: "WP-" + (4310 + k),
@@ -52,9 +57,38 @@ export async function checkCore(
       await row.getByRole("button", { name: label, exact: true }).click();
     }
   };
-  const reviewBills = () => action("Wolkenpost", "Link to an existing expense");
+  const reviewBills = () =>
+    action("WP-4310 WP-4311", "Link to an existing expense");
+  const money = (n: number) => formatRate(n, "EUR", locale, "symbol");
+  await action("Competing bills", "Link to an existing expense");
+  await drawer
+    .getByText(t("Several pairs match. Check both references before saving."))
+    .waitFor();
+  assert.equal(await button("Review both bills").count(), 2);
+  await button("Cancel").click();
+  await drawer.waitFor({ state: "detached" });
   await reviewBills();
+  await drawer
+    .getByText(
+      t("These two bills add up to {amount}.", { amount: money(9520) }),
+    )
+    .waitFor();
+  await drawer.getByText(t("Or choose an individual bill")).waitFor();
+  assert.equal(
+    await drawer
+      .getByText(
+        t(
+          "Several expenses match equally well. Check the reference and select one.",
+        ),
+      )
+      .count(),
+    0,
+  );
   await button("Review both bills").click();
+  await drawer
+    .getByText(t("Available before this match") + " · " + money(9520))
+    .waitFor();
+  await drawer.getByText(t("Left after saving") + " · " + money(0)).waitFor();
   await button("Cancel").click();
   await drawer.waitFor({ state: "detached" });
   assert.deepEqual(await snapshot(), initial);
@@ -65,7 +99,6 @@ export async function checkCore(
   assert.equal((await snapshot()).ledger!.matches.length, 2);
   await button("Undo").click();
   await page.locator(".finance-feedback").waitFor({ state: "hidden" });
-  const money = (n: number) => formatRate(n, "EUR", locale, "symbol");
   const after = async (n: number) => {
     await drawer
       .getByText(t("Left after saving") + " · " + money(n), { exact: true })

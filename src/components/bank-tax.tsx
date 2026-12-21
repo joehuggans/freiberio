@@ -740,11 +740,13 @@ function ExpenseMatches({
   existing,
   row,
   propose,
+  suggestedPair,
   compact = false,
 }: {
   existing: Draft[];
   row: BankTransaction;
   propose: (draft: Draft, paymentId?: string) => void;
+  suggestedPair?: BillShare[];
   compact?: boolean;
 }) {
   const { t, formatDay, formatRate } = useLanguage();
@@ -777,6 +779,12 @@ function ExpenseMatches({
           .toLowerCase()
           .includes(search.toLowerCase()),
       );
+  const tied = candidates.filter((c) => c.score === candidates[0].score);
+  const explainedByPair =
+    tied.length === 2 &&
+    suggestedPair?.every((share) =>
+      tied.some((c) => c.d.expense.id === share.expenseId),
+    );
   const picker = (
     <>
       <input
@@ -792,7 +800,7 @@ function ExpenseMatches({
           "Suggestions use amount, date, supplier and reference. Check the payment before saving.",
         )}
       </small>
-      {candidates.length > 1 && candidates[0].score === candidates[1].score && (
+      {tied.length > 1 && !explainedByPair && (
         <strong className="posting-warning">
           {t(
             "Several expenses match equally well. Check the reference and select one.",
@@ -1151,9 +1159,18 @@ export function Classification({
       );
     });
   }
+  const isNewExpense =
+    draft && !b.expenses.some((e) => e.id === draft.expense.id);
+  const suggestedPair = pairs.length === 1 ? pairs[0] : undefined;
   const suggestions = pairs.length > 0 && (
     <div className="bank-suggestions">
-      {pairs.length > 1 && (
+      {pairs.length === 1 ? (
+        <strong>
+          {t("These two bills add up to {amount}.", {
+            amount: money(remaining),
+          })}
+        </strong>
+      ) : (
         <strong>
           {t("Several pairs match. Check both references before saving.")}
         </strong>
@@ -1188,11 +1205,10 @@ export function Classification({
         preferred={row}
         suggestions={
           <>
-            {!b.expenses.some((e) => e.id === draft.expense.id)
-              ? suggestions
-              : null}
+            {isNewExpense ? suggestions : null}
             <ExpenseMatches
               compact
+              suggestedPair={isNewExpense ? suggestedPair : undefined}
               existing={existing}
               row={availableRow}
               propose={propose}
@@ -1398,8 +1414,12 @@ export function Classification({
         {mode === "bills" && pair && (
           <>
             {breakdown(pair)}
-            <strong>
-              {t("{amount} left to classify", { amount: money(0) })}
+            <strong role="status">
+              {t("Left after saving")} ·{" "}
+              {money(
+                remaining -
+                  pair.reduce((total, share) => total + share.amount, 0),
+              )}
             </strong>
             <DrawerActions>
               <button
@@ -1610,11 +1630,17 @@ export function Classification({
           />
         )}
         {mode === "link" && (
-          <ExpenseMatches
-            existing={existing}
-            row={availableRow}
-            propose={propose}
-          />
+          <>
+            {pairs.length > 0 && (
+              <strong>{t("Or choose an individual bill")}</strong>
+            )}
+            <ExpenseMatches
+              suggestedPair={suggestedPair}
+              existing={existing}
+              row={availableRow}
+              propose={propose}
+            />
+          </>
         )}
         {mode === "direct" &&
           !used &&

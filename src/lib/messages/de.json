@@ -1865,5 +1865,7 @@
   "Only the replacement can reuse the locked hours.": "Nur die Ersatzrechnung kann die gesperrten Stunden wiederverwenden.",
   "Reverse and create draft": "Stornieren und Entwurf erstellen",
   "Issue cancellation": "Stornorechnung ausstellen",
-  "Issue correction": "Korrektur ausstellen"
+  "Issue correction": "Korrektur ausstellen",
+  "These two bills add up to {amount}.": "Diese beiden Rechnungen ergeben zusammen {amount}.",
+  "Or choose an individual bill": "Oder wähle eine einzelne Rechnung aus"
 }
