@@ -1867,5 +1867,7 @@
   "Issue cancellation": "Stornorechnung ausstellen",
   "Issue correction": "Korrektur ausstellen",
   "These two bills add up to {amount}.": "Diese beiden Rechnungen ergeben zusammen {amount}.",
-  "Or choose an individual bill": "Oder wähle eine einzelne Rechnung aus"
+  "Or choose an individual bill": "Oder wähle eine einzelne Rechnung aus",
+  "This account name is already in use. Select an existing account or enter a different name.": "Dieser Kontoname ist bereits vergeben. Wähle ein vorhandenes Konto oder gib einen anderen Namen ein.",
+  "Use {account}": "{account} verwenden"
 }

@@ -14,6 +14,8 @@ export function coreWorkspace() {
   );
   d.businessProfile!.vatFrequency = "QUARTERLY";
   const doc = d.invoices[0].issued!;
+  d.bankAccounts![0].name = "Studio EUR";
+  for (const row of d.transactions!) row.account = "Studio EUR";
   const [credit, debit] = d.transactions!;
   d.transactions![3].description = "Grouped receipt";
   credit.reference = doc.number;
@@ -57,6 +59,43 @@ export async function checkCore(
       await row.getByRole("button", { name: label, exact: true }).click();
     }
   };
+  const account = initial.bankAccounts![0];
+  await button("Import CSV").click();
+  const picker = drawer.getByRole("combobox", {
+    name: t("Bank account"),
+    exact: true,
+  });
+  await picker.selectOption("add");
+  await drawer.getByLabel(t("Account name")).fill("Studio  EUR");
+  await drawer.locator('input[type="file"]').setInputFiles({
+    name: "example.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Buchungstag;Text;Betrag;Währung;ID\n10.12.2026;Services;-15,00;EUR;2",
+    ),
+  });
+  await drawer
+    .getByRole("combobox", { name: t("Description"), exact: true })
+    .selectOption("1");
+  assert.equal(await picker.inputValue(), "add");
+  assert.ok(await button("Review transactions").isDisabled());
+  await page
+    .getByRole("button", {
+      name: t("Use {account}", {
+        account: "Studio EUR · " + account.id.slice(0, 8) + " · EUR",
+      }),
+      exact: true,
+    })
+    .click();
+  assert.equal(await picker.inputValue(), account.id);
+  await button("Review transactions").click();
+  await drawer
+    .getByText(t("Duplicates skipped · {count}", { count: 1 }))
+    .waitFor();
+  assert.ok(await button("Import transactions").isDisabled());
+  await button("Cancel").click();
+  await drawer.waitFor({ state: "detached" });
+  assert.deepEqual(await snapshot(), initial);
   const reviewBills = () =>
     action("WP-4310 WP-4311", "Link to an existing expense");
   const money = (n: number) => formatRate(n, "EUR", locale, "symbol");

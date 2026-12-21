@@ -186,13 +186,17 @@ export default function StatementImport({
     ? name.trim()
     : (accounts.find((a) => a.id === selected)?.name ?? "");
   const names = accountLookup(accounts);
-  const collision = adding && names.has(accountKey(account));
+  const collisions = adding
+    ? accounts.filter((a) => accountKey(a.name) === accountKey(account))
+    : [];
   const currencies = new Map<string, Set<string>>();
   for (const row of transactions) {
     const codes = currencies.get(row.accountId!) ?? new Set<string>();
     codes.add(row.currencyCode);
     currencies.set(row.accountId!, codes);
   }
+  const accountLabel = ({ id, name }: BankAccount) =>
+    [name, id.slice(0, 8), ...(currencies.get(id) ?? [])].join(" · ");
   const [file, setFile] = useState<Statement>();
   const [mapping, setMapping] = useState<Mapping>();
   const [loading, setLoading] = useState(false);
@@ -230,7 +234,7 @@ export default function StatementImport({
     }
   }
   function review() {
-    if (!file || !mapping) return;
+    if (!file || !mapping || collisions.length) return;
     setBadRow(undefined);
     setError("");
     try {
@@ -328,10 +332,9 @@ export default function StatementImport({
                 onChange={(e) => setSelected(e.target.value)}
               >
                 <option value="">{t("Select…")}</option>
-                {accounts.map(({ id, name }) => (
-                  <option key={id} value={id}>
-                    {name} · {id.slice(0, 8)} ·{" "}
-                    {[...(currencies.get(id) ?? [])].join(", ")}
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {accountLabel(a)}
                   </option>
                 ))}
                 <option value="add">{t("Add account")}</option>
@@ -348,8 +351,24 @@ export default function StatementImport({
                 />
               </label>
             )}
-            {collision && (
-              <p role="alert">{t("Choose the exact bank account.")}</p>
+            {collisions.length > 0 && (
+              <div className="finance-stack">
+                <p role="alert">
+                  {t(
+                    "This account name is already in use. Select an existing account or enter a different name.",
+                  )}
+                </p>
+                {collisions.map((a) => (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    key={a.id}
+                    onClick={() => setSelected(a.id)}
+                  >
+                    {t("Use {account}", { account: accountLabel(a) })}
+                  </button>
+                ))}
+              </div>
             )}
             {[...names.values()].includes(null) && (
               <p>
@@ -618,7 +637,7 @@ export default function StatementImport({
             className="button primary"
             form="statement-form"
             disabled={
-              collision ||
+              collisions.length > 0 ||
               !file ||
               !account.trim() ||
               actions.busy ||
