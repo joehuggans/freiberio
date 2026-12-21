@@ -33,17 +33,10 @@ async function main() {
       assert.equal(response.status, 200);
       const html = await response.text();
       assert.ok(html.includes(`lang="${expected}"`));
-      assert.ok(
-        html.includes(
-          expected === "de" ? "Kostenlose Zeiterfassung" : "Free time tracking",
-        ),
-      );
-      assert.match(
-        html,
-        expected === "de"
-          ? /<title>[^<]*für Selbstständige in Deutschland<\/title>/
-          : /<title>[^<]*for freelancers in Germany<\/title>/,
-      );
+      const signIn = expected === "de" ? "Anmelden" : "Sign in";
+      assert.ok(html.includes(`<h1>${signIn}</h1>`));
+      assert.ok(html.includes(`<title>${signIn} · Freiberio</title>`));
+      assert.doesNotMatch(html, /auth-story|auth-features|open-source-link/);
       assert.ok(html.includes(expected === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey"));
     }
     const manifest = await (
