@@ -1850,5 +1850,6 @@
   "Review for refund or reassignment": "Erstattung oder Neuzuordnung prüfen",
   "Review both bills": "Beide Rechnungen prüfen",
   "Link both bills": "Beide Rechnungen verknüpfen",
-  "Several pairs match. Check both references before saving.": "Mehrere Paare passen. Prüfe vor dem Speichern beide Belegnummern."
+  "Several pairs match. Check both references before saving.": "Mehrere Paare passen. Prüfe vor dem Speichern beide Belegnummern.",
+  "{total} to finish · {open} unclassified, {partial} partial": "{total} offen · {open} ohne Zuordnung, {partial} teilweise zugeordnet"
 }

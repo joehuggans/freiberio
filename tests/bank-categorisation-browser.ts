@@ -102,6 +102,35 @@ export async function checkCategorisation(
   const original = await totals();
   const debit = row("Wolkenpost");
   await debit.waitFor();
+  if (narrow) {
+    for (const colorScheme of ["dark", "light"] as const) {
+      await page.emulateMedia({ colorScheme });
+      for (const size of [100, 125]) {
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size + "%";
+          window.scrollTo(0, 0);
+        }, size);
+        const rect = await page.locator(".bank-line").first().boundingBox();
+        assert.ok(
+          rect && rect.y >= 0 && rect.y + rect.height <= 800,
+          JSON.stringify(rect),
+        );
+        await fits();
+        console.log(
+          locale,
+          colorScheme,
+          size,
+          "first row bottom",
+          rect.y + rect.height,
+        );
+      }
+    }
+    await page.evaluate(() =>
+      document.documentElement.style.removeProperty("font-size"),
+    );
+    await page.emulateMedia({ colorScheme: "dark" });
+    if (process.env.BANK_TEST_LAYOUT) return;
+  }
   const search = page.getByLabel(t("Search transactions"), { exact: true });
   const sort = page.getByLabel(t("Sort by"), { exact: true });
   const line = debit.locator(".bank-line");
@@ -216,6 +245,8 @@ export async function checkCategorisation(
   await modal.waitFor({ state: "hidden" });
   assert.ok(await trigger.evaluate((el) => el === document.activeElement));
   assert.deepEqual(await snapshot(), initial);
+  if (narrow)
+    await page.locator('[aria-controls="bank-filters bank-order"]').click();
   await sort.selectOption("amount");
   await search.fill("ref-end");
   assert.equal(await table.locator("tbody").count(), 1);
@@ -559,9 +590,11 @@ export async function checkCategorisation(
   assert.equal((await snapshot()).ledger!.conversions.length, 0);
 
   await search.fill("Queue");
+  if (narrow && !(await sort.isVisible()))
+    await page.locator('[aria-controls="bank-filters bank-order"]').click();
   await page
     .getByLabel(t("Bank account"), { exact: true })
-    .selectOption("Demo");
+    .selectOption(initial.bankAccounts!.find((a) => a.name === "Demo")!.id);
   await page.getByLabel(t("Booking month")).selectOption("2026-12");
   await page.getByLabel(t("Filter by category")).selectOption("unclassified");
   await page.getByLabel(t("Sort by"), { exact: true }).selectOption("oldest");

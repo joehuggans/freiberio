@@ -5263,3 +5263,35 @@ html:has(.drawer[open]) {
     row-gap: 6px;
   }
 }
+
+.bank-toggles {display:none;}
+#bank-filters {display:contents;}
+@media (max-width: 820px) {
+  .bank-heading.page-heading {
+    flex-direction:row;
+    flex-wrap:wrap;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-bottom:12px;
+  }
+  .bank-heading.page-heading > .button {align-self:center;width:auto;}
+  .bank-work {gap:10px;}
+  .bank-toggles {display:flex;flex-wrap:wrap;gap:8px;}
+  .bank-toggles button {flex:1;min-height:44px;}
+  .bank-toggles [aria-expanded=true] {color:var(--accent-text);background:var(--accent-soft);}
+  .bank-work[data-summary=false] .bank-summary,
+  .bank-work[data-filters=false] #bank-filters,
+  .bank-work[data-filters=false] #bank-order,
+  .bank-work .home-card-heading small {display:none;}
+  .bank-work .bank-list {padding:14px;}
+  .bank-work .home-card-heading,.bank-work .bank-filters {margin-bottom:10px;}
+  .bank-work .bank-filters {grid-template-columns:minmax(0,1fr);}
+  .bank-work .bank-tools .finance-actions {width:100%;flex-wrap:wrap;gap:6px;}
+  .bank-work .bank-tools small {flex:1 1 9rem;}
+  .bank-work .bank-tools .button {white-space:normal;}
+}
+@media (min-width: 360px) and (max-width: 400px) {
+  .main-shell > .topbar {padding-inline:8px;gap:4px;}
+  .topbar .topbar-actions {gap:4px;}
+}

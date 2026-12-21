@@ -64,6 +64,7 @@ async function main() {
           ? [false]
           : [false, true];
     for (const [locale, narrow, shortcuts] of runs
+      .filter(([, narrow]) => !process.env.BANK_TEST_LAYOUT || narrow)
       .slice(0, process.env.BANK_TEST_MATRIX ? 4 : 2)
       .filter(
         ([locale]) =>
@@ -523,6 +524,8 @@ async function main() {
       await routeTo("/bank");
       await software.waitFor();
       assert.equal(saved.transactions[0].amountMinor, 175050);
+      if (narrow)
+        await page.locator('[aria-controls="bank-filters bank-order"]').click();
       await page
         .getByLabel(t("Filter by category"))
         .selectOption("unclassified");

@@ -206,7 +206,10 @@ export default function StatementImport({
   const resolved = preview && resolvedImport(preview, [...decisions.values()]);
   const indices = resolved ?? preview?.freshIndices ?? [];
   const [page, setPage] = useState(0);
-  useUnsavedChanges(!!file && !actions.busy, t("Discard unsaved changes?"));
+  useUnsavedChanges(
+    !!file && resolved?.length !== 0 && !actions.busy,
+    t("Discard unsaved changes?"),
+  );
   async function load(input?: File) {
     setError("");
     setBadRow(undefined);
