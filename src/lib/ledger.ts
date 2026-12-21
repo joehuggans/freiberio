@@ -237,7 +237,28 @@ export const emptyLedger = (): Ledger => ({
   documents: [],
   history: [],
 });
+// One payment per allocation keeps dates, tax review and unlinking independent.
+// A statement credit may fund several of these payments.
+export function invoiceBalances(ledger: Ledger | undefined) {
+  const totals = new Map<string, number>(),
+    offsets = new Map<string, number>();
+  for (const a of ledger?.allocations ?? []) {
+    if (a.kind !== "invoice") continue;
+    const before = totals.get(a.target) ?? 0;
+    offsets.set(a.paymentId, before);
+    totals.set(a.target, before + a.amount);
+  }
+  return {
+    before: (payment: string) => offsets.get(payment) ?? 0,
+    balance: (id: string, total: number) => {
+      const received = totals.get(id) ?? 0;
+      const outstanding = total - received;
+      return { received, outstanding, paid: outstanding === 0 };
+    },
+  };
+}
 export type SalesInvoice = {
+  due?: string;
   id: string;
   number: string;
   client: string;

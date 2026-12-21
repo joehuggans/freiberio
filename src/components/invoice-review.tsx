@@ -205,6 +205,17 @@ export function InvoiceReview({
                 : formatRate(invoice.totalMinor, invoice.currencyCode)}
             </strong>
           </div>
+          {issued && (
+            <p>
+              {t("Received amount")} ·{" "}
+              {formatRate(invoice.received ?? 0, invoice.currencyCode)} ·{" "}
+              {t("Outstanding")} ·{" "}
+              {formatRate(
+                invoice.outstanding ?? invoice.totalMinor!,
+                invoice.currencyCode,
+              )}
+            </p>
+          )}
           {issued ? (
             <p>
               {t(

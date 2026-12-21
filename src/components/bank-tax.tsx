@@ -2,6 +2,7 @@
 import { useState, useMemo, useId } from "react";
 import { directPreview, invoicePreview } from "@/lib/accounting";
 import {
+  invoiceBalances,
   directTypes,
   values,
   draftOf,
@@ -23,7 +24,7 @@ import {
 } from "@/lib/ledger";
 import { settlement, euros, type Valuation } from "@/lib/exchange";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
-import { type BankTransaction } from "@/lib/bank";
+import { parseInteractiveAmount, type BankTransaction } from "@/lib/bank";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
 import { ExpenseEditor } from "./expense-editor";
@@ -132,6 +133,7 @@ function RecordedSale({
       fxReviewed: reviewed,
     },
     row.currencyCode,
+    invoiceBalances(b).before(payment.id),
   );
   const changed =
     reviewed !== !!conversion.fxReviewed ||
@@ -172,7 +174,7 @@ function RecordedSale({
       }}
     >
       <strong>
-        {invoice.number} · {formatRate(invoice.total, invoice.currency)} ·{" "}
+        {invoice.number} · {formatRate(payment.amount, invoice.currency)} ·{" "}
         {t(conversion.confirmed && !changed ? "Confirmed" : "Needs review")}
       </strong>
       <div className="finance-grid">
@@ -343,10 +345,38 @@ function Incoming({ data, row, actions }: Props) {
   const formId = useId();
   const { t, formatRate } = useLanguage();
   const b = data.ledger;
-  const invoices = data.invoices.filter(
-    (i) =>
-      !b.allocations.some((a) => a.kind === "invoice" && a.target === i.id),
-  );
+  const { formatDay } = useLanguage();
+  const { balance } = invoiceBalances(b);
+  const invoices = data.invoices
+    .map((i) => ({ ...i, ...balance(i.id, i.total) }))
+    .filter((i) => i.outstanding > 0);
+  const available = row.amountMinor - (bankBalances(b).get(row.id) ?? 0);
+  const [inputs, setInputs] = useState<Map<string, string>>(new Map());
+  const parts = Array.from(inputs, ([invoiceId, value]) => ({
+    invoiceId,
+    amount: parseInteractiveAmount(value, "EUR") ?? 0,
+  }));
+  const left = available - parts.reduce((n, p) => n + p.amount, 0);
+  function add(key: string, reset = false) {
+    const next = reset ? new Map<string, string>() : new Map(inputs);
+    const due = invoices.find((i) => i.id === key)?.outstanding;
+    if (due)
+      next.set(
+        key,
+        (Math.min(due, reset ? available : Math.max(left, 0)) / 100).toFixed(2),
+      );
+    setInputs(next);
+  }
+  function label(i: (typeof invoices)[number]) {
+    return [
+      i.number,
+      i.client,
+      i.currency,
+      i.due && formatDay(i.due),
+      t("Outstanding"),
+      formatRate(i.outstanding, i.currency),
+    ].join(" · ");
+  }
   const [id, select] = useState(""),
     [date, setDate] = useState(row.date),
     [conversionDate, setDay] = useState(row.date);
@@ -373,13 +403,26 @@ function Incoming({ data, row, actions }: Props) {
       );
     } catch {}
   const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
-  const canMatch =
-    !!invoice &&
-    !actions.busy &&
-    !!date &&
-    (same || (conversionDate >= date && !!source.trim())) &&
-    result?.net === row.amountMinor &&
-    !conflicting;
+  const simple = same && row.currencyCode === "EUR" && !adjust && !row.original;
+  const canMatch = simple
+    ? !!date &&
+      !actions.busy &&
+      left >= 0 &&
+      parts.length > 0 &&
+      parts.every(
+        (p) =>
+          p.amount > 0 &&
+          p.amount <=
+            (invoices.find((i) => i.id === p.invoiceId)?.outstanding ?? 0),
+      )
+    : !!invoice &&
+      invoice.received === 0 &&
+      available === row.amountMinor &&
+      !actions.busy &&
+      !!date &&
+      (same || (conversionDate >= date && !!source.trim())) &&
+      result?.net === row.amountMinor &&
+      !conflicting;
   return (
     <form
       id={formId}
@@ -387,6 +430,14 @@ function Incoming({ data, row, actions }: Props) {
       onSubmit={(ev) => {
         ev.preventDefault();
         if (!invoice || !canMatch) return;
+        if (simple)
+          return void actions.save({
+            action: "allocate",
+            bankId: row.id,
+            date,
+            revision: b.revision,
+            parts,
+          });
         void actions.save({
           action: "receipt",
           revision: b.revision,
@@ -409,6 +460,7 @@ function Incoming({ data, row, actions }: Props) {
           value={id}
           onChange={(ev) => {
             select(ev.target.value);
+            add(ev.target.value, true);
             setFee(row.fee?.amount ?? 0);
             setRate(row.rate ?? "");
             setSource(row.rate ? row.account : "");
@@ -424,7 +476,7 @@ function Incoming({ data, row, actions }: Props) {
           <option value="">{t("Choose an outstanding issued invoice.")}</option>
           {invoices.map((i) => (
             <option key={i.id} value={i.id}>
-              {i.number} · {i.client} · {formatRate(i.total, i.currency)}
+              {label(i)}
             </option>
           ))}
         </select>
@@ -450,16 +502,82 @@ function Incoming({ data, row, actions }: Props) {
                 <strong>{formatRate(row.amountMinor, row.currencyCode)}</strong>
               </div>
               <div>
-                {t("Difference")}{" "}
+                {t(simple ? "Outstanding" : "Difference")}{" "}
                 <strong>
-                  {result
-                    ? formatRate(row.amountMinor - result.net, row.currencyCode)
-                    : "—"}
+                  {simple
+                    ? formatRate(invoice.outstanding, invoice.currency)
+                    : result
+                      ? formatRate(
+                          row.amountMinor - result.net,
+                          row.currencyCode,
+                        )
+                      : "—"}
                 </strong>
               </div>
             </div>
           </div>
-          {same && (
+          {simple && (
+            <>
+              {parts.map(({ invoiceId, amount }) => {
+                const bill = invoices.find((i) => i.id === invoiceId)!;
+                return (
+                  <div key={invoiceId} className="finance-item">
+                    <label>
+                      {label(bill)} · {t("Allocation")}
+                      <input
+                        required
+                        inputMode="decimal"
+                        value={inputs.get(invoiceId)}
+                        aria-invalid={!amount || amount > bill.outstanding}
+                        onChange={(e) =>
+                          setInputs(
+                            new Map(inputs).set(invoiceId, e.target.value),
+                          )
+                        }
+                      />
+                    </label>
+                    {(!amount || amount > bill.outstanding) && (
+                      <small role="alert">
+                        {t(
+                          "Check payment amounts, document links and classifications.",
+                        )}
+                      </small>
+                    )}
+                    {invoiceId !== id && (
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => {
+                          const next = new Map(inputs);
+                          next.delete(invoiceId);
+                          setInputs(next);
+                        }}
+                      >
+                        {t("Remove")}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              <label>
+                {t("Add another invoice")}
+                <select value="" onChange={(e) => add(e.target.value)}>
+                  <option value="">{t("Select…")}</option>
+                  {invoices
+                    .filter((i) => i.currency === "EUR" && !inputs.has(i.id))
+                    .map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {label(i)}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <strong role="status">
+                {t("Unallocated")} · {formatRate(left, "EUR")}
+              </strong>
+            </>
+          )}
+          {same && parts.length <= 1 && (
             <label className="inline-check">
               <input
                 type="checkbox"
@@ -553,11 +671,14 @@ function Incoming({ data, row, actions }: Props) {
               {t("Enter the source and a conversion date on or after payment.")}
             </small>
           )}
-          {result?.net !== row.amountMinor && (
-            <small className="posting-warning">
-              {t("The net payment must equal the bank credit.")}
-            </small>
-          )}
+          {!simple &&
+            (result?.net !== row.amountMinor ||
+              invoice.received > 0 ||
+              available !== row.amountMinor) && (
+              <small className="posting-warning">
+                {t("The net payment must equal the bank credit.")}
+              </small>
+            )}
           {conflicting && (
             <small className="posting-warning">
               {t(
@@ -797,7 +918,9 @@ export function Classification({
         save: (request, files) =>
           original.save(
             "action" in request &&
-              (request.action === "expense" || request.action === "receipt")
+              (request.action === "expense" ||
+                request.action === "receipt" ||
+                request.action === "allocate")
               ? { ...request, replacePersonal: replacing.id }
               : request,
             files,
@@ -1211,26 +1334,49 @@ export function Classification({
                   </button>
                 </div>
               ))}
-            {invoices.map((a) => {
-              const conversion = b.conversions.find(
-                (x) => x.paymentId === a.paymentId,
-              )!;
-              const i = data.invoices.find((i) => i.id === a.target)!;
-              return (
-                <RecordedSale
-                  key={a.id}
-                  invoice={i}
-                  data={data}
-                  row={row}
-                  actions={actions}
-                  conversion={conversion}
-                  unlink={() => {
-                    actions.guard(() => show("reverse"));
+            {invoices.length > 1 && (
+              <label>
+                {t("Select a payment")}
+                <select
+                  value={selected || invoices[0].paymentId}
+                  onChange={(e) => {
+                    const key = e.target.value;
+                    actions.guard(() => selectLink(key));
                   }}
-                  edit={(d) => actions.guard(() => edit(d))}
-                />
-              );
-            })}
+                >
+                  {invoices.map((a) => (
+                    <option key={a.paymentId} value={a.paymentId}>
+                      {data.invoices.find((i) => i.id === a.target)?.number} ·{" "}
+                      {formatCurrency(a.amount, row.currencyCode)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoices
+              .filter(
+                (a) => a.paymentId === (selected || invoices[0].paymentId),
+              )
+              .map((a) => {
+                const conversion = b.conversions.find(
+                  (x) => x.paymentId === a.paymentId,
+                )!;
+                const i = data.invoices.find((i) => i.id === a.target)!;
+                return (
+                  <RecordedSale
+                    key={a.id}
+                    invoice={i}
+                    data={data}
+                    row={row}
+                    actions={actions}
+                    conversion={conversion}
+                    unlink={() => {
+                      actions.guard(() => show("reverse"));
+                    }}
+                    edit={(d) => actions.guard(() => edit(d))}
+                  />
+                );
+              })}
             {outgoing && remaining > 0 && (
               <div className="finance-grid">
                 <button
@@ -1628,19 +1774,42 @@ export function Classification({
             matchId={selected}
           />
         )}
-        {mode === "reverse" &&
-          invoices.map((a) => (
-            <ReverseSale
-              key={a.id}
-              data={data}
-              row={row}
-              actions={actions}
-              invoice={data.invoices.find((i) => i.id === a.target)!}
-              conversion={b.conversions.find(
-                (x) => x.paymentId === a.paymentId,
-              )!}
-            />
-          ))}
+        {mode === "reverse" && (
+          <>
+            {invoices.length > 1 && (
+              <label>
+                {t("Select a payment")}
+                <select
+                  value={selected || invoices[0].paymentId}
+                  onChange={(e) => selectLink(e.target.value)}
+                >
+                  {invoices.map((a) => (
+                    <option key={a.paymentId} value={a.paymentId}>
+                      {data.invoices.find((i) => i.id === a.target)?.number} ·{" "}
+                      {formatCurrency(a.amount, row.currencyCode)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoices
+              .filter(
+                (a) => a.paymentId === (selected || invoices[0].paymentId),
+              )
+              .map((a) => (
+                <ReverseSale
+                  key={a.id}
+                  data={data}
+                  row={row}
+                  actions={actions}
+                  invoice={data.invoices.find((i) => i.id === a.target)!}
+                  conversion={b.conversions.find(
+                    (x) => x.paymentId === a.paymentId,
+                  )!}
+                />
+              ))}
+          </>
+        )}
         {actions.error && (
           <p role="alert" className="error-message">
             {errorText(actions.error)}

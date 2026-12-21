@@ -1,3 +1,4 @@
+import { invoiceBalances } from "../ledger";
 import { berlinDay } from "../invoice-number";
 import { prepareDocument, reviewSchema } from "../invoice-issue";
 import { z } from "zod";
@@ -14,13 +15,16 @@ import { calculateVat, vatRateInput } from "../vat";
 import { idSchema, invalid, nowISO } from "./workspace";
 
 export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
+  const { balance } = invoiceBalances(data.ledger);
   if (params.get("id")) {
     const invoice = data.invoices.find(
       (i) => i.id === idSchema.parse(params.get("id")),
     );
     if (!invoice) invalid("Invoice not found", 404);
     return {
-      invoice,
+      invoice: invoice.issued
+        ? { ...invoice, ...balance(invoice.id, invoice.totalMinor!) }
+        : invoice,
       context: {
         profile: data.businessProfile,
         customer: data.clients.find((c) => c.id === invoice.clientId),
@@ -101,11 +105,6 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     .parse(params.get("page") || 1);
   const q = params.get("q")?.trim().toLowerCase(),
     filter = params.get("status");
-  const paid = new Set(
-    data.ledger?.allocations
-      .filter((a) => a.kind === "invoice")
-      .map((a) => a.target),
-  );
   const today = berlinDay();
   const matches = data.invoices.filter(
     (i) =>
@@ -115,7 +114,9 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
         )) &&
       (!filter ||
         (filter === "past"
-          ? i.issued && !paid.has(i.id) && i.issued.due < today
+          ? i.issued &&
+            balance(i.id, i.totalMinor!).outstanding > 0 &&
+            i.issued.due < today
           : filter === "issued"
             ? !!i.issued
             : !i.issued)),
@@ -127,7 +128,7 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
           b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id),
       )
       .slice((page - 1) * 25, page * 25)
-      .map((i) => (paid.has(i.id) ? { ...i, paid: true } : i)),
+      .map((i) => (i.issued ? { ...i, ...balance(i.id, i.totalMinor!) } : i)),
     count: matches.length,
   };
 }

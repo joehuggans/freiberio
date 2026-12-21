@@ -164,7 +164,7 @@ export function ReverseSale({
   const cross = invoice.currency !== row.currencyCode;
   const income = c.valuations.find((v) => v.purpose === "income");
   const totals = settlement(
-    invoice.total,
+    payment.amount,
     invoice.currency,
     row.currencyCode,
     c.rate,
@@ -238,6 +238,7 @@ export function ReverseSale({
           onClick={() =>
             actions.save({
               action: "reverse",
+              paymentId: c.paymentId,
               bankId: row.id,
               revision: b.revision,
             })

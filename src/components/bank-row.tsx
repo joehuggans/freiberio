@@ -41,6 +41,7 @@ type State = {
   missing: boolean;
   direct?: Classification;
   invoice?: SalesInvoice;
+  invoices: SalesInvoice[];
   fee?: Expense;
   links: ExpenseLink[];
 };
@@ -152,6 +153,8 @@ export function BankRow({
       return links[0].categories.length > 1
         ? t("Multiple categories")
         : links[0].categories[0];
+    if (state.invoices.length > 1)
+      return t("{count} linked invoices", { count: state.invoices.length });
     if (invoice) return t("Business income");
     switch (direct?.kind) {
       case "transfer":
@@ -557,6 +560,11 @@ export function BankRow({
                     </span>
                   </div>
                 )}
+                {state.invoices.slice(1).map((i, n) => (
+                  <WorkspaceLink key={n} href={invoicePath(i.id)}>
+                    {i.number} · {i.client}
+                  </WorkspaceLink>
+                ))}
                 {fee && (
                   <div className="bank-share">
                     <div className="finance-total">

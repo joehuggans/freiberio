@@ -77,6 +77,8 @@ export type DraftLine = {
   sourceEntries: SourceEntry[];
 };
 export type DraftSummary = {
+  outstanding?: number;
+  received?: number;
   issued?: import("./invoice-issue").Issued;
   id: string;
   title: string;

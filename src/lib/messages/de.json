@@ -1813,5 +1813,11 @@
   "Choose the exact bank account.": "Wähle das passende vorhandene Bankkonto aus.",
   "Similar legacy names remain separate. Check the account identifier before importing.": "Ähnliche alte Kontonamen bleiben getrennt. Prüfe vor dem Import die Kontokennung.",
   "Imported {added} · skipped {skipped} · disputed {disputed}": "Importiert {added} · übersprungen {skipped} · strittig {disputed}",
-  "Disputed · {count}": "Strittig · {count}"
+  "Disputed · {count}": "Strittig · {count}",
+  "Outstanding": "Offen",
+  "Allocation": "Zuordnung",
+  "Add another invoice": "Weitere Rechnung hinzufügen",
+  "Unallocated": "Nicht zugeordnet",
+  "Select a payment": "Zahlung auswählen",
+  "{count} linked invoices": "{count} verknüpfte Rechnungen"
 }

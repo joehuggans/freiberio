@@ -620,6 +620,15 @@ export function Invoices({
                           invoice.currencyCode,
                         )}
                       </strong>
+                      {invoice.outstanding != null && (
+                        <small>
+                          {t("Outstanding")} ·{" "}
+                          {formatRate(
+                            invoice.outstanding,
+                            invoice.currencyCode,
+                          )}
+                        </small>
+                      )}
                       {invoice.totalMinor == null && (
                         <small>{t("Before VAT · VAT not set")}</small>
                       )}

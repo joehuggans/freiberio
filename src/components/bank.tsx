@@ -113,12 +113,14 @@ export function Bank({
       b.matches.filter((m) => pending.has(m.paymentId)).map((m) => m.bankId),
     );
     const invoices = new Map(data.invoices.map((i) => [i.id, i]));
-    const salesByRow = new Map<string, Finance["invoices"][number]>();
+    const salesByRow = new Map<string, Finance["invoices"]>();
     const feesByRow = new Map<string, Expense>();
     for (const match of b.matches) {
       const target = index.targets.get(match.paymentId)!;
       if (target.kind === "invoice") {
-        salesByRow.set(match.bankId, invoices.get(target.target)!);
+        const sales = salesByRow.get(match.bankId) ?? [];
+        sales.push(invoices.get(target.target)!);
+        salesByRow.set(match.bankId, sales);
         const feeId = feeIds.get(match.paymentId);
         if (feeId) feesByRow.set(match.bankId, expenses.get(feeId)!);
       }
@@ -142,7 +144,8 @@ export function Bank({
           {
             label,
             direct: c,
-            invoice: salesByRow.get(row.id),
+            invoices: salesByRow.get(row.id) ?? [],
+            invoice: salesByRow.get(row.id)?.[0],
             fee: feesByRow.get(row.id),
             links: linksByRow.get(row.id) ?? [],
             remaining,
@@ -214,7 +217,9 @@ export function Bank({
               row.counterparty ?? "",
               states.get(row.id)?.label ?? "",
               states.get(row.id)?.reference ?? "",
-              states.get(row.id)?.invoice?.number ?? "",
+              ...(states
+                .get(row.id)
+                ?.invoices.flatMap((i) => [i.number, i.client]) ?? []),
               states.get(row.id)?.invoice?.client ?? "",
               states.get(row.id)?.fee?.reference ?? "",
               states.get(row.id)?.fee?.supplier ?? "",

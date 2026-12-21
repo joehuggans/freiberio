@@ -6,7 +6,7 @@ import {
   type Field,
 } from "./accounting";
 import { parseInteractiveAmount } from "./bank";
-import type { Finance } from "./ledger";
+import { invoiceBalances, type Finance } from "./ledger";
 import { rules2026 as rules } from "./rules-2026";
 
 export type TaxFields = ReturnType<typeof summary>["fields"];
@@ -40,16 +40,12 @@ function vatTotals(entries: Field[], column: 0 | 1) {
 }
 
 export function invoiceCheckCount(data: Finance) {
-  const matched = new Set(
-    data.ledger.allocations
-      .filter((a) => a.kind === "invoice")
-      .map((a) => a.target),
-  );
+  const { balance } = invoiceBalances(data.ledger);
   return data.invoices.filter(
     (i) =>
       i.status === "REGULAR" &&
       (supported(i.date) || supported(i.serviceDate)) &&
-      !matched.has(i.id),
+      balance(i.id, i.total).outstanding > 0,
   ).length;
 }
 

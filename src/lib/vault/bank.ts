@@ -17,6 +17,7 @@ import {
   sameClassification,
   emptyLedger,
   bankBalances,
+  invoiceBalances,
   newExpense,
   documentSchema,
   draftOf,
@@ -99,6 +100,19 @@ const schema = z.discriminatedUnion("action", [
     revision,
   }),
   z.strictObject({
+    action: z.literal("allocate"),
+    revision,
+    bankId: id,
+    replacePersonal: id.optional(),
+    date: z.iso.date(),
+    parts: z
+      .array(
+        z.strictObject({ invoiceId: z.string(), amount: z.int().positive() }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z.strictObject({
     action: z.literal("receipt"),
     bankId: id,
     replacePersonal: id.optional(),
@@ -128,7 +142,12 @@ const schema = z.discriminatedUnion("action", [
     valuations: z.array(valuationSchema).max(2),
     revision,
   }),
-  z.strictObject({ action: z.literal("reverse"), bankId: id, revision }),
+  z.strictObject({
+    action: z.literal("reverse"),
+    bankId: id,
+    paymentId: id.optional(),
+    revision,
+  }),
 ]);
 const uuid = () => crypto.randomUUID();
 function archive(b: Ledger, record: string, action: string, before: unknown) {
@@ -253,7 +272,9 @@ function applyChange(
   const accounts = (data.bankAccounts ??= []);
   b.revision++;
   if (
-    (req.action === "expense" || req.action === "receipt") &&
+    (req.action === "expense" ||
+      req.action === "receipt" ||
+      req.action === "allocate") &&
     req.replacePersonal
   ) {
     const old = b.classifications.find(
@@ -502,6 +523,58 @@ function applyChange(
         return { ok: true, continueBank: split.id, revision: b.revision };
     }
   }
+  if (req.action === "allocate") {
+    const row = rows.find((r) => r.id === req.bankId);
+    if (!row || row.currencyCode !== "EUR" || row.fee?.amount || row.original)
+      invalid("Check payment amounts, document links and classifications.");
+    let remaining = row.amountMinor - (bankBalances(b).get(row.id) ?? 0);
+    const { balance } = invoiceBalances(b);
+    const invoices = new Map(finance(data).invoices.map((i) => [i.id, i]));
+    for (const { invoiceId, amount } of req.parts) {
+      const invoice = invoices.get(invoiceId);
+      if (
+        !invoice ||
+        invoice.currency !== "EUR" ||
+        amount > balance(invoiceId, invoice.total).outstanding ||
+        amount > remaining
+      )
+        invalid("Check payment amounts, document links and classifications.");
+      invoices.delete(invoiceId);
+      remaining -= amount;
+      const paymentId = uuid();
+      addPayment(b, invoiceId, "invoice", {
+        id: paymentId,
+        method: "bank",
+        currency: "EUR",
+        amount,
+        date: req.date,
+        links: [
+          {
+            id: uuid(),
+            paymentId,
+            bankId: row.id,
+            amount,
+            bankAmount: amount,
+            rate: "1",
+          },
+        ],
+      });
+      b.conversions.push({
+        id: uuid(),
+        paymentId,
+        feeExpense: null,
+        confirmed: false,
+        vatDate: null,
+        date: req.date,
+        rate: "1",
+        fee: 0,
+        feeCurrency: "EUR",
+        source: row.account,
+        valuations: [],
+      });
+    }
+    return { ok: true };
+  }
   if (req.action === "receipt") {
     const f = finance(data);
     const invoice = f.invoices.find((i) => i.id === req.invoiceId),
@@ -510,7 +583,8 @@ function applyChange(
       !invoice ||
       !row ||
       row.amountMinor <= 0 ||
-      b.allocations.some((a) => a.kind === "invoice" && a.target === invoice.id)
+      invoiceBalances(b).balance(invoice.id, invoice.total).outstanding !==
+        invoice.total
     )
       invalid("Choose an outstanding issued invoice.");
     const result = settlement(
@@ -604,7 +678,13 @@ function applyChange(
     c.valuations = req.valuations;
   }
   if (req.action === "reverse") {
-    const link = b.matches.find((m) => m.bankId === req.bankId);
+    const links = b.matches.filter(
+      (m) =>
+        m.bankId === req.bankId &&
+        (!req.paymentId || m.paymentId === req.paymentId),
+    );
+    if (links.length !== 1) invalid("Invalid request.");
+    const link = links[0];
     const c = b.conversions.find((a) => a.paymentId === link?.paymentId);
     if (!c) invalid("Invalid request.");
     const fee = b.expenses.find((e) => e.id === c.feeExpense);
@@ -621,6 +701,18 @@ function applyChange(
       payment: b.payments.find((p) => p.id === c.paymentId),
       fee: d,
     });
+    // Later instalments can acquire a different rounding cent after removal.
+    const pos = b.allocations.findIndex((a) => a.paymentId === c.paymentId);
+    const later = new Set(
+      b.allocations
+        .slice(pos + 1)
+        .filter(
+          (a) => a.kind === "invoice" && a.target === b.allocations[pos].target,
+        )
+        .map((a) => a.paymentId),
+    );
+    for (const sale of b.conversions)
+      if (later.has(sale.paymentId)) sale.confirmed = false;
     detach(b, new Set([c.paymentId, ...(d?.payments.map((p) => p.id) ?? [])]));
     b.expenses = b.expenses.filter((e) => e.id !== c.feeExpense);
     b.conversions = b.conversions.filter((x) => x.id !== c.id);
