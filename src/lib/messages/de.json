@@ -1847,5 +1847,8 @@
   "Edit details": "Angaben bearbeiten",
   "Corrected street address": "Berichtigte Straßenanschrift",
   "No amounts or payment links change.": "Beträge und Zahlungsverknüpfungen bleiben unverändert.",
-  "Review for refund or reassignment": "Erstattung oder Neuzuordnung prüfen"
+  "Review for refund or reassignment": "Erstattung oder Neuzuordnung prüfen",
+  "Review both bills": "Beide Rechnungen prüfen",
+  "Link both bills": "Beide Rechnungen verknüpfen",
+  "Several pairs match. Check both references before saving.": "Mehrere Paare passen. Prüfe vor dem Speichern beide Belegnummern."
 }

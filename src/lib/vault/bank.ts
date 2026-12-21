@@ -1,3 +1,4 @@
+import { billPairs } from "../bill-pairs";
 import { z } from "zod";
 import {
   accountLookup,
@@ -61,6 +62,20 @@ const schema = z.discriminatedUnion("action", [
       )
       .max(10000)
       .default([]),
+  }),
+  z.strictObject({
+    action: z.literal("bills"),
+    revision,
+    bankId: id,
+    parts: z
+      .array(
+        z.strictObject({
+          expenseId: id,
+          paymentId: id.nullable(),
+          amount: z.int().positive(),
+        }),
+      )
+      .length(2),
   }),
   z.strictObject({ action: z.literal("remove"), id, revision }),
   z.strictObject({ action: z.literal("undo"), token: id, revision }),
@@ -522,6 +537,54 @@ function applyChange(
       if (split)
         return { ok: true, continueBank: split.id, revision: b.revision };
     }
+  }
+  if (req.action === "bills") {
+    const row = rows.find((r) => r.id === req.bankId);
+    if (!row || row.amountMinor >= 0) invalid("Invalid request.");
+    const index = indexLedger(b);
+    const available = {
+      ...row,
+      amountMinor: row.amountMinor + (bankBalances(b).get(row.id) ?? 0),
+    };
+    const pair = billPairs(b.expenses.map(index.draft), available).find(
+      (pair) =>
+        pair.every(
+          (s, k) =>
+            s.expenseId === req.parts[k].expenseId &&
+            s.paymentId === req.parts[k].paymentId &&
+            s.amount === req.parts[k].amount,
+        ),
+    );
+    if (!pair)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    for (const share of pair) {
+      const e = b.expenses.find((e) => e.id === share.expenseId)!;
+      archive(b, e.id, "linkBills", index.draft(e));
+      const paymentId = share.paymentId ?? uuid(),
+        amount = share.amount;
+      const link = {
+        id: uuid(),
+        paymentId,
+        bankId: row.id,
+        amount,
+        bankAmount: amount,
+        rate: "1",
+      };
+      if (share.paymentId) b.matches.push(link);
+      else {
+        addPayment(b, e.id, "expense", {
+          id: paymentId,
+          method: "bank",
+          currency: e.currency,
+          amount,
+          date: row.date,
+          links: [link],
+        });
+        e.confirmed = false;
+        e.rule = null;
+      }
+    }
+    return { ok: true };
   }
   if (req.action === "allocate") {
     const row = rows.find((r) => r.id === req.bankId);

@@ -1,4 +1,5 @@
 "use client";
+import { billPairs, type BillShare } from "@/lib/bill-pairs";
 import { useState, useMemo, useId } from "react";
 import { directPreview, invoicePreview } from "@/lib/accounting";
 import {
@@ -938,7 +939,9 @@ export function Classification({
         ? "create"
         : "invoice"
       : workflow.mode;
+  const [pair, pickPair] = useState<BillShare[]>();
   const [mode, show] = useState<
+    | "bills"
     | "choose"
     | "link"
     | "direct"
@@ -1093,6 +1096,53 @@ export function Classification({
     );
     edit({ ...d, payments: [...d.payments, attach(p, row, remaining)] });
   }
+  const pairs = useMemo(
+    () => (!outgoing || replacing ? [] : billPairs(existing, availableRow)),
+    [existing, availableRow, outgoing, replacing],
+  );
+  function breakdown(parts: BillShare[]) {
+    return parts.map((part) => {
+      const e = b.expenses.find((e) => e.id === part.expenseId)!;
+      return (
+        <div key={e.id}>
+          {e.supplier} · {e.reference} · {formatDay(e.date)} ·{" "}
+          {formatRate(part.amount, e.currency)} ·{" "}
+          {t(
+            part.paymentId
+              ? "Link to recorded payment"
+              : "Create payment from transaction",
+          )}
+        </div>
+      );
+    });
+  }
+  const suggestions = pairs.length > 0 && (
+    <div className="bank-suggestions">
+      {pairs.length > 1 && (
+        <strong>
+          {t("Several pairs match. Check both references before saving.")}
+        </strong>
+      )}
+      {pairs.map((parts, k) => (
+        <div className="finance-stack" key={k}>
+          {breakdown(parts)}
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() =>
+              actions.guard(() => {
+                edit(undefined);
+                pickPair(parts);
+                show("bills");
+              })
+            }
+          >
+            {t("Review both bills")}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
   if (draft)
     return (
       <ExpenseEditor
@@ -1102,12 +1152,17 @@ export function Classification({
         actions={actions}
         preferred={row}
         suggestions={
-          <ExpenseMatches
-            compact
-            existing={existing}
-            row={availableRow}
-            propose={propose}
-          />
+          <>
+            {!b.expenses.some((e) => e.id === draft.expense.id)
+              ? suggestions
+              : null}
+            <ExpenseMatches
+              compact
+              existing={existing}
+              row={availableRow}
+              propose={propose}
+            />
+          </>
         }
       />
     );
@@ -1181,6 +1236,7 @@ export function Classification({
     </SplitSummary>
   );
   function title() {
+    if (mode === "bills") return t("Review both bills");
     if (mode === "remove") return t("Remove transaction");
     if (mode === "clear")
       return t(mixed ? "Remove personal allocation" : "Clear classification");
@@ -1293,6 +1349,32 @@ export function Classification({
         )}
         {replacing && (
           <small>{t("Saving will replace the personal classification.")}</small>
+        )}
+        {(mode === "choose" || mode === "link") && suggestions}
+        {mode === "bills" && pair && (
+          <>
+            {breakdown(pair)}
+            <strong>
+              {t("{amount} left to classify", { amount: money(0) })}
+            </strong>
+            <DrawerActions>
+              <button
+                type="button"
+                className="button primary"
+                disabled={actions.busy}
+                onClick={() =>
+                  actions.save({
+                    action: "bills",
+                    revision: b.revision,
+                    bankId: row.id,
+                    parts: pair,
+                  })
+                }
+              >
+                {t("Link both bills")}
+              </button>
+            </DrawerActions>
+          </>
         )}
         {mode === "choose" && (
           <>
