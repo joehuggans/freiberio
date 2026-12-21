@@ -14,7 +14,7 @@ import type { TaxSource } from "@/lib/accounting";
 import type { Message } from "@/lib/i18n";
 import { Classification, type BankWorkflow } from "./bank-tax";
 import { ExpenseEditor, type ExpenseSection } from "./expense-editor";
-import { Dialog } from "./dialog";
+import { Dialog, DiscardChanges } from "./dialog";
 import { useFinance } from "./finance-controls";
 import { useLanguage } from "./language-provider";
 
@@ -34,7 +34,7 @@ export function useFinanceDialogs(
   refresh: () => Promise<void>,
   onClose?: (saved: boolean, result?: BankSaveResult) => void,
 ) {
-  const { t, errorText, formatRate } = useLanguage();
+  const { t, errorText, formatRate, formatCurrency } = useLanguage();
 
   const [draft, setDraft] = useState<{
     data: Finance;
@@ -368,7 +368,24 @@ export function useFinanceDialogs(
     dialog: (dialog || actions.discard) && (
       <>
         {dialog}
-        {actions.discard}
+        {actions.discard && (
+          <DiscardChanges {...actions.discard}>
+            {row && row.amountMinor > 0 && bank?.workflow.mode !== "direct" && (
+              <p>
+                {t(
+                  "If you discard these changes, {amount} will remain available.",
+                  {
+                    amount: formatCurrency(
+                      row.amountMinor -
+                        (bankBalances(data.ledger).get(row.id) ?? 0),
+                      row.currencyCode,
+                    ),
+                  },
+                )}
+              </p>
+            )}
+          </DiscardChanges>
+        )}
       </>
     ),
     actions: {

@@ -1847,5 +1847,11 @@
   "Check VAT timing for {count} outstanding invoices.": "Prüfe den Umsatzsteuerzeitpunkt für {count} offene Rechnungen.",
   "Review matching credit": "Passende Gutschrift prüfen",
   "Choose a bank credit": "Bankgutschrift auswählen",
-  "Available balance": "Verfügbarer Betrag"
+  "Available balance": "Verfügbarer Betrag",
+  "Left after saving": "Nach dem Speichern übrig",
+  "Available before this match": "Vor dieser Zuordnung verfügbar",
+  "Enter a positive amount.": "Gib einen positiven Betrag ein.",
+  "{excess} over the available amount. Maximum {maximum}.": "{excess} über dem verfügbaren Betrag. Maximal {maximum}.",
+  "{excess} over the outstanding balance. Maximum {maximum}.": "{excess} über dem offenen Betrag. Maximal {maximum}.",
+  "If you discard these changes, {amount} will remain available.": "Wenn du diese Änderungen verwirfst, bleiben {amount} verfügbar."
 }

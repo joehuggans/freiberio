@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { translator, type Locale, type Message } from "../src/lib/i18n";
+import { formatRate } from "../src/lib/billing";
 import { newExpense } from "../src/lib/ledger";
 import { receivables } from "./fixtures/receivables";
 
@@ -33,9 +34,9 @@ export async function checkCore(
   const drawer = page.locator("dialog.drawer");
   const initial = await snapshot(),
     i = initial.invoices[0];
-  const reviewBills = async () => {
-    const row = page.locator(".bank-row").filter({ hasText: "Wolkenpost" });
-    const label = t("Link to an existing expense");
+  const action = async (text: string, key: Message) => {
+    const row = page.locator(".bank-row").filter({ hasText: text });
+    const label = t(key);
     if (page.viewportSize()!.width < 500) {
       await row.locator(".bank-action-toggle").click();
       await row
@@ -48,6 +49,7 @@ export async function checkCore(
       await row.getByRole("button", { name: label, exact: true }).click();
     }
   };
+  const reviewBills = () => action("Wolkenpost", "Link to an existing expense");
   await reviewBills();
   await button("Review both bills").click();
   await button("Cancel").click();
@@ -60,6 +62,70 @@ export async function checkCore(
   assert.equal((await snapshot()).ledger!.matches.length, 2);
   await button("Undo").click();
   await page.locator(".finance-feedback").waitFor({ state: "hidden" });
+  const money = (n: number) => formatRate(n, "EUR", locale, "symbol");
+  const after = async (n: number) => {
+    await drawer
+      .getByText(t("Left after saving") + " · " + money(n), { exact: true })
+      .waitFor();
+    assert.equal(await drawer.locator(".remainder-note").count(), 0);
+  };
+  const credit = i.issued!.number;
+  const match = async () => {
+    await action(credit, "Match invoice");
+    await drawer
+      .getByLabel(t("Issued invoice"))
+      .selectOption(i.id);
+  };
+  const amount = drawer.locator('input[inputmode="decimal"]');
+  const savePayment = async () => {
+    await drawer
+      .getByRole("button", { name: t("Match invoice"), exact: true })
+      .click();
+    await drawer.waitFor({ state: "detached" });
+  };
+  await match();
+  await after(0);
+  assert.equal(await drawer.getByLabel(t("Add another invoice")).count(), 0);
+  for (const value of ["565.26", "0", ""]) {
+    await amount.fill(value);
+    const error =
+      value === "565.26"
+        ? t("{excess} over the available amount. Maximum {maximum}.", {
+            excess: money(1),
+            maximum: money(56525),
+          })
+        : t("Enter a positive amount.");
+    await drawer.getByText(error, { exact: true }).waitFor();
+    assert.equal(await drawer.getByRole("status").count(), 0);
+    assert.ok(
+      await drawer
+        .getByRole("button", { name: t("Match invoice"), exact: true })
+        .isDisabled(),
+    );
+  }
+  await amount.fill("238,00");
+  await after(32725);
+  await savePayment();
+  assert.equal((await snapshot()).ledger!.allocations[0].amount, 23800);
+  await match();
+  await after(0);
+  await amount.fill("100");
+  await after(22725);
+  await button("Cancel").click();
+  await page
+    .getByText(
+      t("If you discard these changes, {amount} will remain available.", {
+        amount: money(32725),
+      }),
+    )
+    .waitFor();
+  await button("Discard changes").click();
+  await drawer.waitFor({ state: "detached" });
+  await action(credit, "Unlink invoice");
+  await after(56525);
+  await button("Reverse payment and linked fee").click();
+  await drawer.waitFor({ state: "detached" });
+  assert.equal((await snapshot()).ledger!.allocations.length, 0);
   await routeTo("/taxes");
   const period = page.getByLabel(t("VAT period"), { exact: true });
   await period.selectOption("Q2");

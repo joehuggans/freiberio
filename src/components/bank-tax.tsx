@@ -349,9 +349,8 @@ function Incoming({
   initialId,
 }: Props & { initialId?: string }) {
   const formId = useId();
-  const { t, formatRate } = useLanguage();
+  const { t, formatRate, formatDay, formatCurrency } = useLanguage();
   const b = data.ledger;
-  const { formatDay } = useLanguage();
   const { balance } = invoiceBalances(b);
   const invoices = data.invoices
     .map((i) => ({ ...i, ...balance(i.id, i.total) }))
@@ -420,17 +419,20 @@ function Incoming({
     } catch {}
   const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
   const simple = same && row.currencyCode === "EUR" && !adjust && !row.original;
+  const others = invoices.filter(
+    (i) => i.currency === "EUR" && !inputs.has(i.id),
+  );
+  const validParts =
+    left >= 0 &&
+    parts.length > 0 &&
+    parts.every(
+      (p) =>
+        p.amount > 0 &&
+        p.amount <=
+          (invoices.find((i) => i.id === p.invoiceId)?.outstanding ?? 0),
+    );
   const canMatch = simple
-    ? !!date &&
-      !actions.busy &&
-      left >= 0 &&
-      parts.length > 0 &&
-      parts.every(
-        (p) =>
-          p.amount > 0 &&
-          p.amount <=
-            (invoices.find((i) => i.id === p.invoiceId)?.outstanding ?? 0),
-      )
+    ? !!date && !actions.busy && validParts
     : !!invoice &&
       invoice.received === 0 &&
       available === row.amountMinor &&
@@ -513,10 +515,7 @@ function Incoming({
                 {t("Invoice amount")}{" "}
                 <strong>{formatRate(invoice.total, invoice.currency)}</strong>
               </div>
-              <div>
-                {t("Received amount")}{" "}
-                <strong>{formatRate(row.amountMinor, row.currencyCode)}</strong>
-              </div>
+
               <div>
                 {t(simple ? "Outstanding" : "Difference")}{" "}
                 <strong>
@@ -536,6 +535,22 @@ function Incoming({
             <>
               {parts.map(({ invoiceId, amount }) => {
                 const bill = invoices.find((i) => i.id === invoiceId)!;
+                const availableForBill = Math.max(0, left + amount);
+                const maximum = Math.min(availableForBill, bill.outstanding);
+                const error = !amount
+                  ? t("Enter a positive amount.")
+                  : amount > maximum
+                    ? t(
+                        maximum === availableForBill
+                          ? "{excess} over the available amount. Maximum {maximum}."
+                          : "{excess} over the outstanding balance. Maximum {maximum}.",
+                        {
+                          excess: formatCurrency(amount - maximum, "EUR"),
+                          maximum: formatCurrency(maximum, "EUR"),
+                        },
+                      )
+                    : undefined;
+                const errorId = formId + "-" + invoiceId;
                 return (
                   <div key={invoiceId} className="finance-item">
                     <label>
@@ -544,7 +559,8 @@ function Incoming({
                         required
                         inputMode="decimal"
                         value={inputs.get(invoiceId)}
-                        aria-invalid={!amount || amount > bill.outstanding}
+                        aria-invalid={!!error}
+                        aria-describedby={error ? errorId : undefined}
                         onChange={(e) =>
                           setInputs(
                             new Map(inputs).set(invoiceId, e.target.value),
@@ -552,11 +568,9 @@ function Incoming({
                         }
                       />
                     </label>
-                    {(!amount || amount > bill.outstanding) && (
-                      <small role="alert">
-                        {t(
-                          "Check payment amounts, document links and classifications.",
-                        )}
+                    {error && (
+                      <small id={errorId} role="alert">
+                        {error}
                       </small>
                     )}
                     {invoiceId !== id && (
@@ -575,22 +589,24 @@ function Incoming({
                   </div>
                 );
               })}
-              <label>
-                {t("Add another invoice")}
-                <select value="" onChange={(e) => add(e.target.value)}>
-                  <option value="">{t("Select…")}</option>
-                  {invoices
-                    .filter((i) => i.currency === "EUR" && !inputs.has(i.id))
-                    .map((i) => (
+              {others.length > 0 && (
+                <label>
+                  {t("Add another invoice")}
+                  <select value="" onChange={(e) => add(e.target.value)}>
+                    <option value="">{t("Select…")}</option>
+                    {others.map((i) => (
                       <option key={i.id} value={i.id}>
                         {label(i)}
                       </option>
                     ))}
-                </select>
-              </label>
-              <strong role="status">
-                {t("Unallocated")} · {formatRate(left, "EUR")}
-              </strong>
+                  </select>
+                </label>
+              )}
+              {validParts && (
+                <strong role="status">
+                  {t("Left after saving")} · {formatCurrency(left, "EUR")}
+                </strong>
+              )}
             </>
           )}
           {same && parts.length <= 1 && (
@@ -1022,6 +1038,7 @@ export function Classification({
     validAmount && entry.amount > 0 && (!personal || entry.amount <= maximum);
   const preview = valid ? directPreview(entry, row, entry.status) : null;
   const preserved = !!c?.confirmed && !edited && valid;
+  const matching = mode === "invoice" || mode === "reverse" || mode === "bills";
   const money = (value: number) => formatCurrency(value, row.currencyCode);
   const personalEffect =
     c?.kind === "personal" && outgoing
@@ -1306,7 +1323,10 @@ export function Classification({
             )}
           {mode !== "direct" &&
             !(mode === "choose" && invoices.length) &&
-            (remaining > 0 && (continuing || !!used) ? (
+            (!matching &&
+            mode !== "unlink" &&
+            remaining > 0 &&
+            (continuing || !!used) ? (
               <>
                 {!split && (
                   <small className="remainder-note">
@@ -1330,7 +1350,7 @@ export function Classification({
       }
     >
       <div className="bank-form finance-stack">
-        {split && mode !== "clear" ? (
+        {split && mode !== "clear" && !matching ? (
           mode !== "direct" && summary
         ) : (
           <div className="bank-detail finance-stack">
@@ -1343,11 +1363,17 @@ export function Classification({
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {remaining > 0 && (
+            {matching ? (
               <span>
-                {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
-                {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+                {t("Available before this match")} · {money(remaining)}
               </span>
+            ) : (
+              remaining > 0 && (
+                <span>
+                  {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
+                  {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+                </span>
+              )
             )}
             {row.original && (
               <span>
@@ -1903,6 +1929,7 @@ export function Classification({
               .map((a) => (
                 <ReverseSale
                   key={a.id}
+                  available={remaining}
                   data={data}
                   row={row}
                   actions={actions}

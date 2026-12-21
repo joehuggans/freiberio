@@ -23,7 +23,9 @@ export async function exitDrawer(ref: DrawerRef, leave: () => void) {
   dialog.inert = true;
   const transitions = dialog.getAnimations();
   if (transitions.length)
-    await Promise.allSettled(transitions.map((animation) => animation.finished));
+    await Promise.allSettled(
+      transitions.map((animation) => animation.finished),
+    );
   if (ref.current === dialog && dialog.open) leave();
 }
 
@@ -158,5 +160,35 @@ export function Dialog({
         children
       )}
     </dialog>
+  );
+}
+
+export function DiscardChanges({
+  onKeep,
+  onDiscard,
+  children,
+}: {
+  onKeep: () => void;
+  onDiscard: () => void;
+  children?: React.ReactNode;
+}) {
+  const { t } = useLanguage();
+  return (
+    <Dialog title={t("Discard changes?")} onClose={onKeep}>
+      {children}
+      <div className="modal-footer">
+        <button
+          type="button"
+          className="button secondary"
+          data-initial-focus
+          onClick={onKeep}
+        >
+          {t("Keep editing")}
+        </button>
+        <button type="button" className="button danger" onClick={onDiscard}>
+          {t("Discard changes")}
+        </button>
+      </div>
+    </Dialog>
   );
 }

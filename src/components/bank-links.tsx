@@ -146,15 +146,24 @@ export function PaymentChoice({
 }
 
 export function ReverseSale({
+  available,
   data,
   row,
   actions,
   invoice,
   conversion: c,
-}: Props & { invoice: SalesInvoice; conversion: Conversion }) {
-  const { t, formatDay, formatRate, dateLocale } = useLanguage();
+}: Props & {
+  invoice: SalesInvoice;
+  conversion: Conversion;
+  available: number;
+}) {
+  const { t, formatDay, formatRate, formatCurrency, dateLocale } =
+    useLanguage();
   const b = data.ledger;
   const payment = b.payments.find((p) => p.id === c.paymentId)!;
+  const released = b.matches.find(
+    (m) => m.bankId === row.id && m.paymentId === c.paymentId,
+  )!.bankAmount;
   const amount = formatRate(payment.amount, payment.currency);
   const related = new Set(
     b.classifications
@@ -222,6 +231,10 @@ export function ReverseSale({
           { amount },
         )}
       </div>
+      <strong role="status">
+        {t("Left after saving")} ·{" "}
+        {formatCurrency(available + released, row.currencyCode)}
+      </strong>
       {data.rows
         .filter((r) => related.has(r.id))
         .map((r) => (
