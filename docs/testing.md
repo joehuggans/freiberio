@@ -84,7 +84,7 @@ Save a workspace with attachments, lock it, reopen it and restore a portable enc
 
 Run the following checks on the host against the local DDEV site.
 
-- `BANK_TEST_MATRIX=1 BANK_TEST_CORE=1 node --import tsx tests/bank-browser.ts` checks a two-bill recommendation, cancellation and Undo, invoice review from Taxes, the matching drawer, Back and Forward navigation, and a paid cancellation.
+- `BANK_TEST_MATRIX=1 BANK_TEST_CORE=1 node --import tsx tests/bank-browser.ts` checks two-bill suggestions, partial and grouped receipts, selective unlink and Undo, invoice review from Taxes, and Back and Forward navigation. It tests correction dismissal and issuance, paid cancellation on desktop, replacement drafts on mobile, downloaded PDF text (requires Poppler’s `pdftotext`) and encrypted restore.
 - `BANK_TEST_MATRIX=1 BANK_TEST_SHORTCUTS=1 BANK_TEST_LAYOUT=1 node --import tsx tests/bank-browser.ts` measures the first complete mobile transaction in both languages and themes at normal and enlarged text sizes.
 
 Unit tests cover account upgrades, partial and grouped receipts, tax rounding, selective unlinking, stale changes, replacement drafts and encrypted backup round trips with receipts. The invoice tests check PDF generation and preservation of original content. They do not establish format compliance.

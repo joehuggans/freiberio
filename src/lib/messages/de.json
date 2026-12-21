@@ -1859,5 +1859,11 @@
   "The invoice stays cancelled. The credit to resolve decreases by {amount}.": "Die Rechnung bleibt storniert. Das zu klärende Guthaben sinkt um {amount}.",
   "The issued invoice stays unchanged. {amount} becomes outstanding again.": "Die ausgestellte Rechnung bleibt unverändert. {amount} sind wieder offen.",
   "The linked fee will also be removed.": "Die verknüpfte Gebühr wird ebenfalls entfernt.",
-  "This also removes the currency conversion and any related links.": "Auch die Währungsumrechnung und zugehörige Verknüpfungen werden entfernt."
+  "This also removes the currency conversion and any related links.": "Auch die Währungsumrechnung und zugehörige Verknüpfungen werden entfernt.",
+  "This cancels the invoice without creating a replacement draft.": "Die Rechnung wird storniert. Es wird kein Ersatzentwurf erstellt.",
+  "This reverses the invoice and creates a prefilled replacement draft.": "Die Rechnung wird storniert und ein vorausgefüllter Ersatzentwurf erstellt.",
+  "Only the replacement can reuse the locked hours.": "Nur die Ersatzrechnung kann die gesperrten Stunden wiederverwenden.",
+  "Reverse and create draft": "Stornieren und Entwurf erstellen",
+  "Issue cancellation": "Stornorechnung ausstellen",
+  "Issue correction": "Korrektur ausstellen"
 }

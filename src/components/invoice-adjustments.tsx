@@ -6,7 +6,7 @@ import { workspaceRequest } from "@/lib/vault/client";
 import { invoicePath } from "@/lib/routes";
 import { useLanguage } from "./language-provider";
 import { WorkspaceLink, useUnsavedChanges } from "./navigation";
-import { Dialog, DrawerActions, exitDrawer } from "./dialog";
+import { Dialog, DiscardChanges, DrawerActions, exitDrawer } from "./dialog";
 
 type RecordView = { invoice: DraftInvoice; context: ReviewContext };
 export function InvoiceAdjustments({
@@ -27,7 +27,9 @@ export function InvoiceAdjustments({
   const original = invoice.issued!;
   const history = invoice.adjustments ?? [];
   const tracked = invoice.lines.some((l) => l.sourceEntries.length);
-  const dirty = !!kind && !!(reason || address || reuse);
+  const [discard, setDiscard] = useState(false);
+  const dirty =
+    !!kind && !!(reason || address || reuse || preview || kind === "replace");
   useUnsavedChanges(dirty && !busy, t("Discard unsaved changes?"));
   useEffect(() => {
     if (location.hash.startsWith("#adjust-"))
@@ -43,8 +45,9 @@ export function InvoiceAdjustments({
     setError("");
   }
   function close() {
-    if (!busy && (!dirty || window.confirm(t("Discard unsaved changes?"))))
-      void exitDrawer(drawer, reset);
+    if (busy) return;
+    if (dirty) setDiscard(true);
+    else void exitDrawer(drawer, reset);
   }
   async function pdf(a: Adjustment, draft: boolean) {
     const { renderInvoice } = await import("@/lib/invoice-pdf");
@@ -222,6 +225,22 @@ export function InvoiceAdjustments({
             {preview ? (
               <>
                 {details(preview)}
+                {preview.kind === "cancel" && (
+                  <p>
+                    {t(
+                      "This cancels the invoice without creating a replacement draft.",
+                    )}
+                  </p>
+                )}
+                {preview.kind === "replace" && (
+                  <p>
+                    {t(
+                      "This reverses the invoice and creates a prefilled replacement draft.",
+                    )}{" "}
+                    {tracked &&
+                      t("Only the replacement can reuse the locked hours.")}
+                  </p>
+                )}
                 <button
                   type="button"
                   className="button secondary"
@@ -333,11 +352,28 @@ export function InvoiceAdjustments({
                 disabled={busy || (!!preview && !verified)}
                 className="button primary"
               >
-                {t(preview ? "Issue document" : "Review document")}
+                {t(
+                  !preview
+                    ? "Review document"
+                    : preview.kind === "replace"
+                      ? "Reverse and create draft"
+                      : preview.kind === "cancel"
+                        ? "Issue cancellation"
+                        : "Issue correction",
+                )}
               </button>
             </DrawerActions>
           </form>
         </Dialog>
+      )}
+      {discard && (
+        <DiscardChanges
+          onKeep={() => setDiscard(false)}
+          onDiscard={() => {
+            setDiscard(false);
+            void exitDrawer(drawer, reset);
+          }}
+        />
       )}
     </section>
   );

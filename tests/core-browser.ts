@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFile } from "node:fs/promises";
 import type { Page } from "playwright-core";
 import { translator, type Locale, type Message } from "../src/lib/i18n";
 import { formatRate } from "../src/lib/billing";
@@ -253,18 +255,134 @@ export async function checkCore(
     .locator("summary")
     .filter({ hasText: t("More actions") })
     .click();
-  await button("Cancel invoice").click();
-  await drawer.getByLabel(t("Reason")).fill("Order withdrawn");
-  await button("Review document").click();
-  await drawer.getByRole("checkbox").check();
-  await button("Issue document").click();
+  const reason = drawer.getByLabel(t("Reason"));
+  const street = drawer.getByLabel(t("Corrected street address"));
+  const choice = drawer.getByRole("combobox");
+  const keep = async () => {
+    await button("Keep editing").click();
+    await drawer.waitFor();
+  };
+  const review = async () => {
+    await button("Review document").click();
+    await button("Edit details").waitFor();
+  };
+  const close = () =>
+    drawer.getByRole("button", { name: t("Close dialog") }).click();
+  const accept = async (label: Message) => {
+    assert.ok(await button(label).isDisabled());
+    await drawer.getByRole("checkbox").check();
+    await button(label).click();
+    await drawer.waitFor({ state: "detached" });
+    const doc = (await snapshot()).ledger!.adjustments!.at(-1)!;
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.locator("#adjust-" + doc.id + " button").click(),
+    ]);
+    const text = execFileSync("pdftotext", [await download.path(), "-"], {
+      encoding: "utf8",
+    }).replace(/\s+/g, " ");
+    for (const field of [
+      doc.number,
+      doc.originalNumber,
+      doc.title,
+      doc.reason,
+      doc.kind === "details" ? doc.address : "-565.25",
+    ])
+      assert.ok(text.includes(field), field);
+  };
+  const narrow = page.viewportSize()!.width < 500;
+  await button("Correct invoice").click();
+  await close();
   await drawer.waitFor({ state: "detached" });
+  await button("Correct invoice").click();
+  await street.fill("Example Lane 23");
+  await reason.fill("Street updated");
+  await button("Cancel").click();
+  await keep();
+  assert.equal(await street.inputValue(), "Example Lane 23");
+  await page.keyboard.press("Escape");
+  await keep();
+  assert.equal(await reason.inputValue(), "Street updated");
+  await review();
+  await button("Edit details").click();
+  await choice.selectOption("replace");
+  await drawer.getByRole("checkbox").check();
+  await review();
+  await button("Reverse and create draft").waitFor();
+  await close();
+  await keep();
+  if (!narrow) {
+    await page.mouse.click(10, 100);
+    await keep();
+  }
+  await button("Edit details").click();
+  assert.ok(await drawer.getByRole("checkbox").isChecked());
+  assert.equal(await reason.inputValue(), "Street updated");
+  await choice.selectOption("details");
+  assert.equal(await street.inputValue(), "Example Lane 23");
+  await review();
+  await page.keyboard.press("Escape");
+  await button("Discard changes").click();
+  await drawer.waitFor({ state: "detached" });
+  await button("Correct invoice").click();
+  assert.equal(await street.inputValue(), "");
+  await street.fill("Example Lane 23");
+  await reason.fill("Street updated");
+  await review();
+  await accept("Issue correction");
+  assert.deepEqual((await snapshot()).invoices, initial.invoices);
+  assert.equal((await allocations(0))[0].amount, 56525);
+  if (narrow) {
+    await button("Correct invoice").click();
+    await choice.selectOption("replace");
+    await drawer.getByRole("checkbox").check();
+  } else await button("Cancel invoice").click();
+  await reason.fill(narrow ? "Pricing error" : "Order withdrawn");
+  await review();
+  await accept(narrow ? "Reverse and create draft" : "Issue cancellation");
   const final = await snapshot();
-  assert.equal(final.ledger!.adjustments?.length, 1);
-  assert.deepEqual(final.invoices, initial.invoices);
+  assert.equal(final.ledger!.adjustments?.length, 2);
+  assert.equal(final.invoices.length, initial.invoices.length + Number(narrow));
+  if (narrow) {
+    const draft = final.invoices.at(-1)!;
+    assert.equal(draft.replacementOf, i.id);
+    assert.ok(!draft.issued);
+    assert.deepEqual(draft.lines[0].sourceEntries, i.lines[0].sourceEntries);
+  }
+  assert.deepEqual(
+    final.invoices.slice(0, initial.invoices.length),
+    initial.invoices,
+  );
   assert.deepEqual(final.entries, initial.entries);
   assert.equal((await allocations(0))[0].amount, 56525);
   await page
     .getByText(t("Review for refund or reassignment"), { exact: false })
     .waitFor();
+  await routeTo("/backups");
+  const [backup] = await Promise.all([
+    page.waitForEvent("download"),
+    button("Download encrypted backup").click(),
+  ]);
+  const path = await backup.path();
+  assert.ok(!(await readFile(path)).includes("Example Lane 23"));
+  await page.locator(".backup-section summary").last().click();
+  await page
+    .locator('.workspace-backups input[type="file"]')
+    .setInputFiles(path);
+  await page.locator(".backup-preview").waitFor();
+  await page
+    .getByLabel(t("I have saved the fresh backup of my current workspace."))
+    .check();
+  await page
+    .getByLabel(
+      t("Replace all current business data with the selected backup."),
+    )
+    .check();
+  await button("Restore and replace workspace").click();
+  await page.waitForURL(new URL("/", page.url()).href);
+  const restored = await snapshot();
+  assert.deepEqual(restored.invoices, final.invoices);
+  assert.deepEqual(restored.entries, final.entries);
+  assert.deepEqual(restored.ledger!.allocations, final.ledger!.allocations);
+  assert.deepEqual(restored.ledger!.adjustments, final.ledger!.adjustments);
 }
