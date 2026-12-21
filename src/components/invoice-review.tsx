@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { InvoicePayments } from "./invoice-payments";
 import { InvoiceAdjustments } from "./invoice-adjustments";
 import { Download, ArrowLeft } from "lucide-react";
 import { useLanguage } from "./language-provider";
@@ -225,6 +226,13 @@ export function InvoiceReview({
                 invoice.currencyCode,
               )}
             </p>
+          )}
+          {issued && context.finance && (
+            <InvoicePayments
+              data={context.finance}
+              invoice={invoice}
+              onChanged={onAdjusted}
+            />
           )}
           {issued ? (
             <p>

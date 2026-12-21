@@ -116,7 +116,11 @@ export function Invoices({
     (DraftInvoice & { paid?: boolean })[]
   >([]);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(() =>
+    typeof window !== "undefined" && location.hash === "#invoice-checks"
+      ? "tax"
+      : "",
+  );
   const [review, setReview] = useState<{
     invoice: DraftInvoice;
     context: ReviewContext;
@@ -509,12 +513,24 @@ export function Invoices({
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
+                if (
+                  location.hash === "#invoice-checks" ||
+                  e.target.value === "tax"
+                )
+                  history.replaceState(
+                    history.state,
+                    "",
+                    e.target.value === "tax"
+                      ? "#invoice-checks"
+                      : location.pathname,
+                  );
                 setPage(1);
               }}
             >
               <option value="">{t("All invoices")}</option>
               <option value="draft">{t("Drafts")}</option>
               <option value="issued">{t("Issued")}</option>
+              <option value="tax">{t("Invoice VAT checks")}</option>
               <option value="past">{t("Past due date")}</option>
             </select>
           </div>

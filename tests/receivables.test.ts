@@ -5,7 +5,9 @@ import { bankBalances, invoiceBalances } from "../src/lib/ledger";
 import { writeData } from "../src/lib/vault/data";
 import { summary } from "../src/lib/accounting";
 import { finance } from "../src/lib/ledger-validation";
-import { invoiceCheckCount } from "../src/lib/tax-overview";
+import { invoicesRead } from "../src/lib/vault/invoices";
+import { invoiceCredits } from "../src/lib/ledger";
+import { taxOverview, invoiceCheckCount } from "../src/lib/tax-overview";
 const due = (d: ReturnType<typeof receivables>) =>
   d.invoices.map(
     (i) => invoiceBalances(d.ledger).balance(i.id, i.totalMinor!).outstanding,
@@ -61,5 +63,36 @@ test("two 9.99 receipts conserve net and VAT after explicit review", () => {
       .fields.filter((f) => f.form === "EÜR")
       .map((f) => f.amount),
     [1679, 319],
+  );
+});
+test("VAT checks target only outstanding invoices and missing records fail locally", () => {
+  const data = receivables([47500, 50000, 10000], [56525, 59500]);
+  const invoice = data.invoices[0];
+  const row = data.transactions![0];
+  row.counterparty = invoice.issued!.buyer.name;
+  row.reference = invoice.issued!.number + "9";
+  assert.equal(invoiceCredits(finance(data), invoice.id)[0].suggested, false);
+  row.reference = invoice.issued!.number;
+  assert.equal(invoiceCredits(finance(data), invoice.id)[0].suggested, true);
+  assert.equal(data.ledger!.matches.length, 0);
+  const paid = allocate(data, 0, 56525);
+  const report = taxOverview(finance(paid), "Q2");
+  assert.equal(report.invoiceHref, "/invoices#invoice-checks");
+  const list = invoicesRead(paid, new URLSearchParams("status=tax"));
+  assert.deepEqual(
+    list.invoices!.map((i) => i.id).sort(),
+    paid.invoices
+      .slice(1)
+      .map((i) => i.id)
+      .sort(),
+  );
+  paid.invoices.splice(1, 1);
+  assert.equal(
+    taxOverview(finance(paid), "Q2").invoiceHref,
+    "/invoices/" + paid.invoices[1].id,
+  );
+  assert.throws(
+    () => invoicesRead(paid, new URLSearchParams("id=missing")),
+    /not found/,
   );
 });

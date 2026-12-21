@@ -589,3 +589,41 @@ export function newExpense(
     rule: null,
   };
 }
+
+// A strong suggestion requires all three facts. Keep other available credits
+// selectable, including instalments and single-invoice conversions.
+export function invoiceCredits(data: Finance, id: string) {
+  const invoice = data.invoices.find((i) => i.id === id);
+  if (!invoice) return [];
+  const { outstanding } = invoiceBalances(data.ledger).balance(
+    id,
+    invoice.total,
+  );
+  if (outstanding <= 0) return [];
+  const used = bankBalances(data.ledger);
+  const normal = (s: string) => s.toLowerCase().trim().replace(/\s+/gu, " ");
+  // Issued numbers consist of alphanumeric segments and hyphens.
+  const reference = new RegExp(
+    "(?<![a-z0-9-])" + normal(invoice.number) + "(?![a-z0-9-])",
+  );
+  return data.rows
+    .flatMap((row) => {
+      const available = row.amountMinor - (used.get(row.id) ?? 0);
+      if (available <= 0) return [];
+      const text = normal(
+        [row.description, row.reference, row.counterparty].join(" "),
+      );
+      const suggested =
+        available === outstanding &&
+        row.currencyCode === invoice.currency &&
+        text.includes(normal(invoice.client)) &&
+        reference.test(text) &&
+        matchesStatement(row, invoice, 0, row.currencyCode);
+      return [{ row, available, suggested }];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.suggested) - Number(a.suggested) ||
+        b.row.date.localeCompare(a.row.date),
+    );
+}

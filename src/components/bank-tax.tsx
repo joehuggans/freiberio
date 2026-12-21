@@ -342,7 +342,12 @@ function RecordedSale({
     </form>
   );
 }
-function Incoming({ data, row, actions }: Props) {
+function Incoming({
+  data,
+  row,
+  actions,
+  initialId,
+}: Props & { initialId?: string }) {
   const formId = useId();
   const { t, formatRate } = useLanguage();
   const b = data.ledger;
@@ -352,7 +357,17 @@ function Incoming({ data, row, actions }: Props) {
     .map((i) => ({ ...i, ...balance(i.id, i.total) }))
     .filter((i) => i.outstanding > 0);
   const available = row.amountMinor - (bankBalances(b).get(row.id) ?? 0);
-  const [inputs, setInputs] = useState<Map<string, string>>(new Map());
+  const initial = invoices.find((i) => i.id === initialId);
+  const [inputs, setInputs] = useState<Map<string, string>>(() =>
+    initial
+      ? new Map([
+          [
+            initial.id,
+            (Math.min(initial.outstanding, available) / 100).toFixed(2),
+          ],
+        ])
+      : new Map(),
+  );
   const parts = Array.from(inputs, ([invoiceId, value]) => ({
     invoiceId,
     amount: parseInteractiveAmount(value, "EUR") ?? 0,
@@ -378,7 +393,7 @@ function Incoming({ data, row, actions }: Props) {
       formatRate(i.outstanding, i.currency),
     ].join(" · ");
   }
-  const [id, select] = useState(""),
+  const [id, select] = useState(initial?.id ?? ""),
     [date, setDate] = useState(row.date),
     [conversionDate, setDay] = useState(row.date);
   const [fee, setFee] = useState(row.fee?.amount ?? 0),
@@ -868,7 +883,6 @@ export type BankWorkflow =
         | "choose"
         | "create"
         | "link"
-        | "invoice"
         | "income"
         | "sale"
         | "reverse"
@@ -877,6 +891,7 @@ export type BankWorkflow =
         | "reclassify"
         | "batch";
     }
+  | { mode: "invoice"; invoiceId?: string }
   | { mode: "direct"; kind?: Classification["kind"] }
   | { mode: "edit"; expenseId: string }
   | { mode: "unlink"; matchId: string };
@@ -1556,7 +1571,14 @@ export function Classification({
           </>
         )}
         {mode === "invoice" && (
-          <Incoming data={data} row={row} actions={actions} />
+          <Incoming
+            data={data}
+            row={row}
+            actions={actions}
+            initialId={
+              workflow.mode === "invoice" ? workflow.invoiceId : undefined
+            }
+          />
         )}
         {mode === "link" && (
           <ExpenseMatches

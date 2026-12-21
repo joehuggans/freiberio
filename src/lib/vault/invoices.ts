@@ -1,3 +1,5 @@
+import { invoiceChecks } from "../tax-overview";
+import { finance } from "../ledger-validation";
 import { adjustmentSchema, prepareAdjustment } from "../invoice-adjustment";
 import { emptyLedger, invoiceBalances } from "../ledger";
 import { berlinDay } from "../invoice-number";
@@ -36,6 +38,7 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
           }
         : invoice,
       context: {
+        ...(invoice.issued ? { finance: finance(data) } : {}),
         profile: data.businessProfile,
         customer: data.clients.find((c) => c.id === invoice.clientId),
       },
@@ -116,6 +119,10 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
   const q = params.get("q")?.trim().toLowerCase(),
     filter = params.get("status");
   const today = berlinDay();
+  const checks =
+    filter === "tax"
+      ? new Set(invoiceChecks(finance(data)).map((i) => i.id))
+      : undefined;
   const matches = data.invoices.filter(
     (i) =>
       (!q ||
@@ -123,13 +130,15 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
           v?.toLowerCase().includes(q),
         )) &&
       (!filter ||
-        (filter === "past"
-          ? i.issued &&
-            balance(i.id, i.totalMinor!).outstanding > 0 &&
-            i.issued.due < today
-          : filter === "issued"
-            ? !!i.issued
-            : !i.issued)),
+        (checks
+          ? checks.has(i.id)
+          : filter === "past"
+            ? i.issued &&
+              balance(i.id, i.totalMinor!).outstanding > 0 &&
+              i.issued.due < today
+            : filter === "issued"
+              ? !!i.issued
+              : !i.issued)),
   );
   return {
     invoices: matches

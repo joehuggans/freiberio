@@ -20,7 +20,8 @@ import {
 } from "@/lib/accounting";
 import {
   annualBalance,
-  invoiceCheckCount,
+  invoiceChecks,
+  invoiceCheckPath,
   taxOverview,
   type TaxFields,
 } from "@/lib/tax-overview";
@@ -55,8 +56,8 @@ function InvoiceCheck({ count }: { count: number }) {
   const { t } = useLanguage();
   return t(
     count === 1
-      ? "Check VAT timing for 1 invoice without a matched payment."
-      : "Check VAT timing for {count} invoices without a matched payment.",
+      ? "Check VAT timing for 1 outstanding invoice."
+      : "Check VAT timing for {count} outstanding invoices.",
     { count },
   );
 }
@@ -69,13 +70,15 @@ export function TaxNotice({
   compact?: boolean;
 }) {
   const { t } = useLanguage();
-  const { count, invoices } = useMemo(
+  const { count, checks } = useMemo(
     () => ({
       count: summary(data, "").pending.length,
-      invoices: invoiceCheckCount(data),
+      checks: invoiceChecks(data),
     }),
     [data],
   );
+  const invoices = checks.length,
+    invoiceHref = invoiceCheckPath(checks);
   if (compact)
     return (
       <>
@@ -90,7 +93,7 @@ export function TaxNotice({
         {!count && !!invoices && (
           <WorkspaceLink
             className="expense-link invoice-check"
-            href={workspacePaths.invoices}
+            href={invoiceHref}
           >
             {t(
               invoices === 1 ? "Review 1 invoice" : "Review {count} invoices",
@@ -102,10 +105,7 @@ export function TaxNotice({
     );
   if (!count)
     return invoices ? (
-      <WorkspaceLink
-        className="tax-notice invoice-check"
-        href={workspacePaths.invoices}
-      >
+      <WorkspaceLink className="tax-notice invoice-check" href={invoiceHref}>
         <Info size={17} aria-hidden />
         <span>
           <InvoiceCheck count={invoices} />{" "}
@@ -526,11 +526,13 @@ function ReviewList({
   open,
   filter,
   invoices,
+  invoiceHref,
 }: {
   items: TaxReview[];
   open: OpenRecord;
   filter?: ReactNode;
   invoices: number;
+  invoiceHref: string;
 }) {
   const { t } = useLanguage();
   const groups = (Object.keys(reviewGroups) as Group[])
@@ -550,7 +552,7 @@ function ReviewList({
       </header>
       {!!invoices && (
         <WorkspaceLink
-          href={workspacePaths.invoices}
+          href={invoiceHref}
           className="expense-link invoice-check"
         >
           <InvoiceCheck count={invoices} /> {t("View invoices")}
@@ -579,7 +581,46 @@ export function Taxes({
 }) {
   const { t } = useLanguage();
   const { open, dialog, feedback } = useFinanceDialogs(data, refresh);
+  // Save only view preferences on this history entry. Recompute the records
+  // from the unlocked snapshot each time the user returns.
+  const [view] = useState(
+    () =>
+      window.history.state?.taxView as
+        | {
+            period: string;
+            year: number;
+            all: boolean;
+            scroll: number;
+            groups: string[];
+          }
+        | undefined,
+  );
+  function rememberView(event: React.MouseEvent) {
+    if (
+      !(event.target instanceof Element) ||
+      !event.target.closest('a[href^="/invoices"]')
+    )
+      return;
+    const groups = Array.from(
+      document.querySelectorAll(".review-group[open]"),
+      (el) => el.id,
+    );
+    history.replaceState(
+      {
+        ...history.state,
+        taxView: {
+          groups,
+          scroll: window.scrollY,
+          year,
+          period,
+          all: allYears,
+        },
+      },
+      "",
+    );
+  }
   const [period, choose] = useState(() => {
+    if (view) return view.period;
     const today = berlinDay();
     const month = today.startsWith(String(rules2026.year))
       ? today.slice(5, 7)
@@ -588,10 +629,13 @@ export function Taxes({
       ? month
       : "Q" + Math.ceil(+month / 3);
   });
-  const [selectedYear, setYear] = useState<number>(rules2026.year);
-  const [allYears, setAllYears] = useState(false);
+  const [selectedYear, setYear] = useState<number>(
+    view?.year ?? rules2026.year,
+  );
+  const [allYears, setAllYears] = useState(view?.all ?? false);
   const report = useMemo(() => taxOverview(data, period), [data, period]);
-  const { income, annual, pending, years, unmatchedSales } = report;
+  const { income, annual, pending, years, unmatchedSales, invoiceHref } =
+    report;
   const year = years.includes(selectedYear) ? selectedYear : rules2026.year;
   const supported = year === rules2026.year;
   const relevant = useMemo(
@@ -621,13 +665,21 @@ export function Taxes({
         target?.scrollIntoView();
       });
     }
-    follow();
+    if (view)
+      frame = requestAnimationFrame(() => {
+        for (const group of document.querySelectorAll<HTMLDetailsElement>(
+          ".review-group",
+        ))
+          group.open = view.groups.includes(group.id);
+        window.scrollTo(0, view.scroll);
+      });
+    else follow();
     window.addEventListener("hashchange", follow);
     return () => {
       window.removeEventListener("hashchange", follow);
       cancelAnimationFrame(frame);
     };
-  }, []);
+  }, [view]);
   return (
     <>
       <div className="page-heading tax-heading">
@@ -647,7 +699,7 @@ export function Taxes({
           </select>
         </label>
       </div>
-      <div className="bank-content taxes">
+      <div className="bank-content taxes" onClickCapture={rememberView}>
         {data.ledger.adjustments?.map((a) => (
           <WorkspaceLink
             className="tax-notice"
@@ -706,7 +758,7 @@ export function Taxes({
                       <>
                         {" "}
                         <InvoiceCheck count={report.invoiceChecks} />{" "}
-                        <WorkspaceLink href={workspacePaths.invoices}>
+                        <WorkspaceLink href={invoiceHref}>
                           {t("View invoices")}
                         </WorkspaceLink>
                       </>
@@ -774,7 +826,8 @@ export function Taxes({
           </>
         )}
         <ReviewList
-          invoices={report.invoiceChecks}
+          invoices={supported || allYears ? report.invoiceChecks : 0}
+          invoiceHref={invoiceHref}
           items={allYears ? pending : relevant}
           open={open}
           filter={

@@ -1851,5 +1851,11 @@
   "Review both bills": "Beide Rechnungen prüfen",
   "Link both bills": "Beide Rechnungen verknüpfen",
   "Several pairs match. Check both references before saving.": "Mehrere Paare passen. Prüfe vor dem Speichern beide Belegnummern.",
-  "{total} to finish · {open} unclassified, {partial} partial": "{total} offen · {open} ohne Zuordnung, {partial} teilweise zugeordnet"
+  "{total} to finish · {open} unclassified, {partial} partial": "{total} offen · {open} ohne Zuordnung, {partial} teilweise zugeordnet",
+  "Invoice VAT checks": "Umsatzsteuerprüfung für Rechnungen",
+  "Check VAT timing for 1 outstanding invoice.": "Prüfe den Umsatzsteuerzeitpunkt für eine offene Rechnung.",
+  "Check VAT timing for {count} outstanding invoices.": "Prüfe den Umsatzsteuerzeitpunkt für {count} offene Rechnungen.",
+  "Review matching credit": "Passende Gutschrift prüfen",
+  "Choose a bank credit": "Bankgutschrift auswählen",
+  "Available balance": "Verfügbarer Betrag"
 }
