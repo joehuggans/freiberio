@@ -187,6 +187,8 @@ export type BankSaveResult = {
   notice?: Message;
   ok?: boolean;
   imported?: number;
+  skipped?: number;
+  disputed?: number;
 };
 export const documentSchema = z.strictObject({
   id,
@@ -248,6 +250,7 @@ export type SalesInvoice = {
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
 export type Finance = {
+  accounts?: import("./bank").BankAccount[];
   ledger: Ledger;
   vatFrequency: VatFrequency;
   rows: BankTransaction[];

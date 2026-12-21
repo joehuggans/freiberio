@@ -6,6 +6,7 @@ import {
   undoConflict,
   draftOf,
   type BankUndo,
+  type BankSaveResult,
   type Draft,
   type Finance,
 } from "@/lib/ledger";
@@ -31,7 +32,7 @@ type Batch = { ids: string[]; index: number; after?: number };
 export function useFinanceDialogs(
   data: Finance,
   refresh: () => Promise<void>,
-  onClose?: (saved: boolean) => void,
+  onClose?: (saved: boolean, result?: BankSaveResult) => void,
 ) {
   const { t, errorText, formatRate } = useLanguage();
 
@@ -48,7 +49,7 @@ export function useFinanceDialogs(
     index?: number;
   }>();
   const actions = useFinance(refresh, (saved) => {
-    onClose?.(!!saved);
+    onClose?.(!!saved, saved);
     setDraft(undefined);
     if (!saved) {
       setBatch(undefined);
@@ -364,7 +365,7 @@ export function useFinanceDialogs(
       remember(undefined);
       go(ids);
     },
-    dialog: dialog && (
+    dialog: (dialog || actions.discard) && (
       <>
         {dialog}
         {actions.discard}

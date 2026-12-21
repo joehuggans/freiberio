@@ -1,6 +1,6 @@
 import { ledgerSchema, emptyLedger } from "./ledger";
 import { finance, validateLedger } from "./ledger-validation";
-import { bankReference, bankTransactionSchema } from "./bank";
+import { accountSchema, bankReference, bankTransactionSchema } from "./bank";
 import { checkDocument, issuedSchema } from "./invoice-issue";
 import { numberingSchema, logoSchema } from "./invoice-number";
 import { z } from "zod";
@@ -130,7 +130,8 @@ const invoiceSchema = z.strictObject({
 
 export const workspaceBackupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(5)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(5), z.literal(6)]),
+  bankAccounts: z.array(accountSchema).max(100000).optional(),
   ledger: ledgerSchema.optional(),
   transactions: z.array(bankTransactionSchema).max(100_000).optional(),
   exportedAt: timestamp,
@@ -203,17 +204,33 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
   const entries = unique(data.entries);
   unique(data.invoices);
   requireValid(data.version >= 3 === !!data.transactions);
+  if (data.version === 5 && data.transactions) {
+    // Separate exact historic labels, including ambiguous spelling variants.
+    // Seed from the first row so reopening the same ciphertext is deterministic.
+    const ids = new Map<string, string>();
+    requireValid(!data.bankAccounts);
+    for (const row of data.transactions) {
+      requireValid(!row.accountId);
+      if (!ids.has(row.account)) ids.set(row.account, row.id);
+      row.accountId = ids.get(row.account);
+    }
+    data.bankAccounts = Array.from(ids, ([name, id]) => ({ name, id }));
+    data.version = 6;
+  }
+  requireValid(data.version >= 6 === !!data.bankAccounts);
+  const accounts = unique(data.bankAccounts ?? []);
   if (data.transactions) {
     unique(data.transactions);
     const refs = new Set<string>();
     for (const row of data.transactions) {
+      requireValid(row.accountId && accounts.has(row.accountId));
       if (!row.externalId) continue;
       const ref = bankReference(row);
       requireValid(!refs.has(ref));
       refs.add(ref);
     }
   }
-  requireValid((data.version === 5) === !!data.ledger);
+  requireValid(data.version >= 5 === !!data.ledger);
   if (data.ledger) validateLedger(finance(data));
   const lines = unique(data.invoices.flatMap((invoice) => invoice.lines));
   const numbering = data.businessProfile?.numbering;

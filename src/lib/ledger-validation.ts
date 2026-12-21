@@ -21,6 +21,7 @@ import type { CurrencyCode } from "./billing";
 
 export function finance(data: WorkspaceBackup): Finance {
   return {
+    accounts: data.bankAccounts,
     ledger: data.ledger ?? emptyLedger(),
     rows: data.transactions ?? [],
     status: data.businessProfile?.vatStatus ?? "NOT_SET",

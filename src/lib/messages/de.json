@@ -1808,5 +1808,10 @@
   "Setup requires a local DDEV database and matching app URL. See docs/development.md.": "Für die Einrichtung brauchst du eine lokale DDEV-Datenbank und die passende App-URL. Siehe docs/development.md.",
   "Setup stopped because the database already contains tables. No tables were changed.": "Die Einrichtung wurde abgebrochen, weil die Datenbank bereits Tabellen enthält. Es wurden keine Tabellen geändert.",
   "Development tables created. Restart DDEV to start the app.": "Die Tabellen für die Entwicklung wurden erstellt. Starte DDEV neu, um die App zu starten.",
-  "Database setup failed. Check DDEV and inspect the local schema before retrying.": "Die Datenbank konnte nicht eingerichtet werden. Prüfe DDEV und das lokale Schema vor dem nächsten Versuch."
+  "Database setup failed. Check DDEV and inspect the local schema before retrying.": "Die Datenbank konnte nicht eingerichtet werden. Prüfe DDEV und das lokale Schema vor dem nächsten Versuch.",
+  "Add account": "Konto hinzufügen",
+  "Choose the exact bank account.": "Wähle das passende vorhandene Bankkonto aus.",
+  "Similar legacy names remain separate. Check the account identifier before importing.": "Ähnliche alte Kontonamen bleiben getrennt. Prüfe vor dem Import die Kontokennung.",
+  "Imported {added} · skipped {skipped} · disputed {disputed}": "Importiert {added} · übersprungen {skipped} · strittig {disputed}",
+  "Disputed · {count}": "Strittig · {count}"
 }

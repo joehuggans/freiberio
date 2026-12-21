@@ -60,8 +60,12 @@ export type Mapping = Record<Column, number> & {
   monthFirst: boolean;
 };
 export function suggestMapping({ headers, rows }: Statement): Mapping {
-  const find = (regex: RegExp) =>
-    headers.findIndex((h) => regex.test(h.trim()));
+  const find = (regex: RegExp) => {
+    const matches = headers.flatMap((h, i) =>
+      regex.test(h.trim()) ? [i] : [],
+    );
+    return matches.length === 1 ? matches[0] : -1;
+  };
   const amount = find(/^(amount|betrag|umsatz|value|signed amount)$/i);
   const debit = find(/^(debit|soll|money out|belastung)$/i);
   const credit = find(/^(credit|haben|money in|gutschrift)$/i);
@@ -202,6 +206,7 @@ export function mapStatement(
       const fields = {
         ...columnLabels,
         account: "Account name",
+        accountId: "Bank account",
         amountMinor: "Amount",
         currencyCode: "Currency",
       } as const;

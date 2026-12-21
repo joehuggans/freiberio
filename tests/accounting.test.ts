@@ -237,7 +237,7 @@ test("pre-release bank import upgrade preserves time, invoices and relationships
         },
       ],
     });
-    assert.equal(x.version, 5);
+    assert.equal(x.version, 6);
     assert.deepEqual(x.entries, base.entries);
     assert.deepEqual(x.projects, base.projects);
     assert.deepEqual(x.clients, base.clients);

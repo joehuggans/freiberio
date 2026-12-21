@@ -40,11 +40,14 @@ export function Bank({
 }) {
   const { rows: transactions, ledger: b } = data;
   const { t, dateLocale, formatRate } = useLanguage();
+  const [receipt, setReceipt] =
+    useState<import("@/lib/ledger").BankSaveResult>();
   const [importing, setImporting] = useState(false);
   const { actions, dialog, feedback, openBank, startBatch } = useFinanceDialogs(
     data,
     refresh,
-    (saved) => {
+    (saved, result) => {
+      if (saved) setReceipt(result);
       if (saved && importing)
         change({ account: "", category: "", month: "", search: "" });
       setImporting(false);
@@ -60,10 +63,7 @@ export function Bank({
   const [sort, setSort] = useState("latest");
   const [expanded, setExpanded] = useState<string>();
   const [page, setPage] = useState(0);
-  const accounts = useMemo(
-    () => [...new Set(transactions?.map((row) => row.account))].sort(),
-    [transactions],
-  );
+  const accounts = data.accounts ?? [];
   const months = useMemo(
     () =>
       [...new Set(transactions?.map((row) => row.date.slice(0, 7)))]
@@ -182,7 +182,7 @@ export function Bank({
     return (transactions ?? [])
       .filter(
         (row) =>
-          (!filter.account || row.account === filter.account) &&
+          (!filter.account || row.accountId === filter.account) &&
           (!filter.category ||
             (filter.category === "missing"
               ? states.get(row.id)?.missing
@@ -269,6 +269,15 @@ export function Bank({
         <h1>{t("Bank")}</h1>
         {!!transactions?.length && importButton}
       </div>
+      {receipt?.imported != null && (
+        <p role="status">
+          {t("Imported {added} · skipped {skipped} · disputed {disputed}", {
+            added: receipt.imported,
+            skipped: receipt.skipped!,
+            disputed: receipt.disputed!,
+          })}
+        </p>
+      )}
       <TaxNotice data={data} />
       {!transactions ? (
         <p role="status">{t("Loading…")}</p>
@@ -346,8 +355,10 @@ export function Bank({
                 onChange={(e) => change({ account: e.target.value })}
               >
                 <option value="">{t("All accounts")}</option>
-                {accounts.map((name) => (
-                  <option key={name}>{name}</option>
+                {accounts.map(({ name, id }) => (
+                  <option key={id} value={id}>
+                    {name} · {id.slice(0, 8)}
+                  </option>
                 ))}
               </select>
               <select
@@ -523,6 +534,7 @@ export function Bank({
             actions={actions}
             transactions={transactions ?? []}
             accounts={accounts}
+            revision={b.revision}
           />
         </Suspense>
       )}

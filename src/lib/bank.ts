@@ -5,6 +5,7 @@ import { currencyCodes, currencyDigits, type CurrencyCode } from "./billing";
 // Even a full collection of 100,000 rows must sum to a safe integer.
 export const maxBankAmount = 90_000_000_000;
 export const statementRowSchema = z.strictObject({
+  accountId: z.uuid().optional(),
   account: z.string().trim().min(1).max(100),
   date: z.iso.date(),
   description: z.string().trim().min(1).max(2000),
@@ -39,13 +40,33 @@ export const bankTransactionSchema = statementRowSchema.extend({
 });
 export type BankTransaction = z.infer<typeof bankTransactionSchema>;
 
+export const accountKey = (name: string) =>
+  name.trim().replace(/\s+/gu, " ").toLowerCase();
+export const accountSchema = z.strictObject({
+  id: z.uuid(),
+  name: statementRowSchema.shape.account,
+});
+export type BankAccount = z.infer<typeof accountSchema>;
+
+export function accountLookup(accounts: BankAccount[]) {
+  const names = new Map<string, string | null>();
+  for (const { name, id } of accounts) {
+    const key = accountKey(name);
+    if (names.get(key) !== id) names.set(key, names.has(key) ? null : id);
+  }
+  return names;
+}
+
 export function bankReference(row: StatementRow) {
-  return JSON.stringify([row.account.toLowerCase(), row.externalId]);
+  return JSON.stringify([
+    row.accountId ?? accountKey(row.account),
+    row.externalId,
+  ]);
 }
 
 function purchaseKey(row: StatementRow) {
   return [
-    row.account.toLowerCase(),
+    row.accountId ?? accountKey(row.account),
     row.date,
     row.description,
     row.currencyCode,
@@ -153,6 +174,25 @@ export function previewImport(
   existing: BankTransaction[],
   rows: StatementRow[],
 ) {
+  // Older import callers can supply a name only when it identifies one account.
+  if (rows.some((r) => !r.accountId)) {
+    const names = accountLookup(
+      existing.flatMap((r) =>
+        r.accountId ? [{ id: r.accountId, name: r.account }] : [],
+      ),
+    );
+    existing = existing.map((r) =>
+      r.accountId
+        ? r
+        : { ...r, accountId: names.get(accountKey(r.account)) ?? undefined },
+    );
+    rows = rows.map((r) => {
+      if (r.accountId) return r;
+      const id = names.get(accountKey(r.account));
+      if (id === null) throw new Error("Choose the exact bank account.");
+      return id ? { ...r, accountId: id } : r;
+    });
+  }
   const references = new Map<string, StatementRow | BankTransaction>();
   for (const row of existing)
     if (row.externalId) references.set(bankReference(row), row);

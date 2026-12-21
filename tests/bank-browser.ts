@@ -309,7 +309,8 @@ async function main() {
             "Buchungstag;Text;Betrag;Währung;ID\n02.12.2026;Studio;1750,50;GBP;1\n03.12.2026;Software;-119,00;EUR;2",
           ),
         });
-        await page.getByLabel(t("Account name")).fill("Business");
+        if (await page.getByLabel(t("Account name")).count())
+          await page.getByLabel(t("Account name")).fill("Business");
         await page
           .getByRole("combobox", { name: t("Description"), exact: true })
           .selectOption("1");
@@ -853,7 +854,8 @@ async function main() {
           ].join("\n"),
         ),
       });
-      await page.getByLabel(t("Account name")).fill("Business");
+      if (await page.getByLabel(t("Account name")).count())
+        await page.getByLabel(t("Account name")).fill("Business");
       await selectField(t("Description")).selectOption("1");
       await button(t("Review transactions")).click();
       await save(t("Import transactions"));

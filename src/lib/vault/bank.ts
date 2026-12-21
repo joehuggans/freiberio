@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { previewImport, resolvedImport, statementRowSchema } from "../bank";
+import {
+  accountLookup,
+  accountKey,
+  previewImport,
+  resolvedImport,
+  statementRowSchema,
+} from "../bank";
 import {
   expenseSchema,
   taxFacts,
@@ -40,6 +46,8 @@ const revision = z.int().nonnegative(),
 const schema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("import"),
+    revision: revision.optional(),
+    addAccount: z.boolean().optional(),
     rows: z.array(statementRowSchema).min(1).max(10000),
     expectedIndices: z.array(z.int().nonnegative()).min(1).max(10000),
     decisions: z
@@ -237,11 +245,12 @@ function applyChange(
 ): BankSaveResult {
   const rows = (data.transactions ??= []),
     b = data.ledger ?? emptyLedger();
-  if (req.action !== "import" && req.revision !== b.revision)
+  if (req.revision !== undefined && req.revision !== b.revision)
     invalid("This transaction changed. Reopen it and try again.", 409);
   data.transactions = rows;
   data.ledger = b;
-  data.version = 5;
+  data.version = 6;
+  const accounts = (data.bankAccounts ??= []);
   b.revision++;
   if (
     (req.action === "expense" || req.action === "receipt") &&
@@ -263,6 +272,36 @@ function applyChange(
     b.classifications = b.classifications.filter((c) => c !== old);
   }
   if (req.action === "import") {
+    const names = accountLookup(accounts);
+    const byId = new Map(accounts.map((a) => [a.id, a.name]));
+    const first = req.rows[0];
+    const targetId = first.accountId;
+    for (const row of req.rows) {
+      const key = accountKey(row.account);
+      if (
+        req.addAccount !== undefined &&
+        (row.account !== first.account || row.accountId !== targetId)
+      )
+        invalid("Choose the exact bank account.");
+      if (row.accountId) {
+        if (req.addAccount || byId.get(row.accountId) !== row.account)
+          invalid("Choose the exact bank account.");
+      } else {
+        const match = names.get(key);
+        if (
+          match === null ||
+          req.addAccount === false ||
+          (match && req.addAccount && row === first)
+        )
+          invalid("Choose the exact bank account.");
+        if (!match) {
+          const id = uuid();
+          names.set(key, id);
+          accounts.push({ id, name: row.account });
+        }
+        row.accountId = names.get(key)!;
+      }
+    }
     const freshIndices = resolvedImport(
       previewImport(rows, req.rows),
       req.decisions,
@@ -282,7 +321,11 @@ function applyChange(
       );
     for (const i of freshIndices)
       rows.push({ ...req.rows[i], id: uuid(), version: 1 });
-    return { imported: freshIndices.length };
+    return {
+      imported: freshIndices.length,
+      skipped: req.rows.length - freshIndices.length,
+      disputed: req.decisions.length,
+    };
   }
   if (req.action === "remove") {
     const index = rows.findIndex((r) => r.id === req.id);
