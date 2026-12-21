@@ -31,6 +31,7 @@ import { vatRateInput } from "@/lib/vat";
 
 type Editor = {
   id?: string;
+  replacementOf?: string;
   version?: number;
   clientId: string;
   clientName: string;
@@ -41,6 +42,7 @@ type Editor = {
 function fromInvoice(invoice: DraftInvoice): Editor {
   return {
     id: invoice.id,
+    replacementOf: invoice.replacementOf,
     version: invoice.version,
     clientId: invoice.clientId,
     clientName: invoice.clientName,
@@ -394,8 +396,13 @@ export function Invoices({
         invoice={review.invoice}
         context={review.context}
         onBack={() => setReview(undefined)}
+        onAdjusted={(data) => {
+          setReview(data);
+          onChanged();
+        }}
         onIssued={(invoice) => {
           setReview({ ...review, invoice });
+          void openInvoice(invoice.id);
           onChanged();
           window.scrollTo(0, 0);
         }}
@@ -541,7 +548,7 @@ export function Invoices({
               </div>
               {invoices.map((invoice) => {
                 const issued = invoice.issued;
-                const due = issued && !invoice.paid;
+                const due = issued && !invoice.paid && !invoice.cancelled;
                 const late = due && issued.due < berlinDay();
                 return (
                   <article className="invoice-list-row" key={invoice.id}>
@@ -604,13 +611,15 @@ export function Invoices({
                       }
                     >
                       {t(
-                        invoice.paid
-                          ? "Paid"
-                          : late
-                            ? "Past due"
-                            : issued
-                              ? "Issued"
-                              : "Draft",
+                        invoice.cancelled
+                          ? "Cancelled"
+                          : invoice.paid
+                            ? "Paid"
+                            : late
+                              ? "Past due"
+                              : issued
+                                ? "Issued"
+                                : "Draft",
                       )}
                     </span>
                     <div className="invoice-list-total">
@@ -620,6 +629,12 @@ export function Invoices({
                           invoice.currencyCode,
                         )}
                       </strong>
+                      {!!invoice.credit && (
+                        <small>
+                          {t("Credit to resolve")} ·{" "}
+                          {formatRate(invoice.credit, invoice.currencyCode)}
+                        </small>
+                      )}
                       {invoice.outstanding != null && (
                         <small>
                           {t("Outstanding")} ·{" "}
@@ -687,6 +702,11 @@ export function Invoices({
               <ArrowLeft size={16} /> {t("Invoices")}
             </WorkspaceLink>
             <div className="invoice-actions">
+              {editor.replacementOf && (
+                <WorkspaceLink href={invoicePath(editor.replacementOf)}>
+                  {t("Original invoice")}
+                </WorkspaceLink>
+              )}
               <span className="invoice-draft-badge">
                 {t("Draft · not issued")}
               </span>

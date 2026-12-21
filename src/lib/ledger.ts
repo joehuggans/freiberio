@@ -1,3 +1,4 @@
+import { adjustmentSchema } from "./invoice-adjustment";
 import { z } from "zod";
 import { maxBankAmount, type BankTransaction } from "./bank";
 import {
@@ -213,6 +214,7 @@ const historySchema = z.strictObject({
 });
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(100000);
 export const ledgerSchema = z.strictObject({
+  adjustments: list(adjustmentSchema).optional(),
   revision: z.int().nonnegative(),
   expenses: list(expenseSchema),
   assets: list(assetSchema),
@@ -240,6 +242,11 @@ export const emptyLedger = (): Ledger => ({
 // One payment per allocation keeps dates, tax review and unlinking independent.
 // A statement credit may fund several of these payments.
 export function invoiceBalances(ledger: Ledger | undefined) {
+  const reversals = new Set(
+    ledger?.adjustments
+      ?.filter((a) => a.kind !== "details")
+      .map((a) => a.originalId),
+  );
   const totals = new Map<string, number>(),
     offsets = new Map<string, number>();
   for (const a of ledger?.allocations ?? []) {
@@ -252,8 +259,15 @@ export function invoiceBalances(ledger: Ledger | undefined) {
     before: (payment: string) => offsets.get(payment) ?? 0,
     balance: (id: string, total: number) => {
       const received = totals.get(id) ?? 0;
-      const outstanding = total - received;
-      return { received, outstanding, paid: outstanding === 0 };
+      const cancelled = reversals.has(id);
+      const outstanding = cancelled ? 0 : total - received;
+      return {
+        received,
+        outstanding,
+        cancelled,
+        credit: cancelled ? received : 0,
+        paid: !cancelled && outstanding === 0,
+      };
     },
   };
 }

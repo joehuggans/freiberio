@@ -76,7 +76,9 @@ export function taxOverview(data: Finance, period: string) {
         supported(e.vatDate ?? e.date) && e.items.some((i) => isReverse(i.vat)),
     );
   const incomplete =
-    unmatchedSales || pending.some((p) => p.years.includes(rules.year));
+    !!data.ledger.adjustments?.length ||
+    unmatchedSales ||
+    pending.some((p) => p.years.includes(rules.year));
 
   return {
     years: [...years].sort((a, b) => b - a),

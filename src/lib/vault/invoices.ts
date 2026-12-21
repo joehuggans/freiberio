@@ -1,4 +1,5 @@
-import { invoiceBalances } from "../ledger";
+import { adjustmentSchema, prepareAdjustment } from "../invoice-adjustment";
+import { emptyLedger, invoiceBalances } from "../ledger";
 import { berlinDay } from "../invoice-number";
 import { prepareDocument, reviewSchema } from "../invoice-issue";
 import { z } from "zod";
@@ -23,7 +24,16 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     if (!invoice) invalid("Invoice not found", 404);
     return {
       invoice: invoice.issued
-        ? { ...invoice, ...balance(invoice.id, invoice.totalMinor!) }
+        ? {
+            ...invoice,
+            ...balance(invoice.id, invoice.totalMinor!),
+            adjustments: data.ledger?.adjustments?.filter(
+              (a) => a.originalId === invoice.id,
+            ),
+            replacementId: data.invoices.find(
+              (i) => i.replacementOf === invoice.id,
+            )?.id,
+          }
         : invoice,
       context: {
         profile: data.businessProfile,
@@ -134,9 +144,59 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
 }
 export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
   const request = z.record(z.string(), z.unknown()).parse(body);
-  const action = z.enum(["save", "delete", "issue"]).parse(request.action);
+  const action = z
+    .enum(["save", "delete", "issue", "adjust"])
+    .parse(request.action);
   const timestamp = nowISO();
   const target = data.invoices.find((i) => i.id === request.id);
+  if (action === "adjust") {
+    const profile = data.businessProfile;
+    const b = (data.ledger ??= emptyLedger());
+    const history = (b.adjustments ??= []);
+    if (
+      !target?.issued ||
+      !profile?.numbering ||
+      request.confirmed !== true ||
+      request.format !== "pdf" ||
+      request.received !==
+        invoiceBalances(b).balance(target.id, target.totalMinor!).received
+    )
+      invalid("Reload the invoice and check the number and date.", 409);
+    const input = adjustmentSchema.parse(request.document);
+    const doc = prepareAdjustment(
+      target,
+      profile.numbering,
+      history.filter((a) => a.originalId === target.id),
+      input,
+    );
+    if (JSON.stringify(input) !== JSON.stringify(doc))
+      invalid("Reload the invoice and check the number and date.", 409);
+    if (doc.kind === "replace") {
+      if (
+        target.lines.some((l) => l.sourceEntries.length) &&
+        request.reuse !== true
+      )
+        invalid("Confirm reuse of the billed hours.");
+      const { issued, ...base } = target;
+      data.invoices.push({
+        ...base,
+        id: crypto.randomUUID(),
+        replacementOf: target.id,
+        version: 1,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+        lines: base.lines.map((l) => ({ ...l, id: crypto.randomUUID() })),
+      });
+    }
+    data.version = 7;
+    data.bankAccounts ??= [];
+    data.transactions ??= [];
+    history.push(doc);
+    b.revision++;
+    profile.numbering = { ...doc.numbering, next: doc.numbering.next + 1 };
+    profile.updatedAt = timestamp;
+    return invoicesRead(data, new URLSearchParams({ id: target.id }));
+  }
   if (target?.issued)
     invalid("Issued invoices cannot be changed or deleted.", 409);
   if (action === "issue") {
@@ -161,8 +221,17 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
         409,
       );
     const ids = new Set(target.lines.map((l) => l.id));
+    const reused = new Set(
+      target.replacementOf
+        ? target.lines.flatMap((l) => l.sourceEntries.map((s) => s.id))
+        : [],
+    );
     for (const entry of data.entries) {
-      if (!entry.invoiceLineId || !ids.has(entry.invoiceLineId)) continue;
+      if (
+        !entry.invoiceLineId ||
+        (!ids.has(entry.invoiceLineId) && !reused.has(entry.id))
+      )
+        continue;
       if (
         !entry.endedAt ||
         Date.parse(entry.endedAt) > Date.parse(timestamp) ||
@@ -172,6 +241,7 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
         invalid(
           "The service period must cover all linked work and the work must have ended.",
         );
+      if (entry.status === "BILLED") continue;
       entry.status = "BILLED";
       entry.updatedAt = timestamp;
     }
@@ -325,6 +395,9 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     };
   });
   const invoice = {
+    ...(existing?.replacementOf
+      ? { replacementOf: existing.replacementOf }
+      : {}),
     id: existing?.id ?? crypto.randomUUID(),
     clientId: client.id,
     clientName: existing?.clientName ?? client.name,

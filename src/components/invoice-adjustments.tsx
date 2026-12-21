@@ -1,0 +1,344 @@
+import { useEffect, useRef, useState } from "react";
+import { prepareAdjustment, type Adjustment } from "@/lib/invoice-adjustment";
+import type { DraftInvoice } from "@/lib/invoices";
+import type { ReviewContext } from "@/lib/invoice-issue";
+import { workspaceRequest } from "@/lib/vault/client";
+import { invoicePath } from "@/lib/routes";
+import { useLanguage } from "./language-provider";
+import { WorkspaceLink, useUnsavedChanges } from "./navigation";
+import { Dialog, DrawerActions, exitDrawer } from "./dialog";
+
+type RecordView = { invoice: DraftInvoice; context: ReviewContext };
+export function InvoiceAdjustments({
+  invoice,
+  context,
+  onAdjusted,
+}: RecordView & { onAdjusted: (data: RecordView) => void }) {
+  const { t, formatDay, formatRate, errorText } = useLanguage();
+  const [kind, choose] = useState<Adjustment["kind"]>();
+  const [reason, setReason] = useState(""),
+    [address, setAddress] = useState("");
+  const [reuse, setReuse] = useState(false),
+    [verified, verify] = useState(false);
+  const [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [preview, setPreview] = useState<Adjustment>();
+  const drawer = useRef<HTMLDialogElement>(null);
+  const original = invoice.issued!;
+  const history = invoice.adjustments ?? [];
+  const tracked = invoice.lines.some((l) => l.sourceEntries.length);
+  const dirty = !!kind && !!(reason || address || reuse);
+  useUnsavedChanges(dirty && !busy, t("Discard unsaved changes?"));
+  useEffect(() => {
+    if (location.hash.startsWith("#adjust-"))
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [invoice]);
+  function reset() {
+    choose(undefined);
+    setReason("");
+    setAddress("");
+    setReuse(false);
+    verify(false);
+    setPreview(undefined);
+    setError("");
+  }
+  function close() {
+    if (!busy && (!dirty || window.confirm(t("Discard unsaved changes?"))))
+      void exitDrawer(drawer, reset);
+  }
+  async function pdf(a: Adjustment, draft: boolean) {
+    const { renderInvoice } = await import("@/lib/invoice-pdf");
+    return new Blob(
+      [
+        new Uint8Array(
+          await renderInvoice(invoice, original, draft, undefined, a),
+        ),
+      ],
+      { type: "application/pdf" },
+    );
+  }
+  async function download(a: Adjustment, draft = false) {
+    try {
+      const blob = await pdf(a, draft);
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = (draft ? original.labels.draft : a.number) + ".pdf";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function submit() {
+    if (!kind || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      if (!preview) {
+        const doc = prepareAdjustment(
+          invoice,
+          context.profile!.numbering!,
+          history,
+          { id: crypto.randomUUID(), kind, reason, address },
+        );
+        await pdf(doc, false);
+        setPreview(doc);
+        return;
+      }
+      if (!verified) return;
+      const response = await workspaceRequest("/api/invoices", {
+        method: "POST",
+        body: JSON.stringify({
+          action: "adjust",
+          id: invoice.id,
+          document: preview,
+          received: invoice.received ?? 0,
+          format: "pdf",
+          confirmed: true,
+          reuse,
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      await exitDrawer(drawer, () => {
+        reset();
+        onAdjusted(result);
+      });
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  const amount = (n: number) => formatRate(n, invoice.currencyCode);
+  function details(a: Adjustment) {
+    return (
+      <div className="finance-item">
+        <strong>
+          {a.title} · {a.number} · {formatDay(a.date)}
+        </strong>
+        <p>
+          {t("Original invoice")} · <a href="#original">{original.number}</a> ·{" "}
+          {formatDay(original.date)}
+        </p>
+        <p>
+          {t("Reason")} · {a.reason}
+        </p>
+        {a.kind === "details" ? (
+          <p>
+            {t("Billing address · previous / corrected")} · {a.previous} →{" "}
+            {a.address}
+          </p>
+        ) : (
+          <p>
+            {t("Reversal total")} · {amount(-invoice.totalMinor!)}
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <section className="finance-stack" id="original">
+      {invoice.replacementOf && (
+        <WorkspaceLink href={invoicePath(invoice.replacementOf)}>
+          {t("Original invoice")}
+        </WorkspaceLink>
+      )}
+      {invoice.cancelled ? (
+        <strong>{t("Cancelled")}</strong>
+      ) : (
+        <details>
+          <summary>{t("More actions")}</summary>
+          <div className="finance-actions">
+            <button
+              className="button secondary"
+              onClick={() => choose("details")}
+            >
+              {t("Correct invoice")}
+            </button>
+            <button
+              className="button secondary"
+              onClick={() => choose("cancel")}
+            >
+              {t("Cancel invoice")}
+            </button>
+          </div>
+        </details>
+      )}
+      {!!invoice.credit && (
+        <p>
+          {t("Review for refund or reassignment")} · {amount(invoice.credit)}
+        </p>
+      )}
+      {history.map((a) => (
+        <a key={a.id} href={"#adjust-" + a.id}>
+          {a.title} · {a.number}
+        </a>
+      ))}
+      {history.map((a) => (
+        <article key={a.id} id={"adjust-" + a.id}>
+          {details(a)}
+          <button
+            className="button small secondary"
+            onClick={() => void download(a)}
+          >
+            {t("Download PDF")} · {a.number}
+          </button>
+        </article>
+      ))}
+      {invoice.replacementId && (
+        <WorkspaceLink href={invoicePath(invoice.replacementId)}>
+          {t("Replacement invoice")}
+        </WorkspaceLink>
+      )}
+      {!kind && error && <p role="alert">{errorText(error)}</p>}
+      {kind && (
+        <Dialog
+          drawer={drawer}
+          title={t(kind === "cancel" ? "Cancel invoice" : "Correct invoice")}
+          onClose={close}
+        >
+          <form
+            id="adjust-invoice"
+            className="finance-stack"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+          >
+            <strong>
+              {original.number} · {amount(invoice.totalMinor!)}
+            </strong>
+            <p>
+              {t(
+                "Billed hours stay locked. Payments remain linked. No refund is created.",
+              )}
+            </p>
+            {kind !== "details" && (
+              <p>
+                {t("Credit to resolve")} · {amount(invoice.received ?? 0)}
+              </p>
+            )}
+            {preview ? (
+              <>
+                {details(preview)}
+                <button
+                  type="button"
+                  className="button secondary"
+                  onClick={() => void download(preview, true)}
+                >
+                  {t("Preview PDF")}
+                </button>
+                <p>
+                  {t(
+                    "For completed professional services only. This PDF is not a structured e-invoice. Check whether a structured invoice is required and obtain consent for electronic PDF delivery.",
+                  )}
+                </p>
+                <label className="inline-check">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={verified}
+                    onChange={(e) => verify(e.target.checked)}
+                  />
+                  {t(
+                    "I confirm this PDF format is permitted and the details are correct.",
+                  )}
+                </label>
+              </>
+            ) : (
+              <>
+                {kind !== "cancel" && (
+                  <label>
+                    {t("Correct invoice")}
+                    <select
+                      value={kind}
+                      onChange={(e) =>
+                        choose(e.target.value as Adjustment["kind"])
+                      }
+                    >
+                      <option value="details">
+                        {t("Correct street address")}
+                      </option>
+                      <option value="replace">
+                        {t("Change amounts or VAT")}
+                      </option>
+                    </select>
+                  </label>
+                )}
+                {kind === "details" && (
+                  <>
+                    <p>{t("No amounts or payment links change.")}</p>
+                    <label>
+                      {t("Corrected street address")}
+                      <input
+                        required
+                        maxLength={200}
+                        value={address}
+                        onChange={(e) => setAddress(e.target.value)}
+                      />
+                    </label>
+                  </>
+                )}
+                {kind === "replace" && (
+                  <>
+                    <p>
+                      {t(
+                        "Reverse the original and create a draft for the new amounts.",
+                      )}
+                    </p>
+                    {tracked && (
+                      <label className="inline-check">
+                        <input
+                          required
+                          type="checkbox"
+                          checked={reuse}
+                          onChange={(e) => setReuse(e.target.checked)}
+                        />
+                        {t("Reuse the billed hours in this replacement only.")}
+                      </label>
+                    )}
+                  </>
+                )}
+                <label>
+                  {t("Reason")}
+                  <textarea
+                    required
+                    maxLength={500}
+                    value={reason}
+                    onChange={(e) => setReason(e.target.value)}
+                  />
+                </label>
+              </>
+            )}
+            {error && <p role="alert">{errorText(error)}</p>}
+            <DrawerActions>
+              <button
+                type="button"
+                className="button secondary"
+                disabled={busy}
+                onClick={
+                  preview
+                    ? () => {
+                        setPreview(undefined);
+                        verify(false);
+                      }
+                    : close
+                }
+              >
+                {t(preview ? "Edit details" : "Cancel")}
+              </button>
+              <button
+                form="adjust-invoice"
+                disabled={busy || (!!preview && !verified)}
+                className="button primary"
+              >
+                {t(preview ? "Issue document" : "Review document")}
+              </button>
+            </DrawerActions>
+          </form>
+        </Dialog>
+      )}
+    </section>
+  );
+}

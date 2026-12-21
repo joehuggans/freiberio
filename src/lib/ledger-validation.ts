@@ -101,7 +101,7 @@ export function validateLedger(data: Finance) {
       requireValid(
         i &&
           i.currency === p.currency &&
-          balances.balance(i.id, i.total).outstanding >= 0 &&
+          balances.balance(i.id, i.total).received <= i.total &&
           p.amount === a.amount &&
           p.method === "bank",
       );

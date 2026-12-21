@@ -648,6 +648,23 @@ export function Taxes({
         </label>
       </div>
       <div className="bank-content taxes">
+        {data.ledger.adjustments?.map((a) => (
+          <WorkspaceLink
+            className="tax-notice"
+            key={a.id}
+            href={
+              "/invoices/" +
+              encodeURIComponent(a.originalId) +
+              "#adjust-" +
+              a.id
+            }
+          >
+            {a.number} · {a.originalNumber} · {a.date} ·{" "}
+            {t(
+              "Review the original and adjustment periods separately. No automatic VAT correction.",
+            )}
+          </WorkspaceLink>
+        ))}
         {!supported ? (
           <p className="tax-notice">
             <TriangleAlert size={18} aria-hidden />

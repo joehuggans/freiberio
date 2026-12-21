@@ -21,6 +21,7 @@ export async function renderInvoice(
     font("DejaVuSans"),
     font("DejaVuSans-Bold"),
   ]),
+  adjustment?: import("./invoice-adjustment").Adjustment,
 ) {
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
@@ -50,7 +51,8 @@ export async function renderInvoice(
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
   });
-  const money = (v: number) => amounts.format(v / 10 ** digits);
+  const money = (v: number) =>
+    amounts.format((adjustment && v ? -v : v) / 10 ** digits);
   const date = (v: string) =>
     !v
       ? "—"
@@ -60,8 +62,11 @@ export async function renderInvoice(
           month: "2-digit",
           day: "2-digit",
         });
-  const identity = draft ? l.draft.toUpperCase() : d.number;
-  pdf.setTitle(l.title + " · " + identity);
+  const identity = draft
+    ? l.draft.toUpperCase()
+    : (adjustment?.number ?? d.number);
+  const title = adjustment?.title ?? l.title;
+  pdf.setTitle(title + " · " + identity);
   pdf.setLanguage(d.language);
   let page: PDFPage,
     y = 0;
@@ -98,7 +103,7 @@ export async function renderInvoice(
   function start() {
     page = pdf.addPage(PageSizes.A4);
     bar(30, 3, blue);
-    text(l.title, left, 44, 21, true);
+    text(title, left, 44, 21, true, ink, false, adjustment ? 205 : undefined);
     text(identity, right, 46, 16, true, blue, true, 300);
     if (!draft) text(l.number, right, 34, 8, false, muted, true);
     y = 92;
@@ -178,7 +183,12 @@ export async function renderInvoice(
     s.phone,
   ])
     if (v) seller.push(...wrap(v, 239));
-  const buyer = party(b, []);
+  const buyer = party(
+    adjustment
+      ? { ...b, addressLine1: adjustment.address || adjustment.previous }
+      : b,
+    [],
+  );
   text(l.seller, left, y, 10, true, blue);
   text(l.buyer, 310, y, 10, true, blue);
   y += 19;
@@ -188,16 +198,22 @@ export async function renderInvoice(
     if (buyer[k]) text(buyer[k], 310, y, 10, k === 0, ink, false, 239);
     y += 14;
   }
+  if (adjustment) {
+    block(adjustment.reference, [d.number + " · " + date(d.date)]);
+    block(adjustment.reasonLabel, [adjustment.reason]);
+    if (adjustment.kind === "details")
+      block(adjustment.changeLabel, [adjustment.previous, adjustment.address]);
+  }
   ensure(120);
   y += 22;
   for (const [x, title, v] of [
-    [left, l.date, date(d.date)],
+    [left, l.date, date(adjustment?.date ?? d.date)],
     [
       185,
       l.service,
       date(d.from) + (d.from === d.to ? "" : " – " + date(d.to)),
     ],
-    [425, l.due, date(d.due)],
+    [425, adjustment ? "" : l.due, adjustment ? "" : date(d.due)],
   ] as const) {
     text(title, x, y, 9, true, muted);
     text(v, x, y + 16);
@@ -225,119 +241,125 @@ export async function renderInvoice(
     );
     y += 36;
   }
-  header();
-  const groups = new Map<
-    string,
-    { net: number; tax: number; label: string; taxable: boolean }
-  >();
-  i.lines.forEach((line, k) => {
-    const note = d.notices[k],
-      rate = line.vatRateBasisPoints!;
-    const label =
-      line.vatRateBasisPoints === null
-        ? "—"
-        : note || (rate / 100).toLocaleString(locale) + "%";
-    const group = groups.get(label) ?? {
-      net: 0,
-      tax: 0,
-      label,
-      taxable: rate > 0,
-    };
-    group.net += line.amountMinor;
-    group.tax += line.vatAmountMinor!;
-    groups.set(label, group);
-    const desc = wrap(line.description, 160, 9.5);
-    if (y + Math.min(desc.length * 14 + 16, 160) > limit) {
-      start();
-      header();
-    }
-    const qty =
-      Number(line.quantity).toLocaleString(locale, {
-        maximumFractionDigits: 6,
-      }) +
-      " " +
-      (line.unit === "HOUR" ? l.hour : l.item);
-    text(qty, 302, y, 9, false, ink, true, 82);
-    text(money(line.unitRateMinor), 393, y, 9, false, ink, true, 82);
-    text(note ? "—" : label, 449, y, 9, false, ink, true, 50);
-    text(money(line.amountMinor), right - 8, y, 9, true, ink, true, 86);
-    for (const row of desc) {
-      if (y + 14 > limit) {
+  if (adjustment?.kind !== "details") {
+    header();
+    const groups = new Map<
+      string,
+      { net: number; tax: number; label: string; taxable: boolean }
+    >();
+    i.lines.forEach((line, k) => {
+      const note = d.notices[k],
+        rate = line.vatRateBasisPoints!;
+      const label =
+        line.vatRateBasisPoints === null
+          ? "—"
+          : note || (rate / 100).toLocaleString(locale) + "%";
+      const group = groups.get(label) ?? {
+        net: 0,
+        tax: 0,
+        label,
+        taxable: rate > 0,
+      };
+      group.net += line.amountMinor;
+      group.tax += line.vatAmountMinor!;
+      groups.set(label, group);
+      const desc = wrap(line.description, 160, 9.5);
+      if (y + Math.min(desc.length * 14 + 16, 160) > limit) {
         start();
         header();
       }
-      text(row, left + 8, y, 9.5);
-      y += 14;
-    }
-    if (note)
-      for (const row of wrap(note, right - left - 16, 9)) {
+      const qty =
+        Number(line.quantity).toLocaleString(locale, {
+          maximumFractionDigits: 6,
+        }) +
+        " " +
+        (line.unit === "HOUR" ? l.hour : l.item);
+      text(qty, 302, y, 9, false, ink, true, 82);
+      text(money(line.unitRateMinor), 393, y, 9, false, ink, true, 82);
+      text(note ? "—" : label, 449, y, 9, false, ink, true, 50);
+      text(money(line.amountMinor), right - 8, y, 9, true, ink, true, 86);
+      for (const row of desc) {
         if (y + 14 > limit) {
           start();
           header();
         }
-        text(row, left + 8, y, 9, false, muted);
+        text(row, left + 8, y, 9.5);
         y += 14;
       }
-    y += 6;
-    bar(y, 1);
-    y += 10;
-  });
-  ensure(86);
-  text(l.subtotal, left + 8, y, 10, true);
-  text(money(i.subtotalMinor), right - 8, y, 10, true, ink, true);
-  y += 23;
-  for (const g of groups.values()) {
-    const rows = wrap(g.label, 278, 9);
-    ensure(Math.min(rows.length * 13 + 12, 180));
-    text(
-      l.net + " " + money(g.net),
-      right - 118,
-      y,
-      9,
-      false,
-      muted,
-      true,
-      101,
-    );
-    if (g.taxable)
+      if (note)
+        for (const row of wrap(note, right - left - 16, 9)) {
+          if (y + 14 > limit) {
+            start();
+            header();
+          }
+          text(row, left + 8, y, 9, false, muted);
+          y += 14;
+        }
+      y += 6;
+      bar(y, 1);
+      y += 10;
+    });
+    ensure(86);
+    text(l.subtotal, left + 8, y, 10, true);
+    text(money(i.subtotalMinor), right - 8, y, 10, true, ink, true);
+    y += 23;
+    for (const g of groups.values()) {
+      const rows = wrap(g.label, 278, 9);
+      ensure(Math.min(rows.length * 13 + 12, 180));
       text(
-        l.vat + " " + money(g.tax),
-        right - 8,
+        l.net + " " + money(g.net),
+        right - 118,
         y,
         9,
         false,
         muted,
         true,
-        104,
+        101,
       );
-    for (const row of rows) {
-      ensure(14);
-      text(row, left + 8, y, 9, false, muted);
-      y += 13;
+      if (g.taxable)
+        text(
+          l.vat + " " + money(g.tax),
+          right - 8,
+          y,
+          9,
+          false,
+          muted,
+          true,
+          104,
+        );
+      for (const row of rows) {
+        ensure(14);
+        text(row, left + 8, y, 9, false, muted);
+        y += 13;
+      }
+      y += 8;
     }
-    y += 8;
+    ensure(45);
+    bar(y, 34);
+    text(adjustment?.totalLabel ?? l.total, left + 8, y + 8, 12, true, blue);
+    text(
+      i.currencyCode +
+        " " +
+        (i.totalMinor === null ? "—" : money(i.totalMinor)),
+      right - 8,
+      y + 8,
+      12,
+      true,
+      blue,
+      true,
+    );
+    y += 44;
   }
-  ensure(45);
-  bar(y, 34);
-  text(l.total, left + 8, y + 8, 12, true, blue);
-  text(
-    i.currencyCode + " " + (i.totalMinor === null ? "—" : money(i.totalMinor)),
-    right - 8,
-    y + 8,
-    12,
-    true,
-    blue,
-    true,
-  );
-  y += 44;
-  block(l.payment, [
-    s.accountHolder && l.holder + " · " + s.accountHolder,
-    s.iban && l.iban + " · " + s.iban,
-    s.bic && l.bic + " · " + s.bic,
-    !draft ? l.reference + " · " + d.number : "",
-  ]);
-  block(l.reductions, [d.reductions]);
-  block(l.notes, [i.notes]);
+  if (!adjustment) {
+    block(l.payment, [
+      s.accountHolder && l.holder + " · " + s.accountHolder,
+      s.iban && l.iban + " · " + s.iban,
+      s.bic && l.bic + " · " + s.bic,
+      !draft ? l.reference + " · " + d.number : "",
+    ]);
+    block(l.reductions, [d.reductions]);
+    block(l.notes, [i.notes]);
+  }
   pdf.getPages().forEach((p, k, all) => {
     page = p;
     bar(height - 43, 1);

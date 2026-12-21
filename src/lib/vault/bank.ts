@@ -268,7 +268,7 @@ function applyChange(
     invalid("This transaction changed. Reopen it and try again.", 409);
   data.transactions = rows;
   data.ledger = b;
-  data.version = 6;
+  if (data.version < 6) data.version = 6;
   const accounts = (data.bankAccounts ??= []);
   b.revision++;
   if (

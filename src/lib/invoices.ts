@@ -77,6 +77,11 @@ export type DraftLine = {
   sourceEntries: SourceEntry[];
 };
 export type DraftSummary = {
+  replacementOf?: string;
+  replacementId?: string;
+  cancelled?: boolean;
+  credit?: number;
+  adjustments?: import("./invoice-adjustment").Adjustment[];
   outstanding?: number;
   received?: number;
   issued?: import("./invoice-issue").Issued;
