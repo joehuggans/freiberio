@@ -1,0 +1,553 @@
+import { z } from "zod";
+import { maxBankAmount, type BankTransaction } from "./bank";
+import {
+  currencyCodes,
+  vatStatusOptions,
+  type CurrencyCode,
+  type VatFrequency,
+} from "./billing";
+import { categoryIds } from "./expense-categories";
+import { convert, rateSchema, valuationSchema } from "./exchange";
+import type { Message } from "./i18n";
+
+const id = z.uuid(),
+  date = z.iso.date(),
+  currency = z.enum(currencyCodes);
+const text = z.string().trim().max(250);
+const money = z.int().nonnegative().max(maxBankAmount),
+  positive = money.positive();
+const percent = z.int().min(0).max(10000);
+export const purchaseVat = {
+  pending: "Check VAT treatment",
+  standard: "19% German VAT",
+  reduced: "7% German VAT",
+  exempt: "Exempt or non-taxable purchase",
+  small: "Small business supplier",
+  private: "Private supplier",
+  eu: "EU service · reverse charge",
+  outside: "Non-EU service · reverse charge",
+  domestic: "Domestic reverse charge · § 13b",
+  import: "Non-EU goods or other purchase",
+  foreign: "Foreign VAT",
+} as const satisfies Record<string, Message>;
+export const directTypes = {
+  personal: "Personal",
+  transfer: "Transfer between business accounts",
+  tax: "VAT advance payment or refund",
+  personalTax: "Personal tax paid from the business account",
+  refund: "Refund",
+  other: "Other",
+  standard: "Domestic sales · 19%",
+  reduced: "Domestic sales · 7%",
+  eu: "EU B2B services · § 18b",
+  domestic: "German sales · customer owes VAT",
+  export: "Services taxable in a third country",
+  small: "Domestic small business sale",
+} as const satisfies Record<string, Message>;
+export const values = <T extends object>(o: T) =>
+  Object.keys(o) as (keyof T & string)[];
+export const itemSchema = z.strictObject({
+  id,
+  category: z.enum(categoryIds),
+  amount: positive,
+  inclusive: z.boolean(),
+  vat: z.enum(values(purchaseVat)),
+  foreignRate: percent,
+  business: percent,
+  deduction: percent,
+  input: percent,
+});
+export type Item = z.infer<typeof itemSchema>;
+export const assetSchema = z.strictObject({
+  id,
+  itemId: id,
+  name: text,
+  date,
+  method: z.enum(["review", "gwg", "linear", "it"]),
+  years: z.int().min(1).max(100),
+  basis: text.optional(),
+  standalone: z.boolean(),
+});
+export type Asset = z.infer<typeof assetSchema>;
+export const expenseSchema = z.strictObject({
+  id,
+  supplier: text.min(1),
+  date,
+  currency,
+  total: positive,
+  status: z.enum(vatStatusOptions.map((v) => v.value)),
+  reference: text,
+  external: z.boolean(),
+  documents: z.array(id).max(100),
+  notes: z.string().max(5000),
+  items: z.array(itemSchema).min(1).max(500),
+  vatDate: date.nullable(),
+  serviceDate: date.nullable(),
+  received: date.nullable(),
+  invoiceChecked: z.boolean(),
+  valuations: z.array(valuationSchema).max(4),
+  confirmed: z.boolean(),
+  rule: z.string().max(50).nullable(),
+});
+export type Expense = z.infer<typeof expenseSchema>;
+export const methods = {
+  bank: "Bank",
+  cash: "Cash",
+  other: "Other",
+  conversion: "Settled through conversion",
+} as const;
+export const paymentSchema = z.strictObject({
+  id,
+  date,
+  amount: positive,
+  currency,
+  method: z.enum(values(methods)),
+});
+export type Payment = z.infer<typeof paymentSchema>;
+const allocationSchema = z.strictObject({
+  id,
+  paymentId: id,
+  kind: z.enum(["expense", "invoice"]),
+  target: z.string().min(1).max(100),
+  amount: positive,
+});
+export const matchSchema = z.strictObject({
+  id,
+  paymentId: id,
+  bankId: id,
+  amount: positive,
+  bankAmount: positive,
+  rate: rateSchema,
+});
+export type BankMatch = z.infer<typeof matchSchema>;
+export const conversionSchema = z.strictObject({
+  id,
+  paymentId: id,
+  feeExpense: id.nullable(),
+  fxReviewed: z.boolean().optional(),
+  vatDate: date.nullable().default(null),
+  confirmed: z.boolean().default(false),
+  fee: money,
+  feeCurrency: currency,
+  date,
+  rate: rateSchema,
+  source: text.min(1),
+  valuations: z.array(valuationSchema).max(2),
+});
+export type Conversion = z.infer<typeof conversionSchema>;
+export const classificationSchema = z.strictObject({
+  id,
+  bankId: id,
+  conversionId: id.optional(),
+  status: expenseSchema.shape.status,
+  amount: positive,
+  kind: z.enum(values(directTypes)),
+  reference: text,
+  vatDate: date.nullable(),
+  vatMinor: money.nullable(),
+  confirmed: z.boolean(),
+});
+export type Classification = z.infer<typeof classificationSchema>;
+// Confirmation belongs to these facts. Presentation and the confirmation
+// flag itself do not turn an unchanged classification into a new one.
+export function sameClassification(a: Classification, b: Classification) {
+  return (
+    a.bankId === b.bankId &&
+    a.amount === b.amount &&
+    a.kind === b.kind &&
+    a.status === b.status &&
+    a.reference === b.reference &&
+    a.vatDate === b.vatDate &&
+    a.vatMinor === b.vatMinor &&
+    a.conversionId === b.conversionId
+  );
+}
+
+// Use bank-side amounts even when the bill is denominated in another currency.
+// The existing personal allocation is being replaced, so only matches count.
+export function personalLimit(row: BankTransaction, matches: BankMatch[]) {
+  return matches.reduce(
+    (left, match) => (match.bankId === row.id ? left - match.bankAmount : left),
+    Math.abs(row.amountMinor),
+  );
+}
+export const undoConflict =
+  "Undo is unavailable because the workspace changed. Your newer changes are safe." satisfies Message;
+export type BankUndo = {
+  action: "undo";
+  token: string;
+  revision: number;
+};
+export type BankSaveResult = {
+  continueBank?: string;
+  releasedBank?: string;
+  undone?: boolean;
+  revision?: number;
+  undo?: BankUndo;
+  notice?: Message;
+  ok?: boolean;
+  imported?: number;
+};
+export const documentSchema = z.strictObject({
+  id,
+  objectId: id,
+  filename: text.min(1),
+  type: z.enum(["pdf", "png", "jpg", "xml"]),
+  size: z
+    .int()
+    .positive()
+    .max(10 * 1024 * 1024),
+  digest: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  salt: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  iv: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
+});
+export type Receipt = z.infer<typeof documentSchema>;
+const historySchema = z.strictObject({
+  revision: z.int().nonnegative().optional(),
+  at: z.iso.datetime(),
+  action: z.string().max(50),
+  record: z.string().max(100),
+  before: z.string().max(2000000),
+});
+const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(100000);
+export const ledgerSchema = z.strictObject({
+  revision: z.int().nonnegative(),
+  expenses: list(expenseSchema),
+  assets: list(assetSchema),
+  payments: list(paymentSchema),
+  allocations: list(allocationSchema),
+  matches: list(matchSchema),
+  conversions: list(conversionSchema),
+  classifications: list(classificationSchema),
+  documents: list(documentSchema),
+  history: list(historySchema),
+});
+export type Ledger = z.infer<typeof ledgerSchema>;
+export const emptyLedger = (): Ledger => ({
+  revision: 0,
+  expenses: [],
+  assets: [],
+  payments: [],
+  allocations: [],
+  matches: [],
+  conversions: [],
+  classifications: [],
+  documents: [],
+  history: [],
+});
+export type SalesInvoice = {
+  id: string;
+  number: string;
+  client: string;
+  country: string;
+  currency: CurrencyCode;
+  total: number;
+  date: string;
+  status: Expense["status"];
+  serviceDate: string;
+  lines: { net: number; vat: number; reason: string | null; rate: number }[];
+};
+export type Finance = {
+  ledger: Ledger;
+  vatFrequency: VatFrequency;
+  rows: BankTransaction[];
+  invoices: SalesInvoice[];
+  status: Expense["status"];
+};
+export type ExpensePayment = Payment & { links: BankMatch[] };
+export type Draft = {
+  expense: Expense;
+  assets: Asset[];
+  payments: ExpensePayment[];
+};
+// Keep the editor’s status and the save-time confirmation check in sync.
+export function taxFacts(d: Draft) {
+  const { notes, documents, external, confirmed, rule, ...facts } = d.expense;
+  return JSON.stringify({
+    ...facts,
+    assets: d.assets,
+    payments: d.payments.map(({ links, ...p }) => p),
+  });
+}
+// Build once per ledger view or validation. The editor modifies only its own copies.
+export function indexLedger(b: Ledger) {
+  const links = new Map<string, BankMatch[]>();
+  for (const m of b.matches) {
+    const list = links.get(m.paymentId) ?? [];
+    list.push(m);
+    links.set(m.paymentId, list);
+  }
+  const targets = new Map(b.allocations.map((a) => [a.paymentId, a]));
+  const payments = new Map<string, ExpensePayment[]>();
+  for (const p of b.payments) {
+    const a = targets.get(p.id);
+    if (a?.kind !== "expense") continue;
+    const list = payments.get(a.target) ?? [];
+    list.push({ ...p, links: links.get(p.id) ?? [] });
+    payments.set(a.target, list);
+  }
+  const assets = new Map(b.assets.map((a) => [a.itemId, a]));
+  function draft(e: Expense): Draft {
+    return {
+      expense: e,
+      assets: e.items.flatMap((i) => assets.get(i.id) ?? []),
+      payments: payments.get(e.id) ?? [],
+    };
+  }
+  return { draft, links, targets };
+}
+export function draftOf(b: Ledger, e: Expense) {
+  return indexLedger(b).draft(e);
+}
+export function evidence(
+  e: Expense,
+): "Receipt uploaded" | "Evidence stored externally" | "Missing evidence" {
+  return e.documents.length
+    ? "Receipt uploaded"
+    : e.external && e.reference.trim()
+      ? "Evidence stored externally"
+      : "Missing evidence";
+}
+export function progress(payments: ExpensePayment[], total: number) {
+  const paid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const open = payments.reduce(
+    (sum, p) =>
+      p.method === "bank"
+        ? sum + p.amount - p.links.reduce((s, m) => s + m.amount, 0)
+        : sum,
+    0,
+  );
+  const status =
+    paid === 0 ? "Unpaid" : paid === total ? "Paid" : "Partially paid";
+  const matching =
+    !paid || open === paid
+      ? "Unmatched"
+      : open
+        ? "Partially matched"
+        : "Fully matched";
+  return { paid, open, remaining: total - paid, status, matching } as const;
+}
+export function bankBalances(b: Ledger) {
+  const used = new Map<string, number>();
+  for (const m of b.matches)
+    used.set(m.bankId, (used.get(m.bankId) ?? 0) + m.bankAmount);
+  for (const c of b.classifications)
+    used.set(c.bankId, (used.get(c.bankId) ?? 0) + c.amount);
+  return used;
+}
+
+export type AllocationIssue =
+  | { kind: "limit"; maximum: number; excess: number; currency: CurrencyCode }
+  | { kind: "positive" | "link" | "rate" }
+  | { kind: "conversion"; expected: number; currency: CurrencyCode };
+
+// Replace only this expense's saved links with its draft. A row's maximum
+// leaves room for every other allocation, including a personal remainder.
+export function expenseAllocations(
+  data: Finance,
+  { expense, payments }: Draft,
+) {
+  const used = bankBalances(data.ledger);
+  for (const p of draftOf(data.ledger, expense).payments)
+    for (const l of p.links)
+      used.set(l.bankId, (used.get(l.bankId) ?? 0) - l.bankAmount);
+  const allocated = new Map<string, number>();
+  for (const p of payments)
+    for (const l of p.links) {
+      used.set(l.bankId, (used.get(l.bankId) ?? 0) + l.bankAmount);
+      allocated.set(l.bankId, (allocated.get(l.bankId) ?? 0) + l.bankAmount);
+    }
+  const balance = (row: BankTransaction) =>
+    -row.amountMinor - (used.get(row.id) ?? 0);
+  const rows = new Map(data.rows.map((row) => [row.id, row]));
+  const paymentIssues = new Map<string, AllocationIssue>();
+  const linkIssues = new Map<string, AllocationIssue>();
+  const state = progress(payments, expense.total);
+  function limit(
+    amount: number,
+    remaining: number,
+    currency: CurrencyCode,
+  ): AllocationIssue | undefined {
+    if (amount <= 0) return { kind: "positive" };
+    if (remaining >= 0) return;
+    const maximum = Math.max(0, amount + remaining);
+    return { kind: "limit", maximum, excess: amount - maximum, currency };
+  }
+  for (const p of payments) {
+    const paymentIssue = limit(p.amount, state.remaining, p.currency);
+    if (paymentIssue) paymentIssues.set(p.id, paymentIssue);
+    const available = p.amount - p.links.reduce((s, l) => s + l.amount, 0);
+    const seen = new Set<string>();
+    for (const l of p.links) {
+      const row = rows.get(l.bankId);
+      if (
+        !row ||
+        row.amountMinor >= 0 ||
+        p.method !== "bank" ||
+        seen.has(l.bankId)
+      ) {
+        linkIssues.set(l.id, { kind: "link" });
+        continue;
+      }
+      seen.add(l.bankId);
+      const same = p.currency === row.currencyCode;
+      const issue =
+        limit(
+          l.amount,
+          same ? Math.min(available, balance(row)) : available,
+          p.currency,
+        ) ?? limit(l.bankAmount, balance(row), row.currencyCode);
+      if (issue) linkIssues.set(l.id, issue);
+      else if (same) {
+        if (l.amount !== l.bankAmount || l.rate !== "1")
+          linkIssues.set(l.id, { kind: "link" });
+      } else {
+        try {
+          const expected = convert(
+            l.amount,
+            p.currency,
+            row.currencyCode,
+            l.rate,
+          );
+          if (!expected) linkIssues.set(l.id, { kind: "rate" });
+          else if (expected !== l.bankAmount)
+            linkIssues.set(l.id, {
+              kind: "conversion",
+              expected,
+              currency: row.currencyCode,
+            });
+        } catch {
+          linkIssues.set(l.id, { kind: "rate" });
+        }
+      }
+    }
+  }
+  return {
+    state,
+    rows,
+    allocated,
+    balance,
+    paymentIssues,
+    linkIssues,
+    invalid: !!(paymentIssues.size || linkIssues.size),
+  };
+}
+// Some providers export the original gross, others the amount exchanged
+// after deducting a source-currency fee. Neither permits a conflicting fee.
+export function matchesStatement(
+  row: BankTransaction,
+  invoice: SalesInvoice,
+  fee: number,
+  feeCurrency: CurrencyCode,
+) {
+  if (
+    row.fee?.amount &&
+    (fee !== row.fee.amount || feeCurrency !== row.fee.currency)
+  )
+    return false;
+  if (!row.original) return true;
+  const principal =
+    invoice.total - (invoice.currency === feeCurrency ? fee : 0);
+  return (
+    row.original.currency === invoice.currency &&
+    (row.original.amount === invoice.total || row.original.amount === principal)
+  );
+}
+// A later statement for the source account can document the same conversion.
+// These are reconciliation links only. They never create a second payment.
+export function conversionLeg(
+  c: Conversion,
+  p: Payment,
+  r: BankTransaction,
+  bankCurrency: CurrencyCode,
+) {
+  if (p.currency !== r.currencyCode || p.currency === bankCurrency) return null;
+  const fee = c.feeCurrency === p.currency ? c.fee : 0;
+  if (r.amountMinor === p.amount) return "receipt";
+  if (r.amountMinor === fee - p.amount) return "exchange";
+  if (fee && r.amountMinor === -fee) return "fee";
+  return null;
+}
+export function matchReasons(
+  e: Expense,
+  ps: ExpensePayment[],
+  row: BankTransaction,
+) {
+  const tx = (
+    row.description +
+    " " +
+    (row.counterparty ?? "") +
+    " " +
+    (row.reference ?? "")
+  ).toLowerCase();
+  const amount = Math.abs(row.amountMinor);
+  const { remaining } = progress(ps, e.total);
+  const pending = ps.filter(
+    (p) =>
+      p.method === "bank" &&
+      p.links.reduce((s, l) => s + l.amount, 0) < p.amount,
+  );
+  const reasons: [Message, number][] = [];
+  if (
+    row.currencyCode === e.currency &&
+    (remaining === amount ||
+      pending.some(
+        (p) => p.amount - p.links.reduce((s, l) => s + l.amount, 0) === amount,
+      ))
+  )
+    reasons.push(["Amount matches", 4]);
+  if (pending.some((p) => p.date === row.date) || row.date === e.date)
+    reasons.push(["Date matches", 2]);
+  if (e.supplier && tx.includes(e.supplier.toLowerCase()))
+    reasons.push(["Supplier matches", 2]);
+  if (e.reference && tx.includes(e.reference.toLowerCase()))
+    reasons.push(["Reference matches", 5]);
+  return reasons;
+}
+export function matchScore(
+  e: Expense,
+  ps: ExpensePayment[],
+  row: BankTransaction,
+) {
+  return matchReasons(e, ps, row).reduce((s, [, weight]) => s + weight, 0);
+}
+export function newItem(amount: number): Item {
+  return {
+    id: crypto.randomUUID(),
+    amount,
+    category: "other",
+    business: 10000,
+    deduction: 10000,
+    input: 10000,
+    foreignRate: 0,
+    inclusive: true,
+    vat: "pending",
+  };
+}
+export function newExpense(
+  status: Expense["status"],
+  day: string,
+  amount = 0,
+  currency: CurrencyCode = "EUR",
+): Expense {
+  return {
+    id: crypto.randomUUID(),
+    supplier: "",
+    date: day,
+    currency,
+    total: amount,
+    status,
+    reference: "",
+    external: false,
+    documents: [],
+    notes: "",
+    items: [newItem(amount)],
+    vatDate: null,
+    serviceDate: null,
+    received: null,
+    invoiceChecked: false,
+    valuations: [],
+    confirmed: false,
+    rule: null,
+  };
+}

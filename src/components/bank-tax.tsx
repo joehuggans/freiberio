@@ -1,0 +1,1652 @@
+"use client";
+import { useState, useMemo, useId } from "react";
+import { directPreview, invoicePreview } from "@/lib/accounting";
+import {
+  directTypes,
+  values,
+  draftOf,
+  conversionLeg,
+  newExpense,
+  bankBalances,
+  personalLimit,
+  sameClassification,
+  progress,
+  matchScore,
+  matchesStatement,
+  matchReasons,
+  evidence,
+  type Finance,
+  type Classification,
+  type Draft,
+  type SalesInvoice,
+  type Conversion,
+} from "@/lib/ledger";
+import { settlement, euros, type Valuation } from "@/lib/exchange";
+import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
+import { type BankTransaction } from "@/lib/bank";
+import { useLanguage } from "./language-provider";
+import { useUnsavedChanges } from "./navigation";
+import { ExpenseEditor } from "./expense-editor";
+import { makePayment, attach } from "./expense-payments";
+import { ExpenseUnlink, ReverseSale } from "./bank-links";
+import { Dialog, DrawerActions } from "./dialog";
+import { allocationIndex, SplitSummary } from "./bank-split";
+import { PreviewActions, saveWithoutConfirming } from "./preview-actions";
+import {
+  Money,
+  PostingEstimate,
+  Valuations,
+  reviewMessage,
+  type Actions,
+} from "./finance-controls";
+
+type Props = { data: Finance; row: BankTransaction; actions: Actions };
+function Comparison({
+  invoice,
+  row,
+  rate,
+  fee,
+  unit,
+  values,
+}: {
+  invoice: SalesInvoice;
+  row: BankTransaction;
+  rate: string;
+  fee: number;
+  unit: CurrencyCode;
+  values: Valuation[];
+}) {
+  const { t, formatRate } = useLanguage();
+  const m = (n: number) => formatRate(n, row.currencyCode);
+  try {
+    const result = settlement(
+      invoice.total,
+      invoice.currency,
+      row.currencyCode,
+      rate,
+      fee,
+      unit,
+    );
+    const income = values.find((v) => v.purpose === "income");
+    return (
+      <div className="finance-info">
+        {t("Before fees")} {m(result.before)} − {m(result.fee)} ={" "}
+        {m(result.net)}
+        {row.currencyCode === "EUR" && income && (
+          <div>
+            {t("Exchange difference before fees")}{" "}
+            {m(result.before - euros(invoice.total, income))}
+          </div>
+        )}
+      </div>
+    );
+  } catch {
+    return null;
+  }
+}
+function RecordedSale({
+  data,
+  row,
+  actions,
+  invoice,
+  conversion,
+  unlink,
+  edit,
+}: {
+  invoice: SalesInvoice;
+  conversion: Conversion;
+  unlink: () => void;
+  edit: (draft: Draft) => void;
+} & Props) {
+  const { t, formatDay, formatRate, dateLocale } = useLanguage();
+  const b = data.ledger;
+  const formId = useId();
+  const payment = b.payments.find((p) => p.id === conversion.paymentId)!;
+  const fee = b.expenses.find((e) => e.id === conversion.feeExpense);
+  const cross = invoice.currency !== row.currencyCode;
+  const sterling = invoice.currency === "GBP" && row.currencyCode === "EUR";
+  const [details, setDetails] = useState({
+    date: payment.date,
+    conversionDate: conversion.date,
+    source: conversion.source,
+  });
+  const validDates =
+    !!details.date &&
+    !!details.source.trim() &&
+    details.conversionDate >= details.date;
+  function changeDetail(patch: Partial<typeof details>) {
+    setDetails({ ...details, ...patch });
+    setReviewed(false);
+  }
+  const [reviewed, setReviewed] = useState(!!conversion.fxReviewed);
+  const [vatDate, setDate] = useState(conversion.vatDate);
+  const [valuations, setRates] = useState(conversion.valuations);
+  const preview = invoicePreview(
+    invoice,
+    { ...payment, date: details.date },
+    {
+      ...conversion,
+      date: details.conversionDate,
+      vatDate,
+      valuations,
+      fxReviewed: reviewed,
+    },
+    row.currencyCode,
+  );
+  const changed =
+    reviewed !== !!conversion.fxReviewed ||
+    vatDate !== conversion.vatDate ||
+    JSON.stringify(valuations) !== JSON.stringify(conversion.valuations) ||
+    details.date !== payment.date ||
+    details.conversionDate !== conversion.date ||
+    details.source !== conversion.source;
+  useUnsavedChanges(changed && !actions.busy, t("Discard unsaved changes?"));
+  const save = (confirmed: boolean) =>
+    actions.save({
+      action: "reviewSale",
+      payment: details,
+      revision: b.revision,
+      id: conversion.id,
+      ...(sterling ? { fxReviewed: reviewed } : {}),
+      confirmed,
+      vatDate,
+      valuations,
+    });
+  return (
+    <form
+      id={formId}
+      className="finance-item"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        const submit = (ev.nativeEvent as SubmitEvent).submitter;
+        const confirm =
+          submit instanceof HTMLButtonElement && submit.value === "confirm";
+        if (
+          actions.busy ||
+          !validDates ||
+          (conversion.confirmed && !changed) ||
+          (confirm && preview.reason)
+        )
+          return;
+        void save(confirm);
+      }}
+    >
+      <strong>
+        {invoice.number} · {formatRate(invoice.total, invoice.currency)} ·{" "}
+        {t(conversion.confirmed && !changed ? "Confirmed" : "Needs review")}
+      </strong>
+      <div className="finance-grid">
+        <label>
+          {t("Payment date")}
+          <input
+            type="date"
+            value={details.date}
+            onChange={(ev) =>
+              changeDetail({
+                date: ev.target.value,
+                ...(!cross && !fee ? { conversionDate: ev.target.value } : {}),
+              })
+            }
+          />
+        </label>
+        {cross && (
+          <>
+            <label>
+              {t("Conversion date")}
+              <input
+                type="date"
+                disabled={!!fee}
+                min={details.date}
+                value={details.conversionDate}
+                onChange={(ev) =>
+                  changeDetail({ conversionDate: ev.target.value })
+                }
+              />
+            </label>
+            <label>
+              {t("Rate source")}
+              <input
+                maxLength={250}
+                value={details.source}
+                onChange={(ev) => changeDetail({ source: ev.target.value })}
+              />
+            </label>
+            <span>
+              {Number(conversion.rate).toLocaleString(dateLocale, {
+                maximumFractionDigits: 12,
+              })}{" "}
+              {row.currencyCode}/{invoice.currency}
+            </span>
+          </>
+        )}
+      </div>
+      {fee && (
+        <small>
+          {t("Reverse the bank conversion to change this fee or its payment.")}
+        </small>
+      )}
+      {!validDates && (
+        <small className="posting-warning">
+          {t("Enter the source and a conversion date on or after payment.")}
+        </small>
+      )}
+      {(cross || fee) && (
+        <Comparison
+          invoice={invoice}
+          row={row}
+          rate={conversion.rate}
+          fee={conversion.fee}
+          unit={conversion.feeCurrency}
+          values={valuations}
+        />
+      )}
+      {fee && (
+        <>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={changed || actions.busy}
+            onClick={() => edit(draftOf(b, fee))}
+          >
+            {t("Fee")} · {formatRate(fee.total, fee.currency)} ·{" "}
+            {t(fee.confirmed ? "Confirmed" : "Needs review")} ·{" "}
+            {t("Edit expense")}
+          </button>
+          {changed && (
+            <small>{t("Save the sale before editing the separate fee.")}</small>
+          )}
+        </>
+      )}
+      {invoice.status !== "SMALL_BUSINESS" && (
+        <label>
+          {t("VAT reporting date")} ·{" "}
+          {t("Service completed on {date}", {
+            date: formatDay(invoice.serviceDate),
+          })}
+          <input
+            type="date"
+            value={vatDate ?? ""}
+            onChange={(ev) => {
+              setDate(ev.target.value || null);
+              setReviewed(false);
+            }}
+          />
+        </label>
+      )}
+      <Valuations
+        currency={invoice.currency}
+        date={details.date}
+        vatDate={vatDate ?? invoice.serviceDate}
+        required={sterling}
+        values={valuations}
+        set={(v) => {
+          setRates(v);
+          setReviewed(false);
+        }}
+        amount={invoice.total}
+        vatAmount={invoice.lines.reduce((sum, line) => sum + line.net, 0)}
+      />
+      {sterling && (
+        <label className="inline-check">
+          <input
+            type="checkbox"
+            checked={reviewed}
+            onChange={(ev) => setReviewed(ev.target.checked)}
+          />
+          {t(
+            "I verified the rates and VAT period. This conversion covers only this business receipt, including any realised exchange gain or loss.",
+          )}
+        </label>
+      )}
+      {preview.reason && (
+        <p className="posting-warning">{t(reviewMessage(preview.reason))}</p>
+      )}
+      <PostingEstimate entries={preview.entries} />
+      <button
+        type="button"
+        className="expense-link"
+        disabled={actions.busy}
+        onClick={unlink}
+      >
+        {t("Unlink invoice")}
+      </button>
+      <DrawerActions>
+        <PreviewActions
+          actions={actions}
+          form={formId}
+          disabled={actions.busy || !validDates}
+          eligible={!preview.reason}
+          confirmed={conversion.confirmed && !changed}
+          unchanged={!changed}
+          cancel={t("Cancel")}
+          warning={
+            changed && conversion.confirmed
+              ? t(
+                  "Saving without confirmation removes the previous entry from the tax preview.",
+                )
+              : undefined
+          }
+          reopen={{
+            id: conversion.id,
+            kind: "sale",
+            revision: b.revision,
+            effect: t(
+              "This removes the sale from the tax preview until you confirm it again. The invoice stays linked.",
+            ),
+          }}
+        />
+      </DrawerActions>
+    </form>
+  );
+}
+function Incoming({ data, row, actions }: Props) {
+  const formId = useId();
+  const { t, formatRate } = useLanguage();
+  const b = data.ledger;
+  const invoices = data.invoices.filter(
+    (i) =>
+      !b.allocations.some((a) => a.kind === "invoice" && a.target === i.id),
+  );
+  const [id, select] = useState(""),
+    [date, setDate] = useState(row.date),
+    [conversionDate, setDay] = useState(row.date);
+  const [fee, setFee] = useState(row.fee?.amount ?? 0),
+    [unit, setUnit] = useState<CurrencyCode>(
+      row.fee?.currency ?? row.currencyCode,
+    );
+  const [rate, setRate] = useState(row.rate ?? ""),
+    [source, setSource] = useState(row.rate ? row.account : "");
+  const [adjust, showAdjust] = useState(!!row.fee?.amount);
+  useUnsavedChanges(!!id && !actions.busy, t("Discard unsaved changes?"));
+  const invoice = invoices.find((i) => i.id === id);
+  const same = invoice?.currency === row.currencyCode;
+  let result;
+  if (invoice)
+    try {
+      result = settlement(
+        invoice.total,
+        invoice.currency,
+        row.currencyCode,
+        same ? "1" : rate,
+        fee,
+        unit,
+      );
+    } catch {}
+  const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
+  const canMatch =
+    !!invoice &&
+    !actions.busy &&
+    !!date &&
+    (same || (conversionDate >= date && !!source.trim())) &&
+    result?.net === row.amountMinor &&
+    !conflicting;
+  return (
+    <form
+      id={formId}
+      className="finance-stack"
+      onSubmit={(ev) => {
+        ev.preventDefault();
+        if (!invoice || !canMatch) return;
+        void actions.save({
+          action: "receipt",
+          revision: b.revision,
+          bankId: row.id,
+          invoiceId: id,
+          date,
+          conversionDate: same ? date : conversionDate,
+          rate: same ? "1" : rate,
+          source: same ? row.account : source,
+          fee,
+          feeCurrency: unit,
+          valuations: [],
+        });
+      }}
+    >
+      <label>
+        {t("Issued invoice")}
+        <select
+          data-initial-focus
+          value={id}
+          onChange={(ev) => {
+            select(ev.target.value);
+            setFee(row.fee?.amount ?? 0);
+            setRate(row.rate ?? "");
+            setSource(row.rate ? row.account : "");
+            showAdjust(!!row.fee?.amount);
+            setUnit(
+              row.fee?.currency ===
+                invoices.find((i) => i.id === ev.target.value)?.currency
+                ? (row.fee?.currency ?? row.currencyCode)
+                : row.currencyCode,
+            );
+          }}
+        >
+          <option value="">{t("Choose an outstanding issued invoice.")}</option>
+          {invoices.map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.number} · {i.client} · {formatRate(i.total, i.currency)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {invoice && (
+        <>
+          <div className="finance-grid">
+            <label>
+              {t("Payment date")} · {invoice.currency}
+              <input
+                type="date"
+                value={date}
+                onChange={(ev) => setDate(ev.target.value)}
+              />
+            </label>
+            <div className="finance-info">
+              <div>
+                {t("Invoice amount")}{" "}
+                <strong>{formatRate(invoice.total, invoice.currency)}</strong>
+              </div>
+              <div>
+                {t("Received amount")}{" "}
+                <strong>{formatRate(row.amountMinor, row.currencyCode)}</strong>
+              </div>
+              <div>
+                {t("Difference")}{" "}
+                <strong>
+                  {result
+                    ? formatRate(row.amountMinor - result.net, row.currencyCode)
+                    : "—"}
+                </strong>
+              </div>
+            </div>
+          </div>
+          {same && (
+            <label className="inline-check">
+              <input
+                type="checkbox"
+                checked={adjust}
+                disabled={!!row.fee?.amount}
+                onChange={(ev) => {
+                  showAdjust(ev.target.checked);
+                  setFee(0);
+                }}
+              />
+              {t("Fees and adjustments")}
+            </label>
+          )}
+          {(!same || adjust) && (
+            <div className="finance-grid">
+              {!same && (
+                <>
+                  <label>
+                    {t("Conversion date")}
+                    <input
+                      type="date"
+                      value={conversionDate}
+                      min={date}
+                      onChange={(ev) => setDay(ev.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t("Rate source")}
+                    <input
+                      value={source}
+                      maxLength={250}
+                      onChange={(ev) => setSource(ev.target.value)}
+                    />
+                  </label>
+                  <label>
+                    {t("Exchange rate")} · {row.currencyCode}/{invoice.currency}
+                    <input
+                      inputMode="decimal"
+                      value={rate}
+                      onChange={(ev) =>
+                        setRate(ev.target.value.replace(",", "."))
+                      }
+                    />
+                  </label>
+                </>
+              )}
+              <Money
+                label={t("Fee")}
+                currency={unit}
+                value={fee}
+                set={setFee}
+                key={unit}
+              />
+              {!same && (
+                <label>
+                  {t("Fee currency")}
+                  <select
+                    value={unit}
+                    onChange={(ev) => {
+                      setUnit(ev.target.value as CurrencyCode);
+                      setFee(0);
+                    }}
+                  >
+                    {[row.currencyCode, invoice.currency].map((c) => (
+                      <option key={c}>{c}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </div>
+          )}
+          {(!same || adjust) && (
+            <Comparison
+              invoice={invoice}
+              row={row}
+              rate={same ? "1" : rate}
+              fee={fee}
+              unit={unit}
+              values={[]}
+            />
+          )}
+          {!same && (
+            <small>
+              {t(
+                "Enter the actual bank rate. Check tax valuations separately after matching.",
+              )}
+            </small>
+          )}
+          {!same && (!source.trim() || conversionDate < date) && (
+            <small className="posting-warning">
+              {t("Enter the source and a conversion date on or after payment.")}
+            </small>
+          )}
+          {result?.net !== row.amountMinor && (
+            <small className="posting-warning">
+              {t("The net payment must equal the bank credit.")}
+            </small>
+          )}
+          {conflicting && (
+            <small className="posting-warning">
+              {t(
+                "The invoice or fee conflicts with the original statement. Check the invoice, fee currency and amount.",
+              )}
+            </small>
+          )}
+          <DrawerActions>
+            <button
+              form={formId}
+              className="button primary"
+              disabled={!canMatch}
+              type="submit"
+            >
+              {t("Match invoice")}
+            </button>
+          </DrawerActions>
+        </>
+      )}
+    </form>
+  );
+}
+// The manual picker and new-expense reminder share eligibility, order and
+// payment choices. A reminder needs at least an amount match, a reference,
+// or both date and supplier. None of these selects a payment.
+function ExpenseMatches({
+  existing,
+  row,
+  propose,
+  compact = false,
+}: {
+  existing: Draft[];
+  row: BankTransaction;
+  propose: (draft: Draft, paymentId?: string) => void;
+  compact?: boolean;
+}) {
+  const { t, formatDay, formatRate } = useLanguage();
+  const [search, query] = useState("");
+  const ranked = useMemo(
+    () =>
+      existing
+        .flatMap((d) => {
+          const state = progress(d.payments, d.expense.total);
+          const open = d.payments.filter(
+            (p) =>
+              p.method === "bank" &&
+              p.amount > p.links.reduce((s, l) => s + l.amount, 0) &&
+              !p.links.some((l) => l.bankId === row.id),
+          );
+          if (!state.remaining && !open.length) return [];
+          const score = matchScore(d.expense, d.payments, row);
+          if (compact && score < 4) return [];
+          return [{ d, state, open, score }];
+        })
+        .sort((a, b) => b.score - a.score),
+    [existing, row, compact],
+  );
+  if (compact && !ranked.length) return null;
+  const candidates = !search
+    ? ranked
+    : ranked.filter(({ d: { expense: e } }) =>
+        [e.reference, e.supplier, e.date, formatRate(e.total, e.currency)]
+          .join(" ")
+          .toLowerCase()
+          .includes(search.toLowerCase()),
+      );
+  const picker = (
+    <>
+      <input
+        type="search"
+        data-initial-focus={compact ? undefined : true}
+        placeholder={t("Search expenses")}
+        aria-label={t("Search expenses")}
+        value={search}
+        onChange={(ev) => query(ev.target.value)}
+      />
+      <small>
+        {t(
+          "Suggestions use amount, date, supplier and reference. Check the payment before saving.",
+        )}
+      </small>
+      {candidates.length > 1 && candidates[0].score === candidates[1].score && (
+        <strong className="posting-warning">
+          {t(
+            "Several expenses match equally well. Check the reference and select one.",
+          )}
+        </strong>
+      )}
+      <div className="finance-picker">
+        {!candidates.length && t("No matches found")}
+        {candidates.slice(0, 50).map(({ d, state, open }) => {
+          const e = d.expense;
+          const reasons = matchReasons(e, d.payments, row);
+          return (
+            <div key={e.id} className="finance-info">
+              <strong>
+                {e.supplier} · {e.reference || t("No document reference")} ·{" "}
+                {formatDay(e.date)}
+              </strong>
+              <span>
+                {t("Original amount")} {formatRate(e.total, e.currency)} ·{" "}
+                {t("Outstanding expense balance")}{" "}
+                {formatRate(state.remaining, e.currency)}
+              </span>
+              <span>
+                {t(state.status)} · {t(evidence(e))}
+              </span>
+              {reasons.length > 0 && (
+                <small>{reasons.map(([label]) => t(label)).join(" · ")}</small>
+              )}
+              {open.length > 0 ? (
+                <>
+                  <small>
+                    {t(
+                      "Link an existing payment without recording a second payment.",
+                    )}
+                  </small>
+                  {open.length > 1 && (
+                    <strong>
+                      {t(
+                        "Several payments are open. Check the date and choose one.",
+                      )}
+                    </strong>
+                  )}
+                  {open.map((p, k) => (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      key={p.id}
+                      onClick={() => propose(d, p.id)}
+                    >
+                      {t("Link to recorded payment")} {k + 1} ·{" "}
+                      {formatDay(p.date)} ·{" "}
+                      {formatRate(
+                        p.amount - p.links.reduce((s, l) => s + l.amount, 0),
+                        p.currency,
+                      )}
+                    </button>
+                  ))}
+                </>
+              ) : null}
+              {state.remaining > 0 && (
+                <button className="button secondary" onClick={() => propose(d)}>
+                  {t("Create payment from transaction")}
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </>
+  );
+  if (!compact) return picker;
+  const {
+    d: { expense },
+    state,
+  } = ranked[0];
+  return (
+    <details className="bank-suggestions">
+      <summary>
+        <strong>
+          {ranked.length === 1
+            ? t("Review match")
+            : t("Review {count} possible matches", { count: ranked.length })}
+        </strong>
+        <span>
+          {expense.supplier} · {formatDay(expense.date)} ·{" "}
+          {expense.reference || t("No document reference")} ·{" "}
+          {state.remaining
+            ? t("{amount} outstanding", {
+                amount: formatRate(state.remaining, expense.currency),
+              })
+            : t("Paid · {amount} unmatched", {
+                amount: formatRate(state.open, expense.currency),
+              })}
+        </span>
+      </summary>
+      <div className="finance-stack">{picker}</div>
+    </details>
+  );
+}
+
+export type BankWorkflow =
+  | {
+      mode:
+        | "choose"
+        | "create"
+        | "link"
+        | "invoice"
+        | "income"
+        | "sale"
+        | "reverse"
+        | "remove"
+        | "clear"
+        | "reclassify"
+        | "batch";
+    }
+  | { mode: "direct"; kind?: Classification["kind"] }
+  | { mode: "edit"; expenseId: string }
+  | { mode: "unlink"; matchId: string };
+
+export function Classification({
+  data: current,
+  row,
+  actions: original,
+  continuing,
+  workflow,
+}: Props & { continuing?: boolean; workflow: BankWorkflow }) {
+  const [snapshot] = useState(current);
+  const { t, formatDay, formatRate, formatCurrency, errorText } = useLanguage();
+  const formId = useId();
+  // Reclassification is staged locally. Cancel leaves the personal entry intact.
+  const replacing =
+    workflow.mode === "reclassify"
+      ? snapshot.ledger.classifications.find(
+          (x) => x.bankId === row.id && x.kind === "personal",
+        )
+      : undefined;
+  const data = useMemo(
+    () =>
+      replacing
+        ? {
+            ...snapshot,
+            ledger: {
+              ...snapshot.ledger,
+              classifications: snapshot.ledger.classifications.filter(
+                (c) => c !== replacing,
+              ),
+            },
+          }
+        : snapshot,
+    [snapshot, replacing],
+  );
+  const actions: Actions = replacing
+    ? {
+        ...original,
+        save: (request, files) =>
+          original.save(
+            "action" in request &&
+              (request.action === "expense" || request.action === "receipt")
+              ? { ...request, replacePersonal: replacing.id }
+              : request,
+            files,
+          ),
+      }
+    : original;
+  const b = data.ledger;
+  const c = b.classifications.find((x) => x.bankId === row.id);
+  const used = bankBalances(b).get(row.id) ?? 0;
+  const remaining = Math.abs(row.amountMinor) - used;
+  const outgoing = row.amountMinor < 0;
+  const initial =
+    workflow.mode === "batch" && !used
+      ? outgoing
+        ? "create"
+        : "invoice"
+      : workflow.mode;
+  const [mode, show] = useState<
+    | "choose"
+    | "link"
+    | "direct"
+    | "invoice"
+    | "remove"
+    | "clear"
+    | "reverse"
+    | "unlink"
+  >(
+    initial === "income" || initial === "direct"
+      ? "direct"
+      : initial === "link" ||
+          initial === "remove" ||
+          initial === "clear" ||
+          initial === "invoice" ||
+          initial === "reverse" ||
+          initial === "unlink"
+        ? initial
+        : "choose",
+  );
+  const [selected, selectLink] = useState(
+    workflow.mode === "unlink" ? workflow.matchId : "",
+  );
+  const [draft, edit] = useState<Draft | undefined>(() => {
+    if (initial === "create" && outgoing && remaining > 0) return create();
+    if (workflow.mode === "edit") {
+      const e = b.expenses.find((e) => e.id === workflow.expenseId);
+      if (e) return draftOf(b, e);
+    }
+  });
+  const incomeKind = data.status === "SMALL_BUSINESS" ? "small" : "standard";
+  const [initialEntry] = useState<Classification>(
+    () =>
+      c ?? {
+        id: crypto.randomUUID(),
+        bankId: row.id,
+        amount: remaining,
+        status: data.status,
+        kind:
+          workflow.mode === "direct" && workflow.kind
+            ? workflow.kind
+            : initial === "income"
+              ? incomeKind
+              : outgoing
+                ? "personal"
+                : "transfer",
+        vatDate: null,
+        reference: row.reference ?? "",
+        vatMinor: null,
+        confirmed: false,
+      },
+  );
+  const [entry, update] = useState(initialEntry);
+  const [validAmount, setValidAmount] = useState(true);
+  const edited = !sameClassification(entry, initialEntry);
+  useUnsavedChanges(
+    mode === "direct" && !draft && edited && !actions.busy,
+    t("Discard unsaved changes?"),
+  );
+  const personal = entry.kind === "personal";
+  const maximum = personalLimit(row, b.matches);
+  const valid =
+    validAmount && entry.amount > 0 && (!personal || entry.amount <= maximum);
+  const preview = valid ? directPreview(entry, row, entry.status) : null;
+  const preserved = !!c?.confirmed && !edited && valid;
+  const money = (value: number) => formatCurrency(value, row.currencyCode);
+  const personalEffect =
+    c?.kind === "personal" && outgoing
+      ? t(
+          "This removes {amount} from private withdrawals until you confirm it again. Profit stays the same.",
+          { amount: money(c.amount) },
+        )
+      : t(
+          "This removes the classification from the tax preview until you confirm it again.",
+        );
+  const sales = entry.kind === "standard" || entry.kind === "reduced";
+  const links = b.matches.filter((m) => m.bankId === row.id);
+  const invoices = links.flatMap((link) =>
+    b.allocations.filter(
+      (a) => a.paymentId === link.paymentId && a.kind === "invoice",
+    ),
+  );
+  const conversions = useMemo(() => {
+    const payments = new Map(b.payments.map((p) => [p.id, p]));
+    const currencies = new Map(data.rows.map((r) => [r.id, r.currencyCode]));
+    const targets = new Map(
+      b.matches.map((m) => [m.paymentId, currencies.get(m.bankId)]),
+    );
+    return b.conversions.filter((c) =>
+      conversionLeg(
+        c,
+        payments.get(c.paymentId)!,
+        row,
+        targets.get(c.paymentId)!,
+      ),
+    );
+  }, [b, row, data.rows]);
+  const { index, linksByRow } = useMemo(() => allocationIndex(b, t), [b, t]);
+  const existing = useMemo(() => b.expenses.map(index.draft), [b, index]);
+  const shares = linksByRow.get(row.id) ?? [];
+  const mixed = shares.length > 0 && c?.kind === "personal";
+  const split =
+    shares.length > 0 && (mixed || shares.length > 1 || remaining > 0);
+  const availableRow = useMemo(
+    () => ({ ...row, amountMinor: -remaining }),
+    [row, remaining],
+  );
+  const save = (entry: Classification | null) =>
+    actions.save({
+      action: "classify",
+      revision: b.revision,
+      bankId: row.id,
+      entry,
+    });
+  function create() {
+    const original = remaining === -row.amountMinor ? row.original : null;
+    const e = newExpense(
+      data.status,
+      row.date,
+      original?.amount ?? remaining,
+      original?.currency ?? row.currencyCode,
+    );
+    e.supplier = (row.counterparty || row.description).slice(0, 250);
+    e.reference = row.reference ?? "";
+    return {
+      expense: e,
+      assets: [],
+      payments: [attach(makePayment(e, e.total), row, remaining)],
+    };
+  }
+  function propose(d: Draft, paymentId?: string) {
+    actions.guard(() => attachMatch(d, paymentId));
+  }
+  function attachMatch(d: Draft, paymentId?: string) {
+    const e = d.expense;
+    if (paymentId) {
+      edit({
+        ...d,
+        payments: d.payments.map((p) =>
+          p.id === paymentId ? attach(p, row, remaining) : p,
+        ),
+      });
+      return;
+    }
+    const outstanding = progress(d.payments, e.total).remaining;
+    const p = makePayment(
+      e,
+      e.currency === row.currencyCode
+        ? Math.min(outstanding, remaining)
+        : outstanding,
+      row.date,
+    );
+    edit({ ...d, payments: [...d.payments, attach(p, row, remaining)] });
+  }
+  if (draft)
+    return (
+      <ExpenseEditor
+        key={draft.expense.id}
+        data={data}
+        initial={draft}
+        actions={actions}
+        preferred={row}
+        suggestions={
+          <ExpenseMatches
+            compact
+            existing={existing}
+            row={availableRow}
+            propose={propose}
+          />
+        }
+      />
+    );
+  function selectAllocation(action: () => void) {
+    actions.guard(() => {
+      update(initialEntry);
+      setValidAmount(true);
+      action();
+    });
+  }
+  const personalInput = personal && outgoing && (
+    <Money
+      label={t("Personal amount")}
+      currency={row.currencyCode}
+      value={entry.amount}
+      positive
+      maximum={maximum}
+      onValidityChange={setValidAmount}
+      set={(amount) => update({ ...entry, amount })}
+    />
+  );
+  const removePersonal = (
+    <button
+      type="button"
+      className="expense-link remove-personal"
+      disabled={actions.busy}
+      onClick={() => actions.dismiss(() => show("clear"))}
+    >
+      {t("Remove personal allocation")}
+    </button>
+  );
+  const editingPersonal = mode === "direct" && personal && outgoing;
+  const summary = split && (
+    <SplitSummary
+      row={row}
+      links={shares}
+      remaining={
+        editingPersonal ? (valid ? maximum - entry.amount : null) : remaining
+      }
+      personal={editingPersonal ? { ...entry, confirmed: preserved } : c}
+      edit={
+        mode === "choose" || editingPersonal
+          ? (e) => selectAllocation(() => edit(index.draft(e)))
+          : undefined
+      }
+      unlink={(id) =>
+        selectAllocation(() => {
+          selectLink(id);
+          show("unlink");
+        })
+      }
+      personalActions={
+        mixed &&
+        (mode === "choose" || editingPersonal) && (
+          <>
+            {!editingPersonal && (
+              <button
+                className="expense-link"
+                type="button"
+                onClick={() => show("direct")}
+              >
+                {t("Edit amount")}
+              </button>
+            )}
+            {removePersonal}
+          </>
+        )
+      }
+    >
+      {editingPersonal && personalInput}
+    </SplitSummary>
+  );
+  function title() {
+    if (mode === "remove") return t("Remove transaction");
+    if (mode === "clear")
+      return t(mixed ? "Remove personal allocation" : "Clear classification");
+    if (split && (mode === "direct" || mode === "choose"))
+      return t("Edit split");
+    if (mode === "direct" && c) return t("Edit classification");
+    if (mode === "direct" && initial !== "income")
+      return t(directTypes[entry.kind]);
+    if (mode === "link") return t("Link to an existing expense");
+    if (mode === "invoice") return t("Match invoice");
+    if (mode === "unlink") return t("Unlink expense");
+    if (mode === "reverse") return t("Unlink invoice");
+    if (mode === "direct" && initial === "income")
+      return t("Record business income");
+    if (replacing) return t("Reclassify");
+    if (initial === "sale") return t("Edit payment details");
+    return t("Classify transaction");
+  }
+  return (
+    <Dialog
+      drawer={mode !== "remove" && mode !== "clear" && actions.drawer}
+      title={title()}
+      onKeyDown={
+        mode === "direct" || (mode === "choose" && invoices.length > 0)
+          ? saveWithoutConfirming
+          : undefined
+      }
+      onClose={actions.close}
+      toolbar={actions.toolbar}
+      footer={
+        <>
+          {mode !== "choose" &&
+            (initial === "choose" ||
+              initial === "batch" ||
+              initial === "reclassify" ||
+              (initial === "sale" && mode === "reverse")) && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() =>
+                  actions.guard(() => {
+                    if (mode === "direct") {
+                      update(initialEntry);
+                      setValidAmount(true);
+                    }
+                    show("choose");
+                  })
+                }
+              >
+                {t("Back")}
+              </button>
+            )}
+          {mode !== "direct" &&
+            !(mode === "choose" && invoices.length) &&
+            (remaining > 0 && (continuing || !!used) ? (
+              <>
+                {!split && (
+                  <small className="remainder-note">
+                    {t("{amount} will stay unclassified.", {
+                      amount: formatCurrency(remaining, row.currencyCode),
+                    })}
+                  </small>
+                )}
+                {!actions.skip && (
+                  <button className="button secondary" onClick={actions.close}>
+                    {t("Close")}
+                  </button>
+                )}
+              </>
+            ) : (
+              <button className="button secondary" onClick={actions.close}>
+                {t("Cancel")}
+              </button>
+            ))}
+        </>
+      }
+    >
+      <div className="bank-form finance-stack">
+        {split && mode !== "clear" ? (
+          mode !== "direct" && summary
+        ) : (
+          <div className="bank-detail finance-stack">
+            <strong>
+              {row.description} ·{" "}
+              {formatRate(row.amountMinor, row.currencyCode)}
+            </strong>
+            <span>
+              {[row.account, formatDay(row.date), row.reference, row.externalId]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+            {remaining > 0 && (
+              <span>
+                {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
+                {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+              </span>
+            )}
+            {row.original && (
+              <span>
+                {t("Original amount")}{" "}
+                {formatRate(row.original.amount, row.original.currency)}
+              </span>
+            )}
+            {row.fee && (
+              <span>
+                {t("Fee")} {formatRate(row.fee.amount, row.fee.currency)}
+              </span>
+            )}
+          </div>
+        )}
+        {replacing && (
+          <small>{t("Saving will replace the personal classification.")}</small>
+        )}
+        {mode === "choose" && (
+          <>
+            {!used && conversions.length > 0 && (
+              <div className="finance-info">
+                {t(
+                  "This may be part of a recorded conversion. Link the original payment, converted principal or fee as a transfer to avoid counting it twice.",
+                )}
+                <button
+                  className="button secondary"
+                  onClick={() => {
+                    update({ ...entry, kind: "transfer" });
+                    show("direct");
+                  }}
+                >
+                  {t("Related currency conversion")}
+                </button>
+              </div>
+            )}
+            {!split &&
+              shares.map(({ expense, match }) => (
+                <div key={match.id} className="finance-total">
+                  <button
+                    className="expense-link"
+                    onClick={() => edit(index.draft(expense))}
+                  >
+                    {t("Edit expense")} · {expense.supplier} ·{" "}
+                    {expense.reference && expense.reference + " · "}
+                    {formatRate(match.bankAmount, row.currencyCode)}
+                  </button>
+                  <button
+                    className="button small secondary"
+                    onClick={() => {
+                      selectLink(match.id);
+                      show("unlink");
+                    }}
+                  >
+                    {t("Unlink")}
+                  </button>
+                </div>
+              ))}
+            {invoices.map((a) => {
+              const conversion = b.conversions.find(
+                (x) => x.paymentId === a.paymentId,
+              )!;
+              const i = data.invoices.find((i) => i.id === a.target)!;
+              return (
+                <RecordedSale
+                  key={a.id}
+                  invoice={i}
+                  data={data}
+                  row={row}
+                  actions={actions}
+                  conversion={conversion}
+                  unlink={() => {
+                    actions.guard(() => show("reverse"));
+                  }}
+                  edit={(d) => actions.guard(() => edit(d))}
+                />
+              );
+            })}
+            {outgoing && remaining > 0 && (
+              <div className="finance-grid">
+                <button
+                  className="button primary"
+                  onClick={() => edit(create())}
+                >
+                  {t(
+                    continuing || used
+                      ? "Add another expense"
+                      : "Add as a new expense",
+                  )}
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => show("link")}
+                >
+                  {t("Link to an existing expense")}
+                </button>
+                {!c && (
+                  <button
+                    className="button secondary"
+                    disabled={actions.busy}
+                    onClick={() =>
+                      save({
+                        ...entry,
+                        amount: remaining,
+                        kind: "personal",
+                        conversionId: undefined,
+                        confirmed: false,
+                      })
+                    }
+                  >
+                    {t(
+                      used
+                        ? "Mark the remainder as personal"
+                        : "Mark as personal",
+                    )}
+                  </button>
+                )}
+              </div>
+            )}
+            {!outgoing && remaining > 0 && (
+              <div className="finance-grid">
+                <button
+                  className="button primary"
+                  onClick={() => show("invoice")}
+                >
+                  {t("Match invoice")}
+                </button>
+                <button
+                  className="button secondary"
+                  onClick={() => {
+                    update({ ...entry, kind: incomeKind });
+                    show("direct");
+                  }}
+                >
+                  {t("Record business income")}
+                </button>
+                <button
+                  className="button secondary"
+                  disabled={actions.busy}
+                  onClick={() =>
+                    save({ ...entry, kind: "personal", confirmed: false })
+                  }
+                >
+                  {t("Mark as personal")}
+                </button>
+              </div>
+            )}
+            {!mixed && (!used || c) && (
+              <button
+                className="button secondary"
+                onClick={() => show("direct")}
+              >
+                {c ? t(directTypes[c.kind]) : t("Other classifications")}
+              </button>
+            )}
+            {!mixed && c && (
+              <button
+                className="button secondary"
+                disabled={actions.busy}
+                onClick={() => actions.dismiss(() => show("clear"))}
+              >
+                {t("Clear classification")}
+              </button>
+            )}
+            {!used && !actions.skip && !replacing && (
+              <button
+                className="button small bank-remove"
+                onClick={() => actions.dismiss(() => show("remove"))}
+              >
+                {t("Remove")}
+              </button>
+            )}
+          </>
+        )}
+        {mode === "invoice" && (
+          <Incoming data={data} row={row} actions={actions} />
+        )}
+        {mode === "link" && (
+          <ExpenseMatches
+            existing={existing}
+            row={availableRow}
+            propose={propose}
+          />
+        )}
+        {mode === "direct" &&
+          !used &&
+          conversions.length > 0 &&
+          entry.kind !== "transfer" && (
+            <p className="posting-warning">
+              {t(
+                "This may be part of a recorded conversion. Link the original payment, converted principal or fee as a transfer to avoid counting it twice.",
+              )}
+            </p>
+          )}
+        {mode === "direct" && (
+          <form
+            id={formId}
+            className="finance-stack"
+            onSubmit={(ev) => {
+              ev.preventDefault();
+              const submit = (ev.nativeEvent as SubmitEvent).submitter;
+              const confirmed =
+                submit instanceof HTMLButtonElement &&
+                submit.value === "confirm";
+              if (
+                !preview ||
+                preserved ||
+                actions.busy ||
+                (confirmed && preview.reason)
+              )
+                return;
+              void save({ ...entry, confirmed });
+            }}
+          >
+            {summary}
+            {!shares.length && (
+              <label>
+                {t("Category")}
+                <select
+                  value={entry.kind}
+                  onChange={(ev) => {
+                    setValidAmount(true);
+                    update({
+                      ...entry,
+                      kind: ev.target.value as Classification["kind"],
+                      conversionId: undefined,
+                      vatMinor: null,
+                      vatDate: null,
+                      amount: remaining + (c?.amount ?? 0),
+                    });
+                  }}
+                >
+                  {values(directTypes)
+                    .filter((k) =>
+                      outgoing
+                        ? [
+                            "personal",
+                            "transfer",
+                            "tax",
+                            "personalTax",
+                            "refund",
+                            "other",
+                          ].includes(k)
+                        : k !== "personalTax",
+                    )
+                    .map((k) => (
+                      <option key={k} value={k}>
+                        {t(directTypes[k])}
+                      </option>
+                    ))}
+                </select>
+              </label>
+            )}
+            {entry.kind === "transfer" && conversions.length > 0 && (
+              <label>
+                {t("Related currency conversion")}
+                <select
+                  value={entry.conversionId ?? ""}
+                  onChange={(ev) =>
+                    update({
+                      ...entry,
+                      conversionId: ev.target.value || undefined,
+                    })
+                  }
+                >
+                  <option value="">{t("None")}</option>
+                  {conversions.map((conv) => (
+                    <option key={conv.id} value={conv.id}>
+                      {formatDay(conv.date)} · {conv.source} ·{" "}
+                      {
+                        data.invoices.find(
+                          (i) =>
+                            i.id ===
+                            b.allocations.find(
+                              (a) => a.paymentId === conv.paymentId,
+                            )?.target,
+                        )?.number
+                      }
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {!outgoing &&
+              entry.kind !== "personal" &&
+              entry.kind !== "transfer" && (
+                <label>
+                  {t("VAT status")}
+                  <select
+                    value={entry.status}
+                    onChange={(ev) =>
+                      update({
+                        ...entry,
+                        status: ev.target.value as Classification["status"],
+                      })
+                    }
+                  >
+                    {vatStatusOptions.map((v) => (
+                      <option key={v.value} value={v.value}>
+                        {t(v.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            {!split && personalInput}
+            {!split && editingPersonal && valid && (
+              <small role="status">
+                {maximum === entry.amount
+                  ? t("Fully allocated")
+                  : t("{amount} will stay unclassified.", {
+                      amount: money(maximum - entry.amount),
+                    })}
+              </small>
+            )}
+            <label>
+              {t("Document reference")}
+              <input
+                value={entry.reference}
+                onChange={(ev) =>
+                  update({ ...entry, reference: ev.target.value })
+                }
+              />
+            </label>
+            {!outgoing &&
+              ["standard", "reduced", "eu", "domestic", "export"].includes(
+                entry.kind,
+              ) && (
+                <div className="finance-grid">
+                  <label>
+                    {t("VAT reporting date")}
+                    <input
+                      type="date"
+                      value={entry.vatDate ?? ""}
+                      onChange={(ev) =>
+                        update({ ...entry, vatDate: ev.target.value || null })
+                      }
+                    />
+                  </label>
+                  {sales && (
+                    <Money
+                      key={entry.kind}
+                      optional
+                      label={t("VAT")}
+                      value={entry.vatMinor}
+                      currency={row.currencyCode}
+                      onValidityChange={setValidAmount}
+                      set={(vatMinor) => update({ ...entry, vatMinor })}
+                    />
+                  )}
+                </div>
+              )}
+            {preview?.reason && (
+              <p className="posting-warning">
+                {t(reviewMessage(preview.reason))}
+              </p>
+            )}
+            {preview && <PostingEstimate entries={preview.entries} />}
+            <DrawerActions>
+              <PreviewActions
+                actions={actions}
+                form={formId}
+                disabled={actions.busy || !valid}
+                eligible={!!preview && !preview.reason}
+                confirmed={preserved}
+                unchanged={!edited}
+                cancel={t("Cancel")}
+                confirmLabel={
+                  personal && valid
+                    ? t("Confirm {amount} as personal", {
+                        amount: money(entry.amount),
+                      })
+                    : undefined
+                }
+                explanation={
+                  personal && preview && !preview.reason && !preserved
+                    ? t(
+                        outgoing
+                          ? "Recorded as a private withdrawal. Profit stays the same."
+                          : "Recorded as a private contribution. Profit stays the same.",
+                      )
+                    : undefined
+                }
+                warning={
+                  c?.confirmed && edited && valid
+                    ? t(
+                        "Saving without confirmation removes the previous entry from the tax preview.",
+                      ) +
+                      " " +
+                      (c.kind === "personal" && outgoing
+                        ? t(
+                            "Private withdrawal · {amount}. Profit stays the same.",
+                            { amount: money(c.amount) },
+                          )
+                        : "")
+                    : undefined
+                }
+                reopen={{
+                  id: row.id,
+                  kind: "bank",
+                  revision: b.revision,
+                  effect: personalEffect,
+                }}
+              />
+            </DrawerActions>
+          </form>
+        )}
+        {mode === "clear" && c && (
+          <>
+            <strong>
+              {t(directTypes[c.kind])} ·{" "}
+              {formatRate(c.amount, row.currencyCode)}
+            </strong>
+            {mixed && (
+              <p>
+                {t(
+                  "This frees {amount} to link another expense. Existing payments and receipts stay linked.",
+                  { amount: money(c.amount) },
+                )}
+              </p>
+            )}
+            {c.confirmed && <p className="posting-warning">{personalEffect}</p>}
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="button secondary"
+                onClick={actions.close}
+              >
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                className="button danger"
+                disabled={actions.busy}
+                onClick={() => save(null)}
+              >
+                {t(
+                  mixed ? "Remove personal allocation" : "Clear classification",
+                )}
+              </button>
+            </div>
+          </>
+        )}
+        {mode === "remove" && (
+          <div className="modal-footer">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={actions.close}
+            >
+              {t("Cancel")}
+            </button>
+            <button
+              className="button danger"
+              disabled={actions.busy}
+              onClick={() =>
+                actions.save({
+                  action: "remove",
+                  id: row.id,
+                  revision: b.revision,
+                })
+              }
+            >
+              {t("Remove transaction")}
+            </button>
+          </div>
+        )}
+        {mode === "unlink" && (
+          <ExpenseUnlink
+            data={data}
+            row={row}
+            actions={actions}
+            matchId={selected}
+          />
+        )}
+        {mode === "reverse" &&
+          invoices.map((a) => (
+            <ReverseSale
+              key={a.id}
+              data={data}
+              row={row}
+              actions={actions}
+              invoice={data.invoices.find((i) => i.id === a.target)!}
+              conversion={b.conversions.find(
+                (x) => x.paymentId === a.paymentId,
+              )!}
+            />
+          ))}
+        {actions.error && (
+          <p role="alert" className="error-message">
+            {errorText(actions.error)}
+          </p>
+        )}
+      </div>
+    </Dialog>
+  );
+}

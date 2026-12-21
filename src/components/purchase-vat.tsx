@@ -1,0 +1,88 @@
+"use client";
+import { useState } from "react";
+import { purchaseVat, type Item } from "@/lib/ledger";
+import { vatReasons } from "@/lib/vat";
+import { isReverse } from "@/lib/accounting";
+import { useLanguage } from "./language-provider";
+
+const zero = ["exempt", "small", "private", "import"] as const;
+const reverse = ["eu", "outside", "domestic"] as const;
+const choices = {
+  pending: "Choose VAT",
+  standard: "19%",
+  reduced: "7%",
+  zero: "0%",
+  foreign: "Foreign VAT",
+  reverse: "Reverse charge",
+} as const;
+type Group = keyof typeof choices;
+export function PurchaseVat({
+  item,
+  set,
+}: {
+  item: Item;
+  set: (vat: Item["vat"]) => void;
+}) {
+  const { t } = useLanguage();
+  const [group, select] = useState<Group>(() =>
+    isReverse(item.vat)
+      ? "reverse"
+      : zero.some((k) => k === item.vat)
+        ? "zero"
+        : (item.vat as Group),
+  );
+  const reasons =
+    group === "zero" ? zero : group === "reverse" ? reverse : null;
+  return (
+    <>
+      <label>
+        {t("VAT treatment")}
+        <select
+          value={group}
+          onChange={(ev) => {
+            const value = ev.target.value as Group;
+            select(value);
+            set(value === "zero" || value === "reverse" ? "pending" : value);
+          }}
+        >
+          {Object.entries(choices).map(([k, label]) => (
+            <option key={k} value={k}>
+              {t(label)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {reasons && (
+        <label>
+          {t(
+            group === "zero" ? "Reason for no VAT" : "Reverse charge treatment",
+          )}
+          <select
+            value={item.vat}
+            onChange={(ev) => set(ev.target.value as Item["vat"])}
+          >
+            <option value="pending">{t("Choose a treatment")}</option>
+            {reasons.map((k) => (
+              <option key={k} value={k}>
+                {t(purchaseVat[k])}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {(reasons || group === "foreign") && (
+        <small className="vat-guidance">
+          {t(
+            item.vat === "small"
+              ? vatReasons.find((r) => r.value === "SMALL_BUSINESS")!.help
+              : group === "zero"
+                ? "Use the supplier’s reason. A bill without VAT may still require reverse charge."
+                : group === "reverse"
+                  ? "You account for German VAT. Select where the supplier is established."
+                  : "Foreign VAT cannot be claimed as German input VAT here.",
+          )}
+        </small>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,8 @@
+Date;Description;Counterparty;Amount;Currency;Transaction ID;Payment reference;Original amount;Original currency;Exchange rate;Fee;Fee currency
+2026-03-20;Software subscription;Example Tools;-119.00;EUR;fiction-001;S-111;;;;;
+2026-03-22;Part one;Example Studio;-30.00;EUR;fiction-002;S-112;;;;;
+2026-04-04;Part two;Example Studio;-89.00;EUR;fiction-003;S-112;;;;;
+2026-04-07;Grouped payment;Example Hosting;-159.00;EUR;fiction-004;H-1 and H-2;;;;;
+2026-04-09;Personal purchase;Example Market;-18.90;EUR;fiction-005;;;;;;
+2026-04-15;Foreign purchase;Example Supplies;-117.00;EUR;fiction-006;A-23;100.00;GBP;1.17;;
+2026-04-19;Converted invoice payment;Example Customer;1164.15;EUR;fiction-007;FX-2026;1000.00;GBP;1.17;5.00;GBP

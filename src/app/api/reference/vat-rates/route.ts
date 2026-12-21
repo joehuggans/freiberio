@@ -1,0 +1,22 @@
+import { bmfSource, readBmf } from "@/lib/exchange";
+// Always fetch the whole public dataset. No request parameter or user data is forwarded.
+export async function GET() {
+  try {
+    const response = await fetch(bmfSource, {
+      next: { revalidate: 21600 },
+      redirect: "error",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (response.ok) {
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength < 1000000)
+        return Response.json(
+          readBmf(new TextDecoder("windows-1252").decode(bytes)),
+          { headers: { "Cache-Control": "public, max-age=3600" } },
+        );
+    }
+  } catch {
+    /* Allow independent manual entry during publication gaps or service outages. */
+  }
+  return Response.json({}, { status: 503 });
+}

@@ -1,0 +1,1338 @@
+"use client";
+import { useState, useMemo, useEffect, useRef, useId } from "react";
+import { Paperclip } from "lucide-react";
+import {
+  expensePreview,
+  impact,
+  currentConfirmation,
+  conversionFees,
+  assetOptions,
+  assetSchedule,
+  supported,
+  isReverse,
+} from "@/lib/accounting";
+import {
+  bankBalances,
+  expenseAllocations,
+  draftOf,
+  taxFacts,
+  evidence,
+  newItem,
+  type Expense,
+  type Item,
+  type Draft,
+  type Asset,
+  type Finance,
+} from "@/lib/ledger";
+import { type Category } from "@/lib/expense-categories";
+import { type CurrencyCode, vatStatusOptions } from "@/lib/billing";
+import { type BankTransaction } from "@/lib/bank";
+import { ReceiptFile } from "./receipt-file";
+import { PurchaseVat } from "./purchase-vat";
+import { inspect } from "@/lib/vault/receipts";
+import { CategoryPicker } from "./category-picker";
+import { Dialog, revealField } from "./dialog";
+import { ExpenseSplits } from "./bank-split";
+import { PreviewActions, saveWithoutConfirming } from "./preview-actions";
+import { Payments, makePayment, attach } from "./expense-payments";
+import {
+  PostingEstimate,
+  InvalidAmounts,
+  Money,
+  reviewMessage,
+  Valuations,
+  type Actions,
+} from "./finance-controls";
+import { useLanguage } from "./language-provider";
+import { useUnsavedChanges } from "./navigation";
+
+function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
+  const options = assetOptions(item, e);
+  if (!options) return;
+  const standalone = prev?.standalone ?? options.standalone;
+  const automatic =
+    supported(e.date) &&
+    item.business === 10000 &&
+    e.currency === "EUR" &&
+    e.status !== "NOT_SET" &&
+    e.status !== "OTHER_EXEMPT" &&
+    !isReverse(item.vat) &&
+    !["pending", "import", "foreign"].includes(item.vat);
+  const method = !automatic
+    ? "review"
+    : options.gwg && standalone
+      ? "gwg"
+      : options.it
+        ? "it"
+        : options.life
+          ? "linear"
+          : "review";
+  return {
+    id: prev?.id ?? crypto.randomUUID(),
+    date: prev?.date ?? e.date,
+    itemId: item.id,
+    name: prev?.name ?? "",
+    method,
+    years: options.life ?? 1,
+    standalone,
+  };
+}
+export type ExpenseSection = "receipt" | "payment" | "review";
+export function ExpenseEditor({
+  section,
+  data,
+  initial,
+  actions,
+  preferred,
+  suggestions,
+}: {
+  data: Finance;
+  initial: Draft;
+  actions: Actions;
+  preferred?: BankTransaction;
+  suggestions?: React.ReactNode;
+  section?: ExpenseSection;
+}) {
+  const {
+    t,
+    formatDay,
+    formatRate,
+    formatCurrency,
+    errorText,
+    currencyOptions,
+    number,
+  } = useLanguage();
+  const [d, change] = useState(initial);
+  // A basis switch changes the display only. Preserve the authoritative amount
+  // (even when no whole-cent net amount can reproduce the original gross).
+  const [basis, setBasis] = useState<Record<string, boolean>>({});
+  const [files, queue] = useState<File[]>([]);
+  const [error, setError] = useState("");
+  const alert = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (error || actions.error) alert.current?.focus();
+  }, [error, actions.error]);
+  const [checking, setChecking] = useState(false);
+  const e = d.expense,
+    b = data.ledger;
+  const fee = d.payments.some((p) => p.method === "conversion");
+  const [dragging, setDragging] = useState(false);
+  const feeValue = useMemo(
+    () => (fee ? conversionFees(data).get(e.id) : undefined),
+    [data, fee, e.id],
+  );
+  // An existing payment can already have a proposed link when the editor
+  // opens. Compare with the saved bill for confirmation and no-write Done.
+  const saved = useMemo(() => {
+    const stored = b.expenses.find((x) => x.id === e.id);
+    return stored && draftOf(b, stored);
+  }, [b, e.id]);
+  const confirmed = !!saved && currentConfirmation(saved);
+  const [invalidAmounts, setInvalidAmounts] = useState(0);
+  const allocations = useMemo(() => expenseAllocations(data, d), [data, d]);
+  const blocked =
+    allocations.invalid || invalidAmounts > 0 || checking || actions.busy;
+  const domestic =
+    e.currency === "EUR" &&
+    e.items.every((i) =>
+      ["standard", "reduced", "pending", "exempt", "small", "private"].includes(
+        i.vat,
+      ),
+    );
+  const suggested =
+    domestic &&
+    e.items.some((i) => i.vat === "standard" || i.vat === "reduced");
+  const needsDates = e.items.some((i) => isReverse(i.vat)) || suggested;
+  const [sameDates, setSameDates] = useState(false);
+  const m = (n: number) => formatRate(n, e.currency);
+  const preview = expensePreview(
+    {
+      ...d,
+      expense: {
+        ...e,
+        documents: files.length ? [...e.documents, "pending"] : e.documents,
+      },
+    },
+    feeValue,
+  );
+  const breakdown = preview.items.map((v, k) => {
+    const asset = d.assets.find((a) => a.itemId === e.items[k].id);
+    return {
+      business: v.business,
+      private: v.private,
+      input: v.input,
+      disallowed: v.disallowed,
+      depreciation: asset
+        ? (assetSchedule(asset, v.deductible)[0]?.amount ?? 0)
+        : 0,
+      income: asset
+        ? (assetSchedule(asset, v.deductible)[0]?.amount ?? 0)
+        : v.deductible,
+    };
+  });
+  const totals = breakdown.reduce(
+    (x, v) => ({
+      business: x.business + v.business,
+      private: x.private + v.private,
+      input: x.input + v.input,
+      disallowed: x.disallowed + v.disallowed,
+      depreciation: x.depreciation + v.depreciation,
+      income: x.income + v.income,
+    }),
+    {
+      business: 0,
+      private: 0,
+      input: 0,
+      disallowed: 0,
+      income: 0,
+      depreciation: 0,
+    },
+  );
+  const created = !saved;
+  const dirty =
+    (d !== initial && JSON.stringify(d) !== JSON.stringify(initial)) ||
+    files.length > 0 ||
+    checking;
+  const unchanged =
+    !!saved && !dirty && JSON.stringify(initial) === JSON.stringify(saved);
+  useUnsavedChanges(dirty && !actions.busy, t("Discard unsaved changes?"));
+  function patch(p: Partial<Expense>, updatedAssets?: Asset[]) {
+    const expense = { ...e, ...p };
+    if (
+      p.date !== undefined &&
+      (sameDates ||
+        (created &&
+          suggested &&
+          [e.vatDate, e.serviceDate, e.received].every((v) => v === e.date)))
+    ) {
+      expense.serviceDate = expense.received = expense.vatDate = p.date || null;
+    }
+    if (
+      Object.keys(p).some(
+        (k) =>
+          ![
+            "notes",
+            "documents",
+            "external",
+            "reference",
+            "invoiceChecked",
+          ].includes(k),
+      )
+    )
+      expense.invoiceChecked = false;
+    if (
+      p.total !== undefined &&
+      !p.items &&
+      e.items.length === 1 &&
+      preview.total.gross === e.total
+    )
+      expense.items = [{ ...e.items[0], amount: p.total, inclusive: true }];
+    // Keep the new debit split in sync until a payment or allocation is edited separately.
+    let payments = d.payments;
+    if (
+      created &&
+      p.total !== undefined &&
+      preferred &&
+      d.payments.length === 1 &&
+      preferred.currencyCode === e.currency
+    ) {
+      const [payment] = d.payments;
+      const [link] = payment.links;
+      const available =
+        -preferred.amountMinor - (bankBalances(b).get(preferred.id) ?? 0);
+      if (
+        payment.links.length === 1 &&
+        link.bankId === preferred.id &&
+        payment.amount === link.amount &&
+        payment.amount === Math.min(e.total, available)
+      ) {
+        const amount = Math.min(p.total, available);
+        payments = [
+          {
+            ...payment,
+            amount,
+            links: [{ ...link, amount, bankAmount: amount }],
+          },
+        ];
+      }
+    }
+    const reset =
+      p.status !== undefined ||
+      p.currency !== undefined ||
+      p.date !== undefined ||
+      p.total !== undefined;
+    change({
+      ...d,
+      expense,
+      payments,
+      assets:
+        updatedAssets ??
+        (reset
+          ? expense.items.flatMap(
+              (i) =>
+                suggest(
+                  i,
+                  expense,
+                  d.assets.find((a) => a.itemId === i.id),
+                ) ?? [],
+            )
+          : d.assets),
+    });
+  }
+  function switchCurrency(currency: CurrencyCode) {
+    if (
+      (e.total || d.payments.length || e.items.some((i) => i.amount)) &&
+      !window.confirm(
+        t(
+          "Change currency and reset amounts, rates and payment links in this draft?",
+        ),
+      )
+    )
+      return;
+    setBasis({});
+    const available = preferred
+      ? -preferred.amountMinor - (bankBalances(b).get(preferred.id) ?? 0)
+      : 0;
+    const original = preferred?.original;
+    const total =
+      created && preferred && e.items.length === 1
+        ? preferred.currencyCode === currency
+          ? available
+          : currency === original?.currency &&
+              available === -preferred.amountMinor
+            ? original.amount
+            : 0
+        : 0;
+    const expense = {
+      ...e,
+      currency,
+      total,
+      items: e.items.map((i) => ({ ...i, amount: total, inclusive: true })),
+      valuations: [],
+      invoiceChecked: false,
+    };
+    const payments =
+      preferred && total > 0
+        ? [
+            attach(
+              makePayment(expense, total, preferred.date),
+              preferred,
+              available,
+            ),
+          ]
+        : [];
+    change({
+      expense,
+      payments,
+      assets: expense.items.flatMap(
+        (i) =>
+          suggest(
+            i,
+            expense,
+            d.assets.find((a) => a.itemId === i.id),
+          ) ?? [],
+      ),
+    });
+  }
+  function edit(item: Item, changes: Partial<Item>) {
+    const next = { ...item, ...changes };
+    const items = e.items.map((i) => (i === item ? next : i));
+    const previous = d.assets.find((a) => a.itemId === item.id);
+    const asset =
+      changes.deduction !== undefined || changes.input !== undefined
+        ? previous
+        : suggest(next, e, changes.category ? undefined : previous);
+    const update: Partial<Expense> = { items };
+    if (
+      !fee &&
+      e.items.length === 1 &&
+      (changes.amount !== undefined ||
+        changes.vat !== undefined ||
+        changes.foreignRate !== undefined)
+    ) {
+      update.total = impact(next, e.status).gross;
+    }
+    if (changes.vat !== undefined && isReverse(changes.vat))
+      setSameDates(false);
+    if (
+      created &&
+      domestic &&
+      (changes.vat === "standard" || changes.vat === "reduced") &&
+      !e.serviceDate &&
+      !e.received &&
+      !e.vatDate
+    ) {
+      update.serviceDate = update.received = update.vatDate = e.date || null;
+    }
+    patch(update, [
+      ...d.assets.filter((a) => a.itemId !== item.id),
+      ...(asset ? [asset] : []),
+    ]);
+  }
+  function updateAsset(a: Asset, p: Partial<Asset>) {
+    change({
+      ...d,
+      assets: d.assets.map((x) => (x === a ? { ...a, ...p } : x)),
+    });
+  }
+  async function choose(list: File[]) {
+    if (checking || actions.busy || !list.length) return;
+    setChecking(true);
+    setError("");
+    try {
+      const seen = new Set<string>();
+      const docs = new Set(e.documents);
+      const selected: File[] = [];
+      for (const file of [...files, ...list]) {
+        if (file.size > 10485760)
+          throw new Error("Use a PDF, JPEG, PNG or XML file up to 10 MB.");
+        const info = await inspect(
+          file.name,
+          new Uint8Array(await file.arrayBuffer()),
+        );
+        const existing = b.documents.find((doc) => doc.digest === info.digest);
+        if (existing) docs.add(existing.id);
+        else if (!seen.has(info.digest)) selected.push(file);
+        seen.add(info.digest);
+      }
+      if (
+        docs.size + selected.length > 100 ||
+        b.documents.length + selected.length > 1000 ||
+        [...b.documents, ...selected].reduce((sum, f) => sum + f.size + 16, 0) >
+          100 * 1024 * 1024
+      )
+        throw new Error(
+          "Too many supporting documents or too little private file space.",
+        );
+      patch({ documents: [...docs] });
+      queue(selected);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Invalid request.");
+    } finally {
+      setChecking(false);
+    }
+  }
+  const formId = useId();
+  const split = e.items.length > 1;
+  const used = useMemo(
+    () => (preferred ? (bankBalances(b).get(preferred.id) ?? 0) : 0),
+    [preferred, b],
+  );
+  const partial = preferred && used > 0 && used < -preferred.amountMinor;
+  const stillConfirmed =
+    confirmed && !preview.reasons.length && taxFacts(d) === taxFacts(saved);
+  const needsReview = !stillConfirmed && confirmed;
+  const previewExplanation = preview.entries.length
+    ? t("Includes eligible payments and VAT in the tax preview.")
+    : t("There are no amounts to include yet.");
+  const splitContext = Array.from(allocations.allocated).some(
+    ([id, amount]) => amount !== -allocations.rows.get(id)!.amountMinor,
+  );
+  const attention =
+    preview.reasons.includes(
+      "Check the document, supply date, receipt date and VAT period.",
+    ) || preview.reasons.includes("Check the VAT reporting date.");
+  const taxDates = Array.from(
+    new Set(
+      [e.serviceDate, e.received, e.vatDate].filter(
+        (value): value is string => !!value,
+      ),
+    ),
+  );
+  const jump = (selector: string) => {
+    const target = document
+      .getElementById(formId)
+      ?.querySelector<HTMLElement>(selector);
+    if (target) revealField(target);
+  };
+  useEffect(() => {
+    if (!section) return;
+    const form = document.getElementById(formId);
+    const target =
+      form?.querySelector<HTMLElement>(
+        section === "receipt"
+          ? "input[type=file]"
+          : section === "payment"
+            ? ".expense-payments summary"
+            : ".expense-checks button",
+      ) ?? form?.querySelector<HTMLElement>(".tax-dates summary");
+    if (target) revealField(target);
+  }, [formId, section]);
+  function check(reason: (typeof preview.reasons)[number]) {
+    switch (reason) {
+      case "Missing evidence":
+        return "input[type=file]";
+      case "Check the supplier and item total.":
+        return !e.supplier.trim()
+          ? ".purchase-supplier"
+          : ".item-amounts input";
+      case "Choose a VAT treatment for each item.":
+        return '[data-vat="pending"] select';
+      case "Check your VAT status.":
+        return ".finance-advanced select";
+      case "Check partial input VAT entitlement.":
+        return ".finance-advanced input";
+      case "Check the category and business share. Restricted deductions and review categories require separate reporting.":
+        return ".category-trigger";
+      case "Check the document, supply date, receipt date and VAT period.":
+      case "Check the VAT reporting date.":
+        return ".tax-dates input[type=date]:not(:disabled), .tax-dates .invoice-verified";
+      case "Enter the foreign VAT rate to save this purchase.":
+        return '[data-vat="foreign"] .item-amounts label:nth-child(4) input';
+      case "Payment exceeds the remaining balance.":
+        return ".allocation-error";
+      case "Review the asset, business use and depreciation.":
+        return ".asset-name";
+      default:
+        return ".tax-impact summary";
+    }
+  }
+  return (
+    <Dialog
+      drawer={actions.drawer}
+      toolbar={
+        <>
+          {actions.toolbar}
+          {preferred && !actions.skip && !splitContext && (
+            <div className="bank-draft-context">
+              {preferred.description} · {preferred.account} ·{" "}
+              {formatRate(preferred.amountMinor, preferred.currencyCode)}
+            </div>
+          )}
+        </>
+      }
+      footer={
+        <>
+          {allocations.invalid ? (
+            <button
+              type="button"
+              className="expense-link review-jump"
+              onClick={() => jump(".allocation-error")}
+            >
+              {t("Check allocations")}
+            </button>
+          ) : (
+            !!preview.reasons.length && (
+              <button
+                type="button"
+                className="expense-link review-jump"
+                onClick={() => jump(".expense-checks button")}
+              >
+                {preview.reasons.length === 1
+                  ? t("1 check remaining")
+                  : t("{count} checks remaining", {
+                      count: preview.reasons.length,
+                    })}
+              </button>
+            )
+          )}
+          <PreviewActions
+            actions={actions}
+            form={formId}
+            disabled={blocked}
+            eligible={!preview.reasons.length}
+            confirmed={stillConfirmed}
+            unchanged={unchanged}
+            cancel={
+              partial && actions.skip
+                ? undefined
+                : t(partial ? "Close" : "Cancel")
+            }
+            explanation={
+              !blocked && !stillConfirmed && !preview.reasons.length
+                ? previewExplanation
+                : undefined
+            }
+            warning={
+              needsReview && !blocked
+                ? t(
+                    "Saving without confirmation removes the previous {amount} expense and its tax entries from the preview.",
+                    {
+                      amount: formatCurrency(
+                        saved.expense.total,
+                        saved.expense.currency,
+                      ),
+                    },
+                  )
+                : undefined
+            }
+            reopen={{
+              id: e.id,
+              kind: "expense",
+              revision: b.revision,
+              effect: t(
+                "This removes the expense and its tax entries from the preview until you confirm it again.",
+              ),
+            }}
+          />
+        </>
+      }
+      title={t(created ? "New expense" : "Edit expense")}
+      onClose={actions.close}
+      onKeyDown={saveWithoutConfirming}
+    >
+      {created && suggestions}
+      {splitContext && (
+        <ExpenseSplits
+          data={data}
+          draft={d}
+          allocations={allocations}
+          confirmed={stillConfirmed}
+        />
+      )}
+      <InvalidAmounts.Provider value={setInvalidAmounts}>
+        <form
+          id={formId}
+          className="bank-form expense-editor"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (blocked || (unchanged && stillConfirmed)) return;
+            const submit = (ev.nativeEvent as SubmitEvent)
+              .submitter as HTMLButtonElement | null;
+            if (
+              submit?.value === "confirm" &&
+              (stillConfirmed || preview.reasons.length)
+            )
+              return;
+            void actions.save(
+              {
+                action: "expense",
+                bankId: preferred?.id,
+                revision: b.revision,
+                ...d,
+                confirm:
+                  submit?.value === "confirm"
+                    ? "confirm"
+                    : stillConfirmed
+                      ? "keep"
+                      : "review",
+                documents: [],
+              },
+              files,
+            );
+          }}
+        >
+          <fieldset
+            className="finance-stack"
+            disabled={checking || actions.busy}
+          >
+            <div className="finance-grid purchase-main">
+              <label>
+                {t("Supplier")}
+                <input
+                  className="purchase-supplier"
+                  required
+                  maxLength={250}
+                  value={e.supplier}
+                  onChange={(ev) => patch({ supplier: ev.target.value })}
+                />
+              </label>
+              <label>
+                {t("Expense date")}
+                <input
+                  type="date"
+                  required
+                  value={e.date}
+                  onChange={(ev) => patch({ date: ev.target.value })}
+                />
+              </label>
+            </div>
+            {split && (
+              <div className="finance-grid">
+                <Money
+                  key={e.currency}
+                  label={t("Total expense") + " · " + e.currency}
+                  disabled={fee}
+                  currency={e.currency}
+                  value={e.total}
+                  set={(total) => patch({ total })}
+                />
+                <div className="split-running" aria-live="polite">
+                  <strong>
+                    {t("Gross")} {m(preview.total.gross)}
+                  </strong>
+                  {preview.total.gross !== e.total && (
+                    <span className="posting-warning">
+                      {t("Difference")} {m(e.total - preview.total.gross)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+            <section className="finance-stack purchase-lines">
+              {e.items.map((item, k) => {
+                const v = preview.items[k];
+                const inclusive = basis[item.id] ?? item.inclusive;
+                const a = d.assets.find((x) => x.itemId === item.id);
+                const options = assetOptions(item, e);
+                return (
+                  <div
+                    className={
+                      split ? "finance-item purchase-item" : "purchase-item"
+                    }
+                    data-vat={item.vat}
+                    key={item.id}
+                  >
+                    {split && (
+                      <div className="finance-actions">
+                        <strong>
+                          {t("Item")} {k + 1}
+                        </strong>
+                        {e.items.length > 1 && (
+                          <button
+                            type="button"
+                            className="button small secondary"
+                            onClick={() =>
+                              patch(
+                                {
+                                  items: e.items.filter((i) => i !== item),
+                                  ...(e.items.length === 2
+                                    ? {
+                                        total: impact(
+                                          e.items.find((i) => i !== item)!,
+                                          e.status,
+                                        ).gross,
+                                      }
+                                    : {}),
+                                },
+                                d.assets.filter((x) => x !== a),
+                              )
+                            }
+                          >
+                            {t("Remove")}
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    <label>
+                      {t("Expense category")}
+                      {fee ? (
+                        <strong>{t("Currency conversion fees")}</strong>
+                      ) : (
+                        <CategoryPicker
+                          expenses={b.expenses}
+                          supplier={e.supplier}
+                          value={item.category}
+                          set={(category) =>
+                            edit(item, { category: category as Category })
+                          }
+                        />
+                      )}
+                    </label>
+                    <div className="finance-grid item-amounts">
+                      <Money
+                        key={e.currency}
+                        positive
+                        label={t("Amount") + " · " + e.currency}
+                        currency={e.currency}
+                        disabled={fee}
+                        value={inclusive ? v.gross : v.net}
+                        set={(amount) => edit(item, { amount, inclusive })}
+                      />
+                      <label>
+                        {t("Amount basis")}
+                        <select
+                          value={inclusive ? "gross" : "net"}
+                          onChange={(ev) =>
+                            setBasis({
+                              ...basis,
+                              [item.id]: ev.target.value === "gross",
+                            })
+                          }
+                        >
+                          <option value="gross">{t("Gross")}</option>
+                          <option value="net">{t("Net")}</option>
+                        </select>
+                      </label>
+                      <PurchaseVat
+                        item={item}
+                        set={(vat) => edit(item, { vat })}
+                      />
+                      {item.vat === "foreign" && (
+                        <Money
+                          label={t("Foreign VAT") + " %"}
+                          currency="EUR"
+                          percent
+                          value={item.foreignRate}
+                          set={(foreignRate) => edit(item, { foreignRate })}
+                        />
+                      )}
+                      <Money
+                        label={t("Professional use") + " %"}
+                        currency="EUR"
+                        percent
+                        value={item.business}
+                        set={(business) => edit(item, { business })}
+                      />
+                    </div>
+                    {!!v.gross && item.vat !== "pending" && (
+                      <small className="item-breakdown">
+                        {t("Net")} {m(v.net)} · {t("VAT")} {m(v.vat)}
+                        {(!inclusive || split) &&
+                          " · " + t("Gross") + " " + m(v.gross)}
+                        {item.business !== 10000 &&
+                          " · " +
+                            t("Professional amount") +
+                            " " +
+                            m(v.business)}
+                        {v.reverse > 0 &&
+                          " · " + t("Reverse charge VAT") + " " + m(v.reverse)}
+                      </small>
+                    )}
+                    {a && options && (
+                      <>
+                        <strong>{t("Depreciation")}</strong>
+                        <div className="finance-grid">
+                          <label>
+                            {t("Asset name")}
+                            <input
+                              className="asset-name"
+                              value={a.name}
+                              onChange={(ev) =>
+                                updateAsset(a, { name: ev.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            {t("Acquisition date")}
+                            <input
+                              type="date"
+                              required
+                              value={a.date}
+                              onChange={(ev) =>
+                                updateAsset(a, { date: ev.target.value })
+                              }
+                            />
+                          </label>
+                          <label>
+                            {t("Depreciation")}
+                            <select
+                              value={a.method}
+                              onChange={(ev) =>
+                                updateAsset(a, {
+                                  method: ev.target.value as Asset["method"],
+                                })
+                              }
+                            >
+                              <option value="review">
+                                {t("Needs review")}
+                              </option>
+                              {supported(e.date) && e.currency === "EUR" && (
+                                <>
+                                  {options.gwg && a.standalone && (
+                                    <option value="gwg">
+                                      {t("Low-value asset (GWG)")}
+                                    </option>
+                                  )}
+                                  {options.it && (
+                                    <option value="it">
+                                      {t("One-year IT depreciation")}
+                                    </option>
+                                  )}
+                                  <option value="linear">
+                                    {t("Straight-line depreciation")}
+                                  </option>
+                                </>
+                              )}
+                            </select>
+                          </label>
+                          {a.method === "linear" && (
+                            <label>
+                              {t("Useful life in years")}
+                              <input
+                                type="number"
+                                min={1}
+                                max={100}
+                                value={a.years}
+                                onChange={(ev) =>
+                                  updateAsset(a, {
+                                    years: Number(ev.target.value),
+                                  })
+                                }
+                              />
+                            </label>
+                          )}
+                        </div>
+                        {a.method === "linear" && a.years !== options.life && (
+                          <label>
+                            {t("Reason or source for the useful life")}
+                            <input
+                              maxLength={250}
+                              value={a.basis ?? ""}
+                              onChange={(ev) =>
+                                updateAsset(a, { basis: ev.target.value })
+                              }
+                            />
+                          </label>
+                        )}
+                        {a.method === "gwg" && options.register && (
+                          <small>
+                            {t(
+                              "Keep this low-value asset in the asset register.",
+                            )}
+                          </small>
+                        )}
+                        {options.gwg && (
+                          <label className="inline-check">
+                            <input
+                              type="checkbox"
+                              checked={a.standalone}
+                              onChange={(ev) =>
+                                updateAsset(a, {
+                                  standalone: ev.target.checked,
+                                  method: "review",
+                                })
+                              }
+                            />
+                            {t("Can be used independently")}
+                          </label>
+                        )}
+                        <small>
+                          {t(
+                            "Check asset eligibility and useful life before confirming.",
+                          )}
+                        </small>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+              {!fee && (
+                <button
+                  type="button"
+                  className="expense-link add-line"
+                  onClick={() =>
+                    patch({
+                      items: [
+                        ...e.items,
+                        newItem(Math.max(0, e.total - preview.total.gross)),
+                      ],
+                    })
+                  }
+                >
+                  {t("Add item")}
+                </button>
+              )}
+            </section>
+            <section className="finance-stack purchase-proof">
+              {e.documents.map((id) => (
+                <ReceiptFile
+                  key={id}
+                  file={b.documents.find((x) => x.id === id)!}
+                  remove={() =>
+                    patch({
+                      documents: e.documents.filter((ref) => ref !== id),
+                    })
+                  }
+                />
+              ))}
+              {files.map((f, index) => (
+                <ReceiptFile
+                  key={f.name + f.lastModified + index}
+                  file={f}
+                  remove={() => queue(files.filter((x) => x !== f))}
+                />
+              ))}
+              <div className="proof-actions">
+                <label>
+                  <span
+                    className={
+                      "button secondary expense-upload" +
+                      (dragging ? " dragging" : "")
+                    }
+                    onDragOver={(ev) => {
+                      ev.preventDefault();
+                      setDragging(true);
+                    }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={(ev) => {
+                      ev.preventDefault();
+                      setDragging(false);
+                      void choose(Array.from(ev.dataTransfer.files));
+                    }}
+                  >
+                    <Paperclip size={16} aria-hidden />
+                    {t("Add receipt")}
+                    <input
+                      type="file"
+                      aria-label={t("Add receipt")}
+                      multiple
+                      accept=".pdf,.jpg,.jpeg,.png,.xml"
+                      onChange={(ev) => {
+                        void choose(Array.from(ev.target.files ?? []));
+                        ev.target.value = "";
+                      }}
+                    />
+                  </span>
+                </label>
+                <details className="receipt-options">
+                  <summary>
+                    {t("Receipt options")}
+                    {e.external ? " · " + t(evidence(e)) : ""}
+                    {e.reference && " · " + e.reference}
+                  </summary>
+                  <div className="finance-stack">
+                    <small>{t("PDF, JPEG, PNG or XML · 10 MB each.")}</small>
+                    <label>
+                      {t("Document reference")}
+                      <input
+                        maxLength={250}
+                        required={e.external}
+                        value={e.reference}
+                        onChange={(ev) => patch({ reference: ev.target.value })}
+                      />
+                    </label>
+                    <label className="inline-check">
+                      <input
+                        type="checkbox"
+                        checked={e.external}
+                        onChange={(ev) =>
+                          patch({ external: ev.target.checked })
+                        }
+                      />
+                      {t("I keep the evidence elsewhere under this reference.")}
+                    </label>
+                  </div>
+                </details>
+              </div>
+              {feeValue !== undefined && (
+                <div className="finance-info">
+                  {t("Conversion fee in EUR")} · {formatRate(feeValue, "EUR")}
+                  <small>
+                    {t(
+                      "Check that the fee is exempt and the EUR amount agrees with your statement.",
+                    )}
+                  </small>
+                </div>
+              )}
+            </section>
+            <Payments
+              key={e.currency}
+              data={data}
+              expense={e}
+              payments={d.payments}
+              allocations={allocations}
+              set={(payments) => change({ ...d, payments })}
+              preferred={preferred}
+            />
+            <details
+              className="tax-dates"
+              open={
+                attention ||
+                (needsDates &&
+                  (!e.invoiceChecked ||
+                    !e.received ||
+                    !e.serviceDate ||
+                    !e.vatDate))
+              }
+            >
+              <summary>
+                {t("Tax details")} ·{" "}
+                {t(stillConfirmed ? "Confirmed" : "Needs review")}
+                {taxDates.length > 0 &&
+                  " · " + taxDates.map((day) => formatDay(day)).join(" / ")}
+              </summary>
+              <div className="finance-stack">
+                {needsDates && (
+                  <label className="inline-check">
+                    <input
+                      type="checkbox"
+                      checked={sameDates}
+                      onChange={(ev) => {
+                        setSameDates(ev.target.checked);
+                        if (ev.target.checked)
+                          patch({
+                            serviceDate: e.date || null,
+                            received: e.date || null,
+                            vatDate: e.date || null,
+                          });
+                      }}
+                    />
+                    {t(
+                      "Use the expense date for supply, invoice receipt and VAT reporting",
+                    )}
+                  </label>
+                )}
+                <div className="finance-grid">
+                  {(
+                    [
+                      ["vatDate", "VAT reporting date"],
+                      ["serviceDate", "Supply date"],
+                      ["received", "Invoice received"],
+                    ] as const
+                  ).map(
+                    ([field, label]) =>
+                      (field === "vatDate" || needsDates) && (
+                        <label key={field}>
+                          {t(label)}
+                          <input
+                            type="date"
+                            disabled={sameDates && needsDates}
+                            value={e[field] ?? ""}
+                            onChange={(ev) =>
+                              patch({ [field]: ev.target.value || null })
+                            }
+                          />
+                        </label>
+                      ),
+                  )}
+                </div>
+                {suggested && created && (
+                  <small>
+                    {t(
+                      "Suggested dates are editable. Verify them against your documents.",
+                    )}
+                  </small>
+                )}
+                {(needsDates || e.invoiceChecked) && (
+                  <label className="inline-check">
+                    <input
+                      type="checkbox"
+                      className="invoice-verified"
+                      checked={e.invoiceChecked}
+                      onChange={(ev) =>
+                        patch({ invoiceChecked: ev.target.checked })
+                      }
+                    />
+                    {t(
+                      "I checked the invoice, VAT entitlement and reporting period.",
+                    )}
+                  </label>
+                )}
+                {needsDates && (
+                  <small>
+                    {t(
+                      "Check the VAT status and entitlement in advanced settings.",
+                    )}{" "}
+                    {t(
+                      vatStatusOptions.find((v) => v.value === e.status)!.label,
+                    )}
+                    {e.status === "REGULAR" &&
+                      e.items.map((item, k) => (
+                        <span key={item.id}>
+                          {" · "}
+                          {split && t("Item") + " " + (k + 1) + " "}
+                          {number(item.input / 100)}%
+                        </span>
+                      ))}
+                  </small>
+                )}
+                {confirmed && (
+                  <small>
+                    {t(
+                      "Changes to tax details or payments require a new confirmation. Notes and extra documents keep the current confirmation.",
+                    )}
+                  </small>
+                )}
+              </div>
+            </details>
+            <details className="expense-notes">
+              <summary>
+                {t("Notes")}
+                {e.notes &&
+                  " · " +
+                    e.notes.slice(0, 55) +
+                    (e.notes.length > 55 ? "…" : "")}
+              </summary>
+              <label>
+                {t("Notes")}
+                <textarea
+                  rows={2}
+                  maxLength={5000}
+                  value={e.notes}
+                  onChange={(ev) => patch({ notes: ev.target.value })}
+                />
+              </label>
+            </details>
+            <details
+              className="finance-advanced"
+              open={
+                e.currency !== "EUR" ||
+                !["REGULAR", "SMALL_BUSINESS"].includes(e.status) ||
+                (!needsDates && (!!e.received || !!e.serviceDate)) ||
+                e.items.some(
+                  (i) =>
+                    i.input !== 10000 ||
+                    i.deduction !== 10000 ||
+                    isReverse(i.vat),
+                )
+              }
+            >
+              <summary>
+                {t("Advanced settings")} · {e.currency} ·{" "}
+                {t(vatStatusOptions.find((v) => v.value === e.status)!.label)}
+                {e.items.map((item, k) =>
+                  item.deduction !== 10000 || item.input !== 10000 ? (
+                    <span key={k}>
+                      {" "}
+                      · {t("Income tax deductibility")}{" "}
+                      {number(item.deduction / 100)}% ·{" "}
+                      {t("Input VAT entitlement")} {number(item.input / 100)}%
+                    </span>
+                  ) : null,
+                )}
+              </summary>
+              <div className="finance-grid">
+                <label>
+                  {t("VAT status at purchase")}
+                  <select
+                    value={e.status}
+                    onChange={(ev) =>
+                      patch({ status: ev.target.value as Expense["status"] })
+                    }
+                  >
+                    {vatStatusOptions.map((v) => (
+                      <option value={v.value} key={v.value}>
+                        {t(v.label)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("Currency")}
+                  <select
+                    disabled={fee}
+                    value={e.currency}
+                    onChange={(ev) =>
+                      switchCurrency(ev.target.value as CurrencyCode)
+                    }
+                  >
+                    {currencyOptions.map((v) => (
+                      <option key={v.value} value={v.value}>
+                        {v.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              {e.items.map((item, k) => (
+                <div className="finance-grid" key={item.id}>
+                  {e.items.length > 1 && (
+                    <strong>
+                      {t("Item")} {k + 1}
+                    </strong>
+                  )}
+                  <Money
+                    label={t("Income tax deductibility") + " %"}
+                    currency="EUR"
+                    percent
+                    value={item.deduction}
+                    set={(deduction) => edit(item, { deduction })}
+                  />
+                  {e.status === "REGULAR" &&
+                    (isReverse(item.vat) ||
+                      ["standard", "reduced"].includes(item.vat)) && (
+                      <Money
+                        label={t("Input VAT entitlement") + " %"}
+                        currency="EUR"
+                        percent
+                        value={item.input}
+                        set={(input) => edit(item, { input })}
+                      />
+                    )}
+                </div>
+              ))}
+              {!needsDates && (
+                <div className="finance-grid">
+                  {(
+                    [
+                      ["serviceDate", "Supply date"],
+                      ["received", "Invoice received"],
+                    ] as const
+                  ).map(([field, label]) => (
+                    <label key={field}>
+                      {t(label)}
+                      <input
+                        type="date"
+                        value={e[field] ?? ""}
+                        onChange={(ev) =>
+                          patch({ [field]: ev.target.value || null })
+                        }
+                      />
+                    </label>
+                  ))}
+                </div>
+              )}
+              {fee && (
+                <small>
+                  {t(
+                    "Reverse the bank conversion to change this fee or its payment.",
+                  )}
+                </small>
+              )}
+              {(feeValue === undefined || e.valuations.length > 0) && (
+                <Valuations
+                  assets={!!d.assets.length}
+                  currency={e.currency}
+                  amount={e.total}
+                  date={e.vatDate ?? e.date}
+                  values={e.valuations}
+                  set={(valuations) => patch({ valuations })}
+                />
+              )}
+            </details>
+            <details className="tax-impact">
+              <summary>{t("Tax impact")}</summary>
+              {(split ? [totals, ...breakdown] : [totals]).map((v, k) => {
+                return (
+                  <div key={k} className="finance-item">
+                    <strong>
+                      {k === 0 ? t("Total expense") : t("Item") + " " + k}
+                    </strong>
+                    {(
+                      [
+                        ["Professional amount", v.business],
+                        ["Private amount", v.private],
+                        ["Deductible input VAT", v.input],
+                        ["Income tax expense", v.income],
+                        ["Non-deductible amount", v.disallowed],
+                      ] as const
+                    ).map(([label, amount]) => (
+                      <div className="finance-total" key={label}>
+                        <span>{t(label)}</span>
+                        <strong>{m(amount)}</strong>
+                      </div>
+                    ))}
+                    {!!v.depreciation && (
+                      <div className="finance-total">
+                        <span>{t("Estimated depreciation")}</span>
+                        <strong>{m(v.depreciation)}</strong>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+              <small>{t("Estimates before payment timing and review.")}</small>
+              <PostingEstimate entries={preview.entries} />
+            </details>
+            {initial.expense.confirmed && !confirmed && (
+              <p className="posting-warning">
+                {t("Calculation rules changed. Review and confirm again.")}
+              </p>
+            )}
+            {!!preview.reasons.length && (
+              <details className="expense-checks" open={!created || dirty}>
+                <summary>{t("Review before confirming")}</summary>
+                {preview.reasons.map((reason) => (
+                  <button
+                    type="button"
+                    className="expense-link posting-warning"
+                    key={reason}
+                    onClick={() => jump(check(reason))}
+                  >
+                    {t(reviewMessage(reason))}
+                  </button>
+                ))}
+              </details>
+            )}
+          </fieldset>
+          {(error || actions.error) && (
+            <p ref={alert} tabIndex={-1} role="alert" className="error-message">
+              {errorText(error || actions.error)}
+            </p>
+          )}
+        </form>
+      </InvalidAmounts.Provider>
+    </Dialog>
+  );
+}

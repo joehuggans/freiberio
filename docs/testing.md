@@ -1,0 +1,81 @@
+# Testing Freiberio
+
+## Checks without a database
+
+With Node.js 24 and npm, run the [unit tests](../README.md#run-the-unit-tests). The [CI workflow](../.github/workflows/checks.yml) also generates the Prisma client, checks TypeScript and builds the app. For those additional checks, use a fresh checkout after `npm ci`.
+
+```sh
+node scripts/setup.mjs
+npm run db:generate
+npm run typecheck
+npm run build
+```
+
+The first command creates local configuration only if `.env` is missing. These checks do not start a MySQL server or test sign-in, persistence or browser behaviour.
+
+## Database and integration checks
+
+Use a [local DDEV installation](development.md#database-setup) with disposable fictional accounts. Keep credentials, keys, exports and diagnostics private. Never test against production, reset a shared database, send invoices, initiate payments or file a return.
+
+```sh
+ddev exec npm run test:setup
+ddev exec npm run test:integration
+ddev exec npm run test:mail-limits
+```
+
+[Setup checks](../tests/setup-integration.ts) use a temporary project directory and a randomly named database. They compare the created tables with the tracked schema, check that there are no users, and verify refusal of repeat setup and remote targets. The mail limit suite uses a separate database and sends no email.
+
+The integration suite uses the running local app and its database. It covers authentication redirects, workspace access, localisation, ciphertext storage, workspace isolation, repeated initialization, conflicting saves and lost-key replacement. It removes its fictional fixtures. See [account authentication tests](authentication.md#implementation-and-verification) for passkey, password and email recovery checks.
+
+## Browser checks
+
+Use isolated browser profiles and clean up disposable fixtures. Run browser commands on the host with the local site running. Check both languages, narrow screens, keyboard navigation, focus return, dark and light themes, decimal commas and long labels. Check that unsaved edits survive language changes.
+
+- `node --import tsx tests/encryption-gate-browser.ts` checks loading, retry and incomplete responses. A failed read must never trigger a second initialization.
+- `node --import tsx tests/timer-browser.ts` checks editable timer starts, autofill, reload prompts, manual and idle locking, and cross-tab behaviour. It intercepts vault requests. Use integration tests for persistence.
+
+## Bank and expense browser checks
+
+The CSV regressions in [bank.test.ts](../tests/bank.test.ts) map the [first statement](../tests/fixtures/overlap-first.csv) and [overlap](../tests/fixtures/overlap-next.csv) in both row orders. They check the saved references and counterparties as well as the total. The browser scenarios check direct VAT input through reopening, discard prompts with a queued PDF, equal-value paid and unpaid bills, and table layout and actions in both themes.
+
+Run the following from the repository root with the existing local DDEV site running. Browser tests use isolated Brave contexts, disposable fictional accounts and intercepted encrypted vault responses. The integration suites separately exercise local HTTP and database persistence with disposable fixtures.
+
+```sh
+BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/bank-browser.ts
+```
+
+The [categorisation scenarios](../tests/bank-categorisation-browser.ts) use a [fictional workspace](../tests/fixtures/bank-categorisation.ts). They exercise desktop keyboard controls, mobile touch, the Wolkenpost split, an instalment with two bank links, the converted invoice payment, failed saves, filters, partial balances and stale Undo. Set `BANK_TEST_SHORTCUTS=1` to run just these scenarios. The broader suite also covers category browsing, Escape and focus, statement imports, tax review and backup restoration. The [accounting](../tests/accounting.test.ts) and [sterling](../tests/sterling.test.ts) tests compare posting totals before and after changes.
+
+## Split payment regression
+
+The [split walkthrough](../tests/split-browser.ts) uses a fictional €95.20 debit, a €71.40 hosting payment with a receipt and €23.80 open. It opens the split from Bank and Taxes, checks the tax preview, replaces the personal share with another bill and exercises multiple expenses, cancellation, stale edits, Enter, Ctrl+Enter, ⌘+Enter and Undo. The browser checks the decrypted fixture after each save. The [ledger tests](../tests/accounting.test.ts) independently reject excessive amounts, verify the specific pending reasons and check line 107 and profit.
+
+Use `BANK_TEST_SPLITS=1` with the full matrix to capture the split drawers in `docs/local/split-review`. The desktop viewport is 1605 × 899 and the touch viewport is 360 × 800. Overflow measurements depend on the fixture, language, fonts and viewport.
+
+## Reviewing the drawer and workspace
+
+The [motion checks](../tests/drawer-browser.ts) verify that the slide and backdrop fade both finish while the native dialog is open. They cover the close button, Cancel, Escape, desktop backdrop clicks, keeping or discarding edits, a failed save and a successful retry. Each viewport runs in both themes with normal and reduced motion.
+
+The [layout checks](../tests/ux-browser.ts) capture a fictional paid paper purchase with an encrypted attachment, a possible bill match, the Bank menu, the expense list and the remaining workspace pages. They exercise final-field focus, background scroll lock, hidden validation, dirty drafts and backup history. The tests compare the decrypted fixture with its initial state after the walkthrough.
+
+The last command writes PNGs and CSS pixel measurements to the ignored `docs/local/ux-review/after-*` directories. Use 1440 × 899 and 360 × 800 for comparisons. The 720 × 450 checks exercise the layout space available at 200% zoom on a 1440 × 900 screen. Keep local screenshots out of version control.
+
+## Accounting regression coverage
+
+The following cases are useful when extending [accounting tests](../tests/accounting.test.ts) and [currency conversion tests](../tests/sterling.test.ts). Some are still open. Document the fictional input, independently calculated result and actual postings by date. Verify the applicable tax year separately.
+
+- Check [instalment rounding](accounting.md#amounts-and-instalments) after reopening a purchase. Switching between net and gross display must preserve payment allocations and confirmation.
+- For a [converted invoice payment](accounting.md#invoice-receipts-and-conversion), use different receipt, conversion and bank credit dates. Test both rate directions, an unknown fee, a one-cent mismatch, reversal, rematching and a later import of the source account. Each income and fee should appear only once.
+- Split a payment across items with different VAT rates and business shares. Keep an unrelated personal purchase separate from the private share of a business expense. Reject excess allocations.
+- Check mixed evidence, reverse charge, unknown VAT and different business profiles. Removing required evidence or changing a tax fact must trigger review. An invalid bulk selection must leave the entire group unchanged.
+- For assets, check the acquisition date, useful life and residual value. An acquisition must never be expensed and depreciated twice. Test payments spanning year boundaries and ensure that changing a VAT period leaves annual amounts intact.
+
+## Backup and isolation checks
+
+Use distinctive fictional names, amounts, references, notes and files. In the isolated test environment verify that readable business content, filenames and documents stay out of server-bound payloads, logs, storage and diagnostic reports. Inventory required operational metadata separately. Check that the normal download path warns about readable files. Test account isolation with two fictional accounts using supported app interfaces.
+
+Save a workspace with attachments, lock it, reopen it and restore a portable encrypted backup into an empty disposable workspace. Compare normalised business records, relationships and original attachment bytes. Ignore randomised encryption output and export timestamps. Test wrong keys, damaged or missing files, cancelled restores, interrupted uploads and concurrent changes. Failures must leave the last valid workspace recoverable. Keep keys, traces and raw financial data out of reports.

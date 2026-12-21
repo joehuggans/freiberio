@@ -1,0 +1,286 @@
+import type { WorkspaceBackup } from "./workspace-backup";
+import {
+  bankBalances,
+  matchesStatement,
+  conversionLeg,
+  indexLedger,
+  emptyLedger,
+  progress,
+  type Finance,
+} from "./ledger";
+import {
+  assetOptions,
+  expensePreview,
+  conversionFees,
+  directPreview,
+  invoicePreview,
+} from "./accounting";
+import { rules2026 } from "./rules-2026";
+import { convert, settlement, euros } from "./exchange";
+import type { CurrencyCode } from "./billing";
+
+export function finance(data: WorkspaceBackup): Finance {
+  return {
+    ledger: data.ledger ?? emptyLedger(),
+    rows: data.transactions ?? [],
+    status: data.businessProfile?.vatStatus ?? "NOT_SET",
+    vatFrequency: data.businessProfile?.vatFrequency ?? "NOT_SET",
+    invoices: data.invoices.flatMap((i) =>
+      !i.issued
+        ? []
+        : [
+            {
+              id: i.id,
+              number: i.issued.number,
+              client: i.issued.buyer.name,
+              country: i.issued.buyer.countryCode,
+              currency: i.currencyCode as CurrencyCode,
+              total: i.totalMinor!,
+              date: i.issued.date,
+              serviceDate: i.issued.to,
+              status: i.issued.seller.vatStatus,
+              lines: i.lines.map((l) => ({
+                net: l.amountMinor,
+                vat: l.vatAmountMinor!,
+                rate: l.vatRateBasisPoints!,
+                reason: l.vatReasonCode,
+              })),
+            },
+          ],
+    ),
+  };
+}
+function requireValid(value: unknown): asserts value {
+  if (!value)
+    throw new Error(
+      "Check payment amounts, document links and classifications.",
+    );
+}
+function byId<T extends { id: string }>(arr: T[]) {
+  const m = new Map(arr.map((e) => [e.id, e]));
+  requireValid(arr.length === m.size);
+  return m;
+}
+export function validateLedger(data: Finance) {
+  const { ledger: b, rows } = data;
+  const index = indexLedger(b);
+  const transactions = byId(rows),
+    payments = byId(b.payments),
+    expenses = byId(b.expenses),
+    invoices = byId(data.invoices),
+    documents = byId(b.documents);
+  byId(b.allocations);
+  byId(b.matches);
+  byId(b.classifications);
+  byId(b.assets);
+  byId(b.conversions);
+  const items = byId(b.expenses.flatMap((e) => e.items));
+  requireValid(
+    new Set(b.assets.map((a) => a.itemId)).size === b.assets.length &&
+      b.assets.every((a) => items.has(a.itemId)),
+  );
+  requireValid(
+    new Set(b.documents.map((a) => a.objectId)).size === b.documents.length &&
+      new Set(b.documents.map((a) => a.digest)).size === b.documents.length,
+  );
+  const invoicePaid = new Set<string>();
+  const assigned = new Map<string, number>(),
+    linked = new Map<string, number>(),
+    salePayments = new Set<string>();
+  for (const a of b.allocations) {
+    const p = payments.get(a.paymentId);
+    requireValid(p && !assigned.has(p.id));
+    assigned.set(p.id, (assigned.get(p.id) ?? 0) + a.amount);
+    if (a.kind === "expense")
+      requireValid(expenses.get(a.target)?.currency === p.currency);
+    else {
+      const i = invoices.get(a.target);
+      // Current incoming workflow only accepts a complete issued invoice.
+      requireValid(
+        i &&
+          i.currency === p.currency &&
+          i.total === a.amount &&
+          p.amount === i.total &&
+          !invoicePaid.has(i.id) &&
+          p.method === "bank",
+      );
+      invoicePaid.add(i.id);
+      salePayments.add(p.id);
+    }
+  }
+  const conversionPayments = new Set(b.conversions.map((c) => c.paymentId));
+  requireValid(
+    conversionPayments.size === b.conversions.length &&
+      salePayments.size === conversionPayments.size,
+  );
+  const fees = new Set<string>();
+  for (const c of b.conversions) {
+    const p = payments.get(c.paymentId);
+    requireValid(p && salePayments.has(p.id) && c.date >= p.date);
+    const links = index.links.get(p.id) ?? [];
+    requireValid(links.length === 1);
+    const m = links[0],
+      r = transactions.get(m.bankId);
+    requireValid(
+      r &&
+        r.amountMinor > 0 &&
+        m.amount === p.amount &&
+        m.bankAmount === r.amountMinor &&
+        c.rate === m.rate,
+    );
+    const result = settlement(
+      p.amount,
+      p.currency,
+      r.currencyCode,
+      c.rate,
+      c.fee,
+      c.feeCurrency,
+    );
+    requireValid(result.net === r.amountMinor);
+    const invoice = invoices.get(index.targets.get(p.id)!.target)!;
+    requireValid(matchesStatement(r, invoice, c.fee, c.feeCurrency));
+    if (c.confirmed)
+      requireValid(!invoicePreview(invoice, p, c, r.currencyCode).reason);
+    requireValid(
+      c.valuations.every(
+        (v) =>
+          v.currency === p.currency &&
+          (v.purpose === "vat" || v.purpose === "income") &&
+          euros(p.amount, v) > 0,
+      ) &&
+        new Set(c.valuations.map((v) => v.purpose)).size ===
+          c.valuations.length,
+    );
+    if (c.fee) {
+      requireValid(c.feeExpense && !fees.has(c.feeExpense));
+      fees.add(c.feeExpense);
+      const fee = expenses.get(c.feeExpense);
+      requireValid(
+        fee &&
+          fee.total === c.fee &&
+          fee.currency === c.feeCurrency &&
+          fee.items.length === 1 &&
+          fee.items[0].category === "conversion",
+      );
+      const d = index.draft(fee);
+      requireValid(
+        d.payments.length === 1 &&
+          d.payments[0].method === "conversion" &&
+          d.payments[0].amount === fee.total &&
+          d.payments[0].date === c.date,
+      );
+    } else requireValid(!c.feeExpense);
+  }
+  const pairs = new Set<string>();
+  for (const m of b.matches) {
+    const r = transactions.get(m.bankId),
+      p = payments.get(m.paymentId);
+    requireValid(
+      p &&
+        r &&
+        p.method === "bank" &&
+        r.amountMinor > 0 === salePayments.has(p.id),
+    );
+    requireValid(!pairs.has(m.bankId + p.id));
+    pairs.add(m.bankId + p.id);
+    if (!salePayments.has(p.id)) {
+      requireValid(
+        p.currency === r.currencyCode
+          ? m.amount === m.bankAmount && m.rate === "1"
+          : convert(m.amount, p.currency, r.currencyCode, m.rate) ===
+              m.bankAmount,
+      );
+    }
+    linked.set(p.id, (linked.get(p.id) ?? 0) + m.amount);
+  }
+  for (const p of payments.values())
+    requireValid(
+      assigned.get(p.id) === p.amount && (linked.get(p.id) ?? 0) <= p.amount,
+    );
+  const feeValues = conversionFees(data);
+  for (const e of expenses.values()) {
+    const draft = index.draft(e);
+    requireValid(
+      e.items.every((i) => i.vat !== "foreign" || i.foreignRate > 0),
+    );
+    requireValid(
+      e.documents.every((id) => documents.has(id)) &&
+        e.documents.length === new Set(e.documents).size,
+    );
+    requireValid(!e.external || e.reference.length);
+    requireValid(
+      e.valuations.every(
+        (v) => v.currency === e.currency && euros(e.total, v) > 0,
+      ) &&
+        new Set(e.valuations.map((v) => v.purpose)).size ===
+          e.valuations.length,
+    );
+    requireValid(
+      e.items.every(
+        (i) =>
+          !!assetOptions(i, e) === draft.assets.some((a) => a.itemId === i.id),
+      ),
+    );
+    requireValid(
+      draft.assets.every((a) =>
+        assetOptions(
+          e.items.find((i) => i.id === a.itemId)!,
+          e,
+        ),
+      ),
+    );
+    requireValid(
+      draft.payments.every(
+        (p) => (p.method === "conversion") === fees.has(e.id),
+      ),
+    );
+    requireValid(progress(draft.payments, e.total).remaining >= 0);
+    const preview = expensePreview(draft, feeValues.get(e.id));
+    requireValid(preview.total.gross === e.total);
+    requireValid(
+      e.confirmed
+        ? (e.rule === rules2026.id ||
+            (e.rule === "DE-2026.1" && e.currency === "EUR")) &&
+            !preview.reasons.length
+        : e.rule === null,
+    );
+  }
+  const classified = new Set<string>(),
+    legs = new Set<string>();
+  for (const c of b.classifications) {
+    const r = transactions.get(c.bankId);
+    requireValid(r && !classified.has(r.id));
+    classified.add(r.id);
+    if (c.conversionId) {
+      const conv = b.conversions.find((x) => x.id === c.conversionId);
+      requireValid(c.kind === "transfer" && conv);
+      const bank = transactions.get(
+        index.links.get(conv.paymentId)![0].bankId,
+      )!;
+      const role = conversionLeg(
+        conv,
+        payments.get(conv.paymentId)!,
+        r,
+        bank.currencyCode,
+      );
+      requireValid(role && !legs.has(conv.id + role));
+      legs.add(conv.id + role);
+    }
+    requireValid(c.kind === "personal" || c.amount === Math.abs(r.amountMinor));
+    if (r.amountMinor < 0)
+      requireValid(
+        [
+          "personal",
+          "personalTax",
+          "transfer",
+          "tax",
+          "refund",
+          "other",
+        ].includes(c.kind),
+      );
+    else requireValid(c.kind !== "personalTax");
+    if (c.confirmed) requireValid(!directPreview(c, r, c.status).reason);
+  }
+  for (const [id, amount] of bankBalances(b))
+    requireValid(amount <= Math.abs(transactions.get(id)!.amountMinor));
+}

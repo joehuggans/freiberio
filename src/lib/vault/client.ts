@@ -1,0 +1,380 @@
+import {
+  exportObjects,
+  restoreObjects,
+  unpack,
+  openFile,
+  readObject,
+  upload,
+  inspect,
+} from "./receipts";
+import type { Receipt } from "../ledger";
+import { z } from "zod";
+import {
+  type WorkspaceBackup,
+  parseWorkspaceBackup,
+} from "../workspace-backup";
+import { type Locale } from "../i18n";
+import { decryptWorkspace, encryptWorkspace } from "./crypto";
+import {
+  envelopeSchema,
+  lockedMessage,
+  saveMessage,
+  type VaultEnvelope,
+} from "./format";
+import { readData, writeData } from "./data";
+import { DataError } from "./workspace";
+
+type Session = {
+  selection?: { clientId: string; ids: string[] };
+  owner: string;
+  key: CryptoKey;
+  envelope: VaultEnvelope;
+  backup: WorkspaceBackup;
+};
+let session: Session | null = null;
+let generation = 0;
+let operations = new AbortController();
+const downloads = new Set<string>();
+function revoke(url: string) {
+  URL.revokeObjectURL(url);
+  downloads.delete(url);
+}
+function stopFiles() {
+  operations.abort();
+  operations = new AbortController();
+  downloads.forEach(revoke);
+}
+export async function readReceipt(file: Receipt) {
+  const s = current(),
+    epoch = generation;
+  const bytes = await openFile(
+    s.key,
+    s.envelope,
+    file,
+    await readObject(file.objectId, operations.signal),
+  );
+  stillOpen(s, epoch);
+  return bytes;
+}
+export async function downloadReceipt(file: Receipt) {
+  const bytes=await readReceipt(file);
+  const a = document.createElement("a");
+  const url = URL.createObjectURL(
+    new Blob([bytes], { type: "application/octet-stream" }),
+  );
+  downloads.add(url);
+  a.href = url;
+  a.download = file.filename;
+  a.click();
+  setTimeout(() => revoke(url), 60000);
+}
+export async function readBundle(text: string, recoveryKey?: CryptoKey) {
+  const original = current(),
+    epoch = generation;
+  const result = await unpack(text, recoveryKey ?? original.key);
+  stillOpen(original, epoch);
+  return result;
+}
+let queue: Promise<unknown> = Promise.resolve();
+const listeners = new Set<() => void>();
+export const onVaultChange = (callback: () => void) => {
+  listeners.add(callback);
+  return () => {
+    listeners.delete(callback);
+  };
+};
+export function isUnlocked(owner: string) {
+  return session?.owner === owner;
+}
+export function lockVault(broadcast = true) {
+  if (!session) return;
+  stopFiles();
+  generation++;
+  session = null;
+  if (broadcast && typeof localStorage !== "undefined") {
+    try {
+      localStorage.setItem("freiberio-lock", crypto.randomUUID());
+    } catch {}
+  }
+  listeners.forEach((listener) => listener());
+}
+export function openVault(
+  owner: string,
+  key: CryptoKey,
+  envelope: VaultEnvelope,
+  backup: WorkspaceBackup,
+) {
+  stopFiles();
+  generation++;
+  session = { owner, key, envelope, backup };
+  listeners.forEach((listener) => listener());
+}
+export function downloadFile(
+  text: string,
+  name: string,
+  type = "application/json",
+) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  document.body.appendChild(link);
+  try {
+    link.click();
+  } finally {
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  }
+}
+export async function serverJson(path: string, options: RequestInit = {}) {
+  const response = await fetch(path, {
+    ...options,
+    cache: "no-store",
+    headers: { "Content-Type": "application/json", ...options.headers },
+  });
+  const result = await response.json();
+  if (!response.ok) {
+    if (response.status === 401) lockVault();
+    throw new DataError(
+      typeof result.error === "string" ? result.error : saveMessage,
+      response.status,
+    );
+  }
+  return result;
+}
+function sequential<T>(work: () => Promise<T>): Promise<T> {
+  const next = queue.then(work, work);
+  queue = next.catch(() => {});
+  return next;
+}
+function current() {
+  if (!session) throw new DataError(lockedMessage, 423);
+  return session;
+}
+function stillOpen(original: Session, epoch: number) {
+  if (session !== original || epoch !== generation)
+    throw new DataError(lockedMessage, 423);
+}
+async function refresh(
+  original: Session,
+  epoch: number,
+  signal?: AbortSignal | null,
+) {
+  const result = await serverJson("/api/vault", { signal });
+  stillOpen(original, epoch);
+  const envelope = envelopeSchema.parse(result.envelope);
+  if (
+    envelope.workspaceId !== original.envelope.workspaceId ||
+    envelope.keyId !== original.envelope.keyId
+  ) {
+    lockVault();
+    throw new DataError(lockedMessage, 423);
+  }
+  // Reject server rollback during this unlocked session. A fresh device cannot detect it.
+  if (envelope.revision < original.envelope.revision)
+    throw new DataError(
+      "The server returned an older encrypted workspace. Reload only after checking your backups.",
+      409,
+    );
+  if (envelope.revision !== original.envelope.revision) {
+    const backup = await decryptWorkspace(original.key, envelope);
+    stillOpen(original, epoch);
+    original.backup = backup;
+    original.envelope = envelope;
+  }
+}
+async function save(
+  original: Session,
+  epoch: number,
+  backup: WorkspaceBackup,
+  commit: string[] = [],
+  replaceFiles = false,
+) {
+  const envelope = await encryptWorkspace(original.key, backup, {
+    workspaceId: original.envelope.workspaceId,
+    keyId: original.envelope.keyId,
+    revision: original.envelope.revision + 1,
+  });
+  stillOpen(original, epoch);
+  try {
+    await serverJson("/api/vault", {
+      method: "PUT",
+      body: JSON.stringify({
+        expectedRevision: original.envelope.revision,
+        ...(commit.length ? { commit } : {}),
+        ...(replaceFiles ? { replaceFiles } : {}),
+        envelope,
+      }),
+    });
+  } catch (error) {
+    if (error instanceof DataError) throw error;
+    throw new DataError(saveMessage, 503);
+  }
+  stillOpen(original, epoch);
+  original.backup = backup;
+  original.envelope = envelope;
+}
+/** Local request facade. Business values and query strings never go to the server. */
+export async function workspaceRequest(
+  path: string,
+  options: RequestInit & { receipts?: File[] } = {},
+): Promise<Response> {
+  return sequential(async () => {
+    try {
+      options.signal?.throwIfAborted();
+      const original = current(),
+        epoch = generation;
+      const url = new URL(path, "https://workspace.invalid");
+      const locale: Locale =
+        typeof document !== "undefined" &&
+        document.documentElement.lang === "de"
+          ? "de"
+          : "en";
+      if (!options.method || options.method === "GET") {
+        await refresh(original, epoch, options.signal);
+        if (url.pathname === "/api/backups") {
+          const objects = await exportObjects(
+            original.key,
+            original.envelope,
+            original.backup,
+            true,
+            operations.signal,
+          );
+          stillOpen(original, epoch);
+          return Response.json({
+            objects,
+            backup: {
+              ...original.backup,
+              exportedAt: new Date().toISOString(),
+            },
+            revision: String(original.envelope.revision),
+          });
+        }
+        return readData(original.backup, url, locale);
+      }
+      if (options.method !== "POST" || typeof options.body !== "string")
+        throw new DataError("Invalid request.");
+      const input = JSON.parse(options.body);
+      if (url.pathname === "/api/backups") {
+        // Refresh first, then compare with the current backup the user downloaded.
+        await refresh(original, epoch);
+        if (input.revision !== String(original.envelope.revision))
+          throw new DataError(
+            "Your workspace changed. Download a new backup before restoring.",
+            409,
+          );
+        const restored = parseWorkspaceBackup(input.backup);
+        const byId = new Map(restored.invoices.map((i) => [i.id, i]));
+        if (
+          original.backup.invoices.some(
+            (i) =>
+              i.issued && JSON.stringify(i) !== JSON.stringify(byId.get(i.id)),
+          ) ||
+          (original.backup.businessProfile?.numbering?.next ?? 1) >
+            (restored.businessProfile?.numbering?.next ?? 1)
+        )
+          throw new DataError(
+            "This restore would change issued invoices or roll back the invoice sequence.",
+          );
+        const ids = await restoreObjects(
+          restored,
+          input.objects ?? {},
+          original.key,
+          original.envelope,
+          operations.signal,
+        );
+        await save(original, epoch, parseWorkspaceBackup(restored), ids, true);
+        return Response.json({ ok: true });
+      }
+      const commit: string[] = [];
+      if (url.pathname === "/api/bank" && input.action === "expense") {
+        input.documents = [];
+        const known = [...(original.backup.ledger?.documents ?? [])];
+        const signal = operations.signal;
+        for (const file of options.receipts ?? []) {
+          const bytes = new Uint8Array(await file.arrayBuffer());
+          const info = await inspect(file.name, bytes);
+          let object = known.find((d) => d.digest === info.digest);
+          if (!object) {
+            stillOpen(original, epoch);
+            object = await upload(
+              original.key,
+              original.envelope,
+              file.name,
+              bytes,
+              signal,
+            );
+            known.push(object);
+            commit.push(object.objectId);
+            input.documents.push(object);
+          }
+          if (!input.expense.documents.includes(object.id))
+            input.expense.documents.push(object.id);
+        }
+      }
+      const { backup, result } = writeData(
+        original.backup,
+        url.pathname,
+        input,
+      );
+      await save(original, epoch, backup, commit);
+      return Response.json(result);
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError")
+        throw error;
+      return Response.json(
+        {
+          error:
+            error instanceof z.ZodError
+              ? error.issues[0]?.message
+              : error instanceof Error
+                ? error.message
+                : "Something went wrong. Please try again.",
+        },
+        { status: error instanceof DataError ? error.status : 400 },
+      );
+    }
+  });
+}
+export async function encryptedBackup() {
+  return sequential(async () => {
+    const original = current(),
+      epoch = generation;
+    await refresh(original, epoch);
+    const objects = await exportObjects(
+      original.key,
+      original.envelope,
+      original.backup,
+      false,
+      operations.signal,
+    );
+    stillOpen(original, epoch);
+    return {
+      objects,
+      envelope: await encryptWorkspace(
+        original.key,
+        { ...original.backup, exportedAt: new Date().toISOString() },
+        original.envelope,
+      ),
+      revision: String(original.envelope.revision),
+    };
+  });
+}
+export async function readEncryptedBackup(
+  input: unknown,
+  recoveryKey?: CryptoKey,
+) {
+  return decryptWorkspace(recoveryKey ?? current().key, input);
+}
+
+// A one-use handoff between routes, scoped to this unlocked tab. No IDs in
+// browser storage, router state, network requests or URLs.
+export function stageInvoiceEntries(clientId: string, ids: string[]) {
+  current().selection = { clientId, ids };
+}
+export function takeInvoiceEntries() {
+  const s = current(),
+    selection = s.selection;
+  delete s.selection;
+  return selection;
+}

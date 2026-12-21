@@ -1,0 +1,110 @@
+import { z } from "zod";
+import { db } from "@/lib/db";
+import { getWorkspace } from "@/lib/workspace";
+import { envelopeSchema, conflictMessage } from "@/lib/vault/format";
+import {
+  json,
+  sameOrigin,
+  boundedJson,
+  inputFailure,
+} from "@/lib/vault/server";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request) {
+  const ctx = await getWorkspace(req.headers);
+  if (!ctx) return json({ error: "Please sign in." }, 401);
+  const vault = await db.encryptedWorkspace.findUnique({
+    where: { workspaceId: ctx.workspaceId },
+  });
+  if (!vault) return json({ workspaceId: ctx.workspaceId, envelope: null });
+  // A damaged record must never look like an account awaiting setup.
+  try {
+    const envelope = envelopeSchema.parse(JSON.parse(vault.payload));
+    if (
+      envelope.workspaceId === ctx.workspaceId &&
+      envelope.keyId === vault.keyId &&
+      envelope.revision === vault.revision
+    )
+      return json({ workspaceId: ctx.workspaceId, envelope });
+  } catch {}
+  return json({ error: "Invalid encrypted workspace." }, 500);
+}
+export async function PUT(req: Request) {
+  if (!sameOrigin(req)) return json({ error: "Invalid request origin." }, 403);
+  const ctx = await getWorkspace(req.headers);
+  if (!ctx) return json({ error: "Please sign in." }, 401);
+  let input;
+  try {
+    input = z
+      .strictObject({
+        expectedRevision: z.number().int().positive(),
+        recovery: z.boolean().default(false),
+        commit: z.array(z.uuid()).max(1000).default([]),
+        replaceFiles: z.boolean().default(false),
+        envelope: envelopeSchema,
+      })
+      .parse(await boundedJson(req));
+  } catch (error) {
+    return inputFailure(error);
+  }
+  const { envelope, expectedRevision, recovery } = input;
+  if (
+    envelope.workspaceId !== ctx.workspaceId ||
+    envelope.revision !== expectedRevision + 1
+  )
+    return json({ error: "Invalid encrypted workspace." }, 400);
+  try {
+    const result = await db.$transaction(async (tx) => {
+      const workspaceId = ctx.workspaceId;
+      const saved = await tx.encryptedWorkspace.updateMany({
+        where: {
+          workspaceId: ctx.workspaceId,
+          revision: expectedRevision,
+          ...(recovery ? {} : { keyId: envelope.keyId }),
+        },
+        data: {
+          revision: envelope.revision,
+          keyId: envelope.keyId,
+          payload: JSON.stringify(envelope),
+        },
+      });
+      if (!saved.count) return saved;
+      if (recovery || input.replaceFiles) {
+        await tx.vaultObject.updateMany({
+          where: { workspaceId, state: "committed" },
+          data: { state: "archived" },
+        });
+      }
+      if (input.commit.length) {
+        const linked = await tx.vaultObject.updateMany({
+          where: {
+            workspaceId,
+            keyId: envelope.keyId,
+            id: { in: input.commit },
+            state: "pending",
+          },
+          data: { state: "committed" },
+        });
+        const usage = await tx.vaultObject.aggregate({
+          where: { workspaceId, state: "committed" },
+          _sum: { size: true },
+          _count: true,
+        });
+        if (
+          linked.count !== input.commit.length ||
+          usage._count > 1000 ||
+          (usage._sum.size ?? 0) > 100 * 1024 * 1024
+        )
+          throw new Error("Private file storage is unavailable.");
+      }
+      return saved;
+    });
+    if (!result.count) return json({ error: conflictMessage }, 409);
+    return json({ ok: true });
+  } catch {
+    return json(
+      { error: "Could not save your changes. Please try again." },
+      500,
+    );
+  }
+}

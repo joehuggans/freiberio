@@ -1,0 +1,4 @@
+Date,Description,Counterparty,Amount,Currency,Transaction ID,Payment reference
+2026-04-19,Invoice payment,Example Customer,1000.00,GBP,fiction-101,FX-2026
+2026-04-19,Converted to EUR,Example FX,-995.00,GBP,fiction-102,FX-2026
+2026-04-19,Fee,Example FX,-5.00,GBP,fiction-103,FX-2026

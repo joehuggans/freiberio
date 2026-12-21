@@ -1,0 +1,62 @@
+{
+  "name": "freiberio",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev --hostname 0.0.0.0",
+    "build": "prisma generate && next build",
+    "start": "next start --hostname 0.0.0.0",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "tsx --test tests/*.test.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "setup": "node scripts/setup.mjs && prisma generate && tsx scripts/init-dev-db.ts",
+    "version:check": "node scripts/check-version.mjs",
+    "icons:generate": "node scripts/generate-icons.mjs",
+    "test:setup": "tsx tests/setup-integration.ts",
+    "test:integration": "tsx tests/encryption-integration.ts && tsx tests/routing-integration.ts && tsx tests/localization-integration.ts",
+    "test:passkeys": "tsx tests/passkeys-browser.ts",
+    "test:mail-limits": "tsx tests/auth-mail-limits-integration.ts",
+    "smtp:check": "tsx scripts/check-smtp.ts",
+    "account:reset-password": "tsx scripts/reset-owner-password.ts",
+    "test:owner-password": "python3 tests/owner-password-cli.py"
+  },
+  "dependencies": {
+    "@better-auth/passkey": "^1.7.30",
+    "@pdf-lib/fontkit": "^1.1.1",
+    "@prisma/adapter-mariadb": "7.10.1",
+    "@prisma/client": "^7.0.0",
+    "better-auth": "^1.4.0",
+    "csv-parse": "^7.0.3",
+    "dotenv": "^17.0.0",
+    "lucide-react": "^0.468.0",
+    "next": "^16.0.0",
+    "nodemailer": "^10.6.7",
+    "pdf-lib": "^1.17.1",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-select": "^5.10.2",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@next/env": "^16.5.1",
+    "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "playwright-core": "^1.66.0",
+    "prisma": "^7.0.0",
+    "sharp": "0.35.6",
+    "tsx": "^4.0.0",
+    "typescript": "^5.0.0"
+  },
+  "description": "Time tracking and invoicing for freelancers in Germany.",
+  "license": "GPL-3.0-only",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joehuggans/freiberio.git"
+  },
+  "engines": {
+    "node": ">=24 <25"
+  }
+}

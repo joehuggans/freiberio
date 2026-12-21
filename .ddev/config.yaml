@@ -1,0 +1,12 @@
+name: freiberio
+type: generic
+docroot: ""
+webserver_type: generic
+nodejs_version: "24"
+database:
+  type: mysql
+  version: "8.0"
+use_dns_when_possible: true
+corepack_enable: false
+web_environment:
+  - NEXT_TELEMETRY_DISABLED=1

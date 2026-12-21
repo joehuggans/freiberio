@@ -1,0 +1,56 @@
+# Dependencies and generated output
+node_modules/
+.next/
+out/
+src/generated/
+next-env.d.ts
+*.tsbuildinfo
+coverage/
+test-results/
+*.log
+
+# Local configuration and private data
+.env
+.env.*
+!.env.example
+# Local AWS profiles, session caches and downloaded SMTP credentials
+/.aws/
+credentials.csv
+*[sS][mM][tT][pP]*[cC]redentials*.csv
+# All SQL stays local during pre-launch development, including migrations.
+*.[sS][qQ][lL]
+*.[sS][qQ][lL].*
+*.dump
+*.dump.*
+*.sqlite
+*.sqlite3
+*.db
+*.db-*
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.qa-*
+.local-backups/
+freiberio-backup-*.json
+/docs/local/
+/AGENTS.local.md
+/CLAUDE.md
+/GEMINI.md
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keep only the shared DDEV project configuration
+/.ddev/*
+!/.ddev/config.yaml
+!/.ddev/config.next.yaml
+
+freiberio-recovery-key-*.txt
+freiberio-encrypted-*.json
+
+!/.ddev/docker-compose.receipts.yaml

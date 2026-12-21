@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+model User {
+  id            String     @id
+  name          String
+  email         String     @unique @db.VarChar(254)
+  emailVerified Boolean    @default(false)
+  image         String?    @db.Text
+  ownerSlot     String?    @unique
+  createdAt     DateTime   @default(now()) @db.DateTime(3)
+  updatedAt     DateTime   @updatedAt @db.DateTime(3)
+  sessions      Session[]
+  accounts      Account[]
+  passkeys      Passkey[]
+  workspace     Workspace?
+}
+
+// Authentication public keys only; unrelated to workspace encryption keys.
+model Passkey {
+  id           String   @id
+  name         String?  @db.VarChar(80)
+  publicKey    String   @db.Text
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String   @unique @db.VarChar(768)
+  counter      Int      @db.UnsignedInt
+  deviceType   String
+  backedUp     Boolean
+  transports   String?  @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.DateTime(3)
+  aaguid       String?  @db.VarChar(36)
+
+  @@index([userId])
+}
+
+model Session {
+  id        String   @id
+  expiresAt DateTime @db.DateTime(3)
+  token     String   @unique
+  createdAt DateTime @default(now()) @db.DateTime(3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+  ipAddress String?
+  userAgent String?  @db.Text
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?   @db.Text
+  refreshToken          String?   @db.Text
+  idToken               String?   @db.Text
+  accessTokenExpiresAt  DateTime? @db.DateTime(3)
+  refreshTokenExpiresAt DateTime? @db.DateTime(3)
+  scope                 String?   @db.Text
+  password              String?   @db.Text
+  createdAt             DateTime  @default(now()) @db.DateTime(3)
+  updatedAt             DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String   @db.Text
+  expiresAt  DateTime @db.DateTime(3)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+  updatedAt  DateTime @updatedAt @db.DateTime(3)
+
+  @@index([identifier])
+}
+
+// A single guard row serializes reservations across application workers.
+// Other rows contain only a keyed recipient digest and the time of the attempt.
+model AuthMailAttempt {
+  id            String   @id @default(uuid()) @db.Char(36)
+  recipientHash String   @db.Char(64)
+  attemptedAt   DateTime @db.DateTime(3)
+
+  @@index([attemptedAt])
+}
+
+model Workspace {
+  id        String              @id @default(cuid())
+  ownerId   String              @unique
+  owner     User                @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  createdAt DateTime            @default(now()) @db.DateTime(3)
+  vault     EncryptedWorkspace?
+  objects   VaultObject[]
+}
+
+// Only ciphertext and synchronization metadata. Keys never reach this table.
+model EncryptedWorkspace {
+  workspaceId String    @id
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  revision    Int
+  keyId       String    @db.VarChar(36)
+  payload     String    @db.LongText
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+}
+
+// Storage inventory only. All document properties and links are encrypted.
+model VaultObject {
+  id          String    @id @db.VarChar(36)
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  keyId       String    @db.VarChar(36)
+  size        Int
+  state       String    @db.VarChar(16)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  @@index([workspaceId, state, createdAt])
+}

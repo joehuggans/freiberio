@@ -1,0 +1,8 @@
+services:
+  web:
+    volumes:
+      - receipts:/var/lib/freiberio-receipts
+    environment:
+      - FREIBERIO_OBJECT_DIR=/var/lib/freiberio-receipts
+volumes:
+  receipts:

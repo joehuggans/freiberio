@@ -1,0 +1,48 @@
+# Backups and recovery
+
+Open **Backups / Datensicherungen** after unlocking the workspace. Encrypted JSON backup is the primary option. Optional unencrypted JSON exports are still available after a plaintext warning acknowledgement. Both are generated in the browser; the server receives only encrypted data during restoration.
+
+Encrypted backups require the recovery key that was in use when they were created. Keep the key separately and retain it for old backups even after replacing a lost-key workspace. Anyone possessing both can decrypt the file. The data unlock passphrase is not a portable backup password.
+
+An unencrypted export can recover its records even if every encryption key is lost. Anyone with the file can read personal, customer, bank and billing details and all supporting documents. Store it privately, keep independent copies and never attach it to public issues. Default backup/key filenames are ignored by Git; renamed copies are not automatically protected.
+
+## Contents
+
+The payload is the versioned `freiberio-workspace` format. Existing versions `1` and `2` remain readable. Saving numbering settings or issuing an invoice upgrades version `1` to `2` with its sequence settings and any logo. The first bank import or expense write upgrades either version to `5`. Opening a pre-release `3` or `4` snapshot converts it in the browser. Raw transaction facts and all unrelated collections survive. The old test category, chart posting and recorded VAT are retained as historical annotations in the encrypted ledger. They have no effect on the new totals. Transactions need fresh review. Existing encrypted snapshots stay unchanged until a successful write.
+
+Version `5` includes the [accounting ledger](accounting.md), statement facts, expense items, classifications, payments, bank allocations, evidence links, assets, confirmations, conversion details and history. Optional conversion review flags and history revision numbers are included in version 5. Older version 5 records without them remain readable. The revised 2026 preview requests fresh confirmation for affected instalments and premises costs. Both backup types include uploaded originals, including any retained after unlinking. External evidence references contain no document bytes. Keep original statements separately. Restoring an older backup replaces transactions along with the rest of the workspace. It includes all saved clients, projects, time entries, business-profile fields and drafts, including archived records, historical invoice snapshots, source links, exact durations, VAT, zero/unset rates and running timers. Credentials, sessions, ownership IDs, device preferences and unsaved forms are excluded. Issued records include the document language, dates, number, parties, payment instructions, generated wording, line items and Billed links. Retain the original PDF downloads separately. Backups preserve the source records for regeneration.
+
+Encrypted files use the authenticated envelope described in [encryption architecture](encryption.md). The plaintext limit is 64 MiB, with up to 100,000 rows per top-level collection; base64 ciphertext has a larger limit. Oversized files fail explicitly. Export is independent of tracker pagination and filters. Field names and user-entered content stay unchanged across English/German interfaces.
+
+## Backups with files
+
+When documents exist, the snapshot and a map of base64url objects are wrapped in a version 1 JSON bundle. The encrypted bundle contains independent ciphertext objects. The optional plaintext bundle includes readable original files. The size limit for the bundle is 240 MiB. The 64 MiB snapshot limit still applies separately. Exports gather the complete inventory, including records outside the current view. An unlocked export checks every original before download. Missing, damaged or extra files block import. A locked download preserves the encrypted inventory for its revision and can only be authenticated later with the key.
+
+Restoration checks all original sizes, types and digests before replacing anything. The browser uploads new encrypted objects under fresh random storage IDs and the destination key, preserving the logical document IDs. The revision-checked save commits those files and archives the previous inventory together. A database-only infrastructure backup is incomplete. Include the private receipt volume in a coordinated restore and keep independent user exports.
+
+## Restore while unlocked
+
+1. Download a fresh encrypted or unencrypted backup of the current workspace and verify that it was saved.
+2. Choose the backup to restore. For an encrypted backup from a different key, enter that recovery key before selecting the file. Otherwise the current unlocked key is used.
+3. Check the preview and explicitly confirm replacement. The browser validates the complete graph, saved totals and time reservations.
+4. The browser encrypts the imported snapshot under the current destination key and saves with a revision check. Changes made elsewhere since the fresh backup block replacement until you download/review again.
+
+An unlocked restore rejects a lower invoice counter and missing or altered issued invoices. Restore replaces rather than merges. Credentials remain unchanged. IDs inside the encrypted snapshot are preserved, including linked source records: separate encrypted workspaces have independent ID namespaces, so there is no database collision across accounts. A running timer resumes from its saved start time; review it immediately after restoring an old backup. Close other editing tabs first.
+
+A failed validation or rejected save preserves the current snapshot. If the response is lost, reload and inspect before retrying: lack of a response does not prove failure. A successful restore reloads the workspace, which requires unlocking again.
+
+## If every key is lost
+
+If you also lost your sign-in passkeys, first regain account access with your account password or verified recovery email and register a replacement passkey. For a sole-owner installation without email delivery, the interactive server password-reset command restores account access. This does not decrypt the old vault; see [account recovery](authentication.md#account-recovery-and-passkey-management).
+
+On the locked screen, choose **Lost every key? Recover from a backup**. Select a plaintext export, review its record counts, generate and verify a new recovery key, choose device storage/passphrase if wanted, and confirm replacement. Only records in that export return. Without the old key the browser cannot check missing invoices or number reuse. Reconcile retained invoices and correct the next number before issuing again. The original ciphertext cannot be decrypted without the original key; the screen offers an old-ciphertext download in case the key is found later. Freiberio staff cannot recover the missing records.
+
+New accounts can finish mandatory key setup, then import plaintext or encrypted backups while unlocked. Encrypted backups always require their source recovery key.
+
+## Reminder and verification
+
+The header on every unlocked page links to the encrypted download button. It prompts you when this account has no local download history or when the last download started at least 30 days ago. Both encrypted and unencrypted downloads update that browser’s history. Check the saved file yourself. When history is unavailable, the header still links to Backups. Opening the link never starts a download.
+
+New accounts require [workspace initialization](encryption.md#workspace-initialization) before restoration. Old database copies and logs can still contain pre-conversion plaintext.
+
+Format/crypto unit tests cover round trips, complete records, malformed links, wrong keys and tampering. Browser data/transport tests cover invoice rules and ciphertext-only saves. The local encryption integration suite covers mandatory new-account initialization, rejection of repeated setup, isolation, conflicting saves, recovery and closure of old plaintext endpoints. All fixtures are fictional and cleaned up. Independent security review is still required before release.
