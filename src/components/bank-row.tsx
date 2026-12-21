@@ -23,6 +23,7 @@ import {
   type Expense,
   type Finance,
   type SalesInvoice,
+  type Payment,
 } from "@/lib/ledger";
 import type { BankTransaction } from "@/lib/bank";
 import { invoicePath } from "@/lib/routes";
@@ -33,6 +34,7 @@ import type { Actions } from "./finance-controls";
 import type { BankWorkflow } from "./bank-tax";
 
 import { BankFacts, type ExpenseLink } from "./bank-split";
+export type InvoicePayment = { invoice: SalesInvoice; payment: Payment };
 type State = {
   label: string;
   amount: number;
@@ -40,8 +42,7 @@ type State = {
   review: boolean;
   missing: boolean;
   direct?: Classification;
-  invoice?: SalesInvoice;
-  invoices: SalesInvoice[];
+  sales: InvoicePayment[];
   fee?: Expense;
   links: ExpenseLink[];
 };
@@ -124,13 +125,14 @@ export function BankRow({
 }) {
   const { t, formatRate, formatDay, dateLocale, formatCurrency } =
     useLanguage();
-  const { invoice, fee, links, direct, amount, remaining } = state;
+  const { sales, fee, links, direct, amount, remaining } = state;
+  const invoiceCount = new Set(sales.map((s) => s.invoice.id)).size;
   const id = useId();
   const party = row.counterparty || row.description || row.externalId;
   const count = new Set(links.map((l) => l.expense.id)).size;
   const reference = [
     row.reference,
-    invoice?.number,
+    invoiceCount === 1 && sales[0].invoice.number,
     direct?.reference,
     count === 1 && links[0].expense.reference,
   ].find((value) => value && value !== party);
@@ -153,9 +155,11 @@ export function BankRow({
       return links[0].categories.length > 1
         ? t("Multiple categories")
         : links[0].categories[0];
-    if (state.invoices.length > 1)
-      return t("{count} linked invoices", { count: state.invoices.length });
-    if (invoice) return t("Business income");
+    if (invoiceCount > 1)
+      return t("{count} linked invoices", { count: invoiceCount });
+    if (sales.length > 1)
+      return t("1 invoice · {count} payments", { count: sales.length });
+    if (sales.length) return t("Business income");
     switch (direct?.kind) {
       case "transfer":
         return t("Transfer");
@@ -210,24 +214,26 @@ export function BankRow({
       />
     </>
   );
-  const invoiceActions = invoice && (
+  const invoiceActions = (sale?: InvoicePayment) => (
     <>
-      <Shortcut
-        icon={FileText}
-        label={t("View issued invoice")}
-        href={invoicePath(invoice.id)}
-      />
+      {sale && (
+        <Shortcut
+          icon={FileText}
+          label={t("View issued invoice")}
+          href={invoicePath(sale.invoice.id)}
+        />
+      )}
       <Shortcut
         icon={Pencil}
         label={t("Edit payment details")}
         disabled={actions.busy}
-        onClick={open({ mode: "sale" })}
+        onClick={open({ mode: "sale", paymentId: sale?.payment.id })}
       />
       <Shortcut
         icon={Unlink}
         label={t("Unlink invoice")}
         disabled={actions.busy}
-        onClick={open({ mode: "reverse" })}
+        onClick={open({ mode: "reverse", paymentId: sale?.payment.id })}
       />
     </>
   );
@@ -359,12 +365,31 @@ export function BankRow({
       },
     );
   }
-  if (invoice)
+  for (const { invoice, payment } of sales) {
+    const section =
+      sales.length > 1
+        ? invoice.number +
+          " · " +
+          formatCurrency(payment.amount, payment.currency)
+        : undefined;
     items.push(
-      { label: t("View issued invoice"), href: invoicePath(invoice.id) },
-      { label: t("Edit payment details"), run: open({ mode: "sale" }) },
-      { label: t("Unlink invoice"), run: open({ mode: "reverse" }) },
+      {
+        label: t("View issued invoice"),
+        href: invoicePath(invoice.id),
+        section,
+      },
+      {
+        label: t("Edit payment details"),
+        run: open({ mode: "sale", paymentId: payment.id }),
+        section,
+      },
+      {
+        label: t("Unlink invoice"),
+        run: open({ mode: "reverse", paymentId: payment.id }),
+        section,
+      },
     );
+  }
   if (direct) {
     const section = links.length ? t(directTypes[direct.kind]) : undefined;
     items.push(
@@ -419,7 +444,9 @@ export function BankRow({
                 !direct &&
                 links.length === 1 &&
                 shortcuts(links[0])}
-              {!expanded && invoiceActions}
+              {!expanded &&
+                sales.length > 0 &&
+                invoiceActions(sales.length === 1 ? sales[0] : undefined)}
               {remaining > 0 && (
                 <>
                   {debit ? (
@@ -546,24 +573,30 @@ export function BankRow({
                     </div>
                   );
                 })}
-                {invoice && (
-                  <div className="bank-share">
+                {sales.map(({ invoice, payment }) => (
+                  <div
+                    className="bank-share"
+                    key={payment.id}
+                    role="group"
+                    aria-label={
+                      invoice.number +
+                      " · " +
+                      formatCurrency(payment.amount, payment.currency)
+                    }
+                  >
                     <div className="finance-total">
                       <strong>
                         {invoice.number} · {invoice.client}
                       </strong>
-                      <div className="bank-actions">{invoiceActions}</div>
+                      <div className="bank-actions">
+                        {invoiceActions({ invoice, payment })}
+                      </div>
                     </div>
                     <span>
-                      {t("Issued invoice")} · {formatDay(invoice.date)} ·{" "}
-                      {formatRate(invoice.total, invoice.currency)}
+                      {t("Payment date")} · {formatDay(payment.date)} ·{" "}
+                      {formatRate(payment.amount, payment.currency)}
                     </span>
                   </div>
-                )}
-                {state.invoices.slice(1).map((i, n) => (
-                  <WorkspaceLink key={n} href={invoicePath(i.id)}>
-                    {i.number} · {i.client}
-                  </WorkspaceLink>
                 ))}
                 {fee && (
                   <div className="bank-share">

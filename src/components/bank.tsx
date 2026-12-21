@@ -11,7 +11,7 @@ import {
   Upload,
   ListChecks,
 } from "lucide-react";
-import { BankRow } from "./bank-row";
+import { BankRow, type InvoicePayment } from "./bank-row";
 import { allocationIndex } from "./bank-split";
 import { currencyDigits } from "@/lib/billing";
 import { bankTotals } from "@/lib/bank";
@@ -113,13 +113,17 @@ export function Bank({
       b.matches.filter((m) => pending.has(m.paymentId)).map((m) => m.bankId),
     );
     const invoices = new Map(data.invoices.map((i) => [i.id, i]));
-    const salesByRow = new Map<string, Finance["invoices"]>();
+    const salesByRow = new Map<string, InvoicePayment[]>();
+    const payments = new Map(b.payments.map((p) => [p.id, p]));
     const feesByRow = new Map<string, Expense>();
     for (const match of b.matches) {
       const target = index.targets.get(match.paymentId)!;
       if (target.kind === "invoice") {
         const sales = salesByRow.get(match.bankId) ?? [];
-        sales.push(invoices.get(target.target)!);
+        sales.push({
+          invoice: invoices.get(target.target)!,
+          payment: payments.get(match.paymentId)!,
+        });
         salesByRow.set(match.bankId, sales);
         const feeId = feeIds.get(match.paymentId);
         if (feeId) feesByRow.set(match.bankId, expenses.get(feeId)!);
@@ -144,8 +148,7 @@ export function Bank({
           {
             label,
             direct: c,
-            invoices: salesByRow.get(row.id) ?? [],
-            invoice: salesByRow.get(row.id)?.[0],
+            sales: salesByRow.get(row.id) ?? [],
             fee: feesByRow.get(row.id),
             links: linksByRow.get(row.id) ?? [],
             remaining,
@@ -219,8 +222,10 @@ export function Bank({
               states.get(row.id)?.reference ?? "",
               ...(states
                 .get(row.id)
-                ?.invoices.flatMap((i) => [i.number, i.client]) ?? []),
-              states.get(row.id)?.invoice?.client ?? "",
+                ?.sales.flatMap(({ invoice }) => [
+                  invoice.number,
+                  invoice.client,
+                ]) ?? []),
               states.get(row.id)?.fee?.reference ?? "",
               states.get(row.id)?.fee?.supplier ?? "",
               ...states

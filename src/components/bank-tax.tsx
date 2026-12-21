@@ -900,13 +900,12 @@ export type BankWorkflow =
         | "create"
         | "link"
         | "income"
-        | "sale"
-        | "reverse"
         | "remove"
         | "clear"
         | "reclassify"
         | "batch";
     }
+  | { mode: "sale" | "reverse"; paymentId?: string }
   | { mode: "invoice"; invoiceId?: string }
   | { mode: "direct"; kind?: Classification["kind"] }
   | { mode: "edit"; expenseId: string }
@@ -994,7 +993,11 @@ export function Classification({
         : "choose",
   );
   const [selected, selectLink] = useState(
-    workflow.mode === "unlink" ? workflow.matchId : "",
+    workflow.mode === "unlink"
+      ? workflow.matchId
+      : workflow.mode === "sale" || workflow.mode === "reverse"
+        ? (workflow.paymentId ?? "")
+        : "",
   );
   const [draft, edit] = useState<Draft | undefined>(() => {
     if (initial === "create" && outgoing && remaining > 0) return create();

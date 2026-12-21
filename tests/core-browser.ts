@@ -6,10 +6,11 @@ import { newExpense } from "../src/lib/ledger";
 import { receivables } from "./fixtures/receivables";
 
 export function coreWorkspace() {
-  const d = receivables([47500], [56525, -9520, -1500]);
+  const d = receivables([47500, 50000, 10000], [56525, -9520, -1500, 71400]);
   d.businessProfile!.vatFrequency = "QUARTERLY";
   const doc = d.invoices[0].issued!;
   const [credit, debit] = d.transactions!;
+  d.transactions![3].description = "Grouped receipt";
   credit.reference = doc.number;
   credit.counterparty = doc.buyer.name;
   debit.description = "Wolkenpost";
@@ -72,9 +73,7 @@ export async function checkCore(
   const credit = i.issued!.number;
   const match = async () => {
     await action(credit, "Match invoice");
-    await drawer
-      .getByLabel(t("Issued invoice"))
-      .selectOption(i.id);
+    await drawer.getByLabel(t("Issued invoice")).selectOption(i.id);
   };
   const amount = drawer.locator('input[inputmode="decimal"]');
   const savePayment = async () => {
@@ -83,6 +82,83 @@ export async function checkCore(
       .click();
     await drawer.waitFor({ state: "detached" });
   };
+  const rowFor = (text: string) =>
+    page.locator(".bank-row").filter({ hasText: text });
+  const allocations = async (row: number) => {
+    const ledger = (await snapshot()).ledger!;
+    const ids = new Set(
+      ledger.matches
+        .filter((m) => m.bankId === initial.transactions![row].id)
+        .map((m) => m.paymentId),
+    );
+    return ledger.allocations.filter((a) => ids.has(a.paymentId));
+  };
+  const checkPayments = async (
+    row: number,
+    text: string,
+    label: string,
+    expected: number[],
+  ) => {
+    const line = rowFor(text);
+    await line.getByText(label, { exact: true }).waitFor();
+    await line.locator(".bank-party").click();
+    const shares = page.locator(".bank-expanded .bank-share");
+    const saved = await allocations(row);
+    assert.deepEqual(
+      saved.map((a) => a.amount),
+      expected,
+    );
+    for (const payment of saved) {
+      const share = shares.filter({
+        hasText: formatRate(payment.amount, "EUR", locale),
+      });
+      await share
+        .getByRole("button", { name: t("Unlink invoice"), exact: true })
+        .click();
+      assert.equal(
+        await drawer.getByLabel(t("Select a payment")).inputValue(),
+        payment.paymentId,
+      );
+      assert.equal(
+        await drawer.getByText(t("Fee"), { exact: true }).count(),
+        0,
+      );
+      await after(payment.amount);
+      await drawer
+        .getByRole("button", { name: t("Unlink payment"), exact: true })
+        .click();
+      await drawer.waitFor({ state: "detached" });
+      assert.deepEqual(
+        await allocations(row),
+        saved.filter((a) => a.paymentId !== payment.paymentId),
+      );
+      await line
+        .getByText(
+          t("{amount} left to classify", { amount: money(payment.amount) }),
+        )
+        .waitFor();
+      await button("Undo").click();
+      await line.getByText(label, { exact: true }).waitFor();
+      assert.deepEqual(await allocations(row), saved);
+    }
+    await line.locator(".bank-party").click();
+  };
+  await action("Grouped receipt", "Match invoice");
+  await drawer
+    .getByLabel(t("Issued invoice"))
+    .selectOption(initial.invoices[1].id);
+  await after(11900);
+  await drawer
+    .getByLabel(t("Add another invoice"))
+    .selectOption(initial.invoices[2].id);
+  await after(0);
+  await savePayment();
+  await checkPayments(
+    3,
+    "Grouped receipt",
+    t("{count} linked invoices", { count: 2 }),
+    [59500, 11900],
+  );
   await match();
   await after(0);
   assert.equal(await drawer.getByLabel(t("Add another invoice")).count(), 0);
@@ -106,7 +182,7 @@ export async function checkCore(
   await amount.fill("238,00");
   await after(32725);
   await savePayment();
-  assert.equal((await snapshot()).ledger!.allocations[0].amount, 23800);
+  assert.equal((await allocations(0))[0].amount, 23800);
   await match();
   await after(0);
   await amount.fill("100");
@@ -123,9 +199,27 @@ export async function checkCore(
   await drawer.waitFor({ state: "detached" });
   await action(credit, "Unlink invoice");
   await after(56525);
-  await button("Reverse payment and linked fee").click();
+  await button("Unlink payment").click();
   await drawer.waitFor({ state: "detached" });
-  assert.equal((await snapshot()).ledger!.allocations.length, 0);
+  assert.equal((await allocations(0)).length, 0);
+  await match();
+  await amount.fill("238");
+  await savePayment();
+  await match();
+  await after(0);
+  await savePayment();
+  await checkPayments(
+    0,
+    credit,
+    t("1 invoice · {count} payments", { count: 2 }),
+    [23800, 32725],
+  );
+  for (const n of [23800, 56525]) {
+    await action(credit, "Unlink invoice");
+    await after(n);
+    await button("Unlink payment").click();
+    await drawer.waitFor({ state: "detached" });
+  }
   await routeTo("/taxes");
   const period = page.getByLabel(t("VAT period"), { exact: true });
   await period.selectOption("Q2");
@@ -135,13 +229,13 @@ export async function checkCore(
   await warning.click();
   await page.waitForURL("**/invoices/" + i.id);
   await button("Review matching credit").click();
-  assert.equal((await snapshot()).ledger!.matches.length, 0);
+  assert.equal((await allocations(0)).length, 0);
   assert.equal(await drawer.getByLabel(t("Issued invoice")).inputValue(), i.id);
   await drawer
     .getByRole("button", { name: t("Match invoice"), exact: true })
     .click();
   await drawer.waitFor({ state: "detached" });
-  assert.equal((await snapshot()).ledger!.allocations[0].amount, 56525);
+  assert.equal((await allocations(0))[0].amount, 56525);
   await page.goBack();
   await period.waitFor();
   assert.equal(await period.inputValue(), "Q2");
@@ -169,7 +263,7 @@ export async function checkCore(
   assert.equal(final.ledger!.adjustments?.length, 1);
   assert.deepEqual(final.invoices, initial.invoices);
   assert.deepEqual(final.entries, initial.entries);
-  assert.equal(final.ledger!.allocations[0].amount, 56525);
+  assert.equal((await allocations(0))[0].amount, 56525);
   await page
     .getByText(t("Review for refund or reassignment"), { exact: false })
     .waitFor();

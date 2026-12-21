@@ -1853,5 +1853,11 @@
   "Enter a positive amount.": "Gib einen positiven Betrag ein.",
   "{excess} over the available amount. Maximum {maximum}.": "{excess} über dem verfügbaren Betrag. Maximal {maximum}.",
   "{excess} over the outstanding balance. Maximum {maximum}.": "{excess} über dem offenen Betrag. Maximal {maximum}.",
-  "If you discard these changes, {amount} will remain available.": "Wenn du diese Änderungen verwirfst, bleiben {amount} verfügbar."
+  "If you discard these changes, {amount} will remain available.": "Wenn du diese Änderungen verwirfst, bleiben {amount} verfügbar.",
+  "1 invoice · {count} payments": "1 Rechnung · {count} Zahlungen",
+  "Unlink payment": "Zahlung lösen",
+  "The invoice stays cancelled. The credit to resolve decreases by {amount}.": "Die Rechnung bleibt storniert. Das zu klärende Guthaben sinkt um {amount}.",
+  "The issued invoice stays unchanged. {amount} becomes outstanding again.": "Die ausgestellte Rechnung bleibt unverändert. {amount} sind wieder offen.",
+  "The linked fee will also be removed.": "Die verknüpfte Gebühr wird ebenfalls entfernt.",
+  "This also removes the currency conversion and any related links.": "Auch die Währungsumrechnung und zugehörige Verknüpfungen werden entfernt."
 }
