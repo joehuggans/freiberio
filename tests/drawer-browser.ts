@@ -94,6 +94,22 @@ export async function checkDrawers(
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await open("Create expense");
   const supplier = drawer.getByLabel(t("Supplier"), { exact: true });
+  await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
+  const search = page.getByLabel(t("Search all categories"));
+  await search.fill(t("Rent (home office as main workplace)"));
+  await search.press("Enter");
+  await drawer.getByText(t("No VAT charged"), { exact: true }).waitFor();
+  assert.equal(await drawer.getByLabel(t("VAT treatment"), { exact: true }).count(), 0);
+  await drawer.getByLabel(t("Add invoice or receipt (optional)")).waitFor({ state: "attached" });
+  assert.equal(await drawer.getByText(t("Upload a receipt or confirm an external reference."), {exact: true}).count(), 0);
+  const share = drawer.getByLabel(t("Business use of rent") + " %", { exact: true });
+  assert.equal(await share.inputValue(), locale === "de" ? "100,00" : "100.00");
+  await drawer.getByLabel(t("Full rent") + " · EUR").fill("1000");
+  await share.fill(locale === "de" ? "12,5" : "12.5");
+  await share.blur();
+  const breakdown = await drawer.locator(".item-breakdown").innerText();
+  assert.match(breakdown, /125/);
+  assert.match(breakdown, /875/);
   await supplier.fill("Unsaved supplier");
   await button("Cancel").click();
   await button("Keep editing").click();
@@ -109,4 +125,26 @@ export async function checkDrawers(
   assert.deepEqual(await takeEvents(), []);
   await button("Save for review").click();
   await closed();
+
+  // Enter through the same status link as a user reviewing a saved expense.
+  await row.getByRole("link", { name: t("Awaiting tax review") }).click();
+  await drawer.waitFor();
+  await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
+  await search.fill(t("Rent (home office as main workplace)"));
+  await search.press("Enter");
+  await drawer.locator(".expense-payments summary").click();
+  await drawer.getByLabel(t("Payment date"), {exact: true}).fill("2026-01-01");
+  const period = drawer.getByLabel(t("Rent period (month)"), {exact: true});
+  const due = drawer.getByLabel(t("Rent due date"), {exact: true});
+  assert.equal(await period.inputValue(), "");
+  assert.equal(await due.inputValue(), "");
+  assert.equal(await button("Confirm for tax preview").count(), 0);
+  await period.fill("2025-12");
+  await due.fill("2025-12-30");
+  await drawer.getByText(t("Outside the available EÜR preview"), {exact: false}).first().waitFor();
+  await period.fill("2026-01");
+  await due.fill("2026-01-03");
+  await drawer.locator(".rent-period-fields p").filter({hasText: "2026"}).waitFor();
+  await button("Confirm for tax preview").click();
+  await drawer.waitFor({state: "detached"});
 }

@@ -27,6 +27,7 @@ import {
 import {
   indexLedger,
   evidence,
+  receiptOptional,
   newExpense,
   progress,
   type Finance,
@@ -67,6 +68,7 @@ const filters = {
     "Supporting documents",
     "Receipt uploaded",
     "Evidence stored externally",
+    "Receipt optional",
     "Missing evidence",
     "Missing uploads",
   ],
@@ -154,7 +156,7 @@ export function Expenses({
         (!filter.matching || filter.matching === p.matching) &&
         (!filter.evidence ||
           (filter.evidence === "Missing uploads"
-            ? !e.documents.length
+            ? !e.documents.length && !receiptOptional(e)
             : filter.evidence === proof)) &&
         (!filter.review || e.confirmed === (filter.review === "Confirmed")),
     )

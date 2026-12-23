@@ -2,6 +2,8 @@
 import { useState, useMemo, useEffect, useRef, useId } from "react";
 import { Paperclip } from "lucide-react";
 import {
+  categoryChange,
+  rentEuerYear,
   expensePreview,
   impact,
   currentConfirmation,
@@ -17,6 +19,7 @@ import {
   draftOf,
   taxFacts,
   evidence,
+  receiptOptional,
   newItem,
   type Expense,
   type Item,
@@ -115,6 +118,7 @@ export function ExpenseEditor({
   const [checking, setChecking] = useState(false);
   const e = d.expense,
     b = data.ledger;
+  const uploadLabel = receiptOptional(e) ? "Add invoice or receipt (optional)" : "Add invoice or receipt";
   const fee = d.payments.some((p) => p.method === "conversion");
   const [dragging, setDragging] = useState(false);
   const feeValue = useMemo(
@@ -424,7 +428,9 @@ export function ExpenseEditor({
   const needsReview = !stillConfirmed && confirmed;
   const previewExplanation = preview.entries.length
     ? t("Includes eligible payments and VAT in the tax preview.")
-    : t("There are no amounts to include yet.");
+    : preview.rentYears.length && preview.rentYears.every((year) => !supported(year + "-01-01"))
+      ? t("Confirmation records the rent allocation. This payment falls outside the available EÜR preview.")
+      : t("There are no amounts to include yet.");
   const splitContext = Array.from(allocations.allocated).some(
     ([id, amount]) => amount !== -allocations.rows.get(id)!.amountMinor,
   );
@@ -468,6 +474,10 @@ export function ExpenseEditor({
           : ".item-amounts input";
       case "Choose a VAT treatment for each item.":
         return '[data-vat="pending"] select';
+      case "Enter the rent period and due date to determine the EÜR year.":
+        return ".rent-period-fields input[data-missing=true]";
+      case "Enter the business-use percentage of your rent.":
+        return ".rent-share-missing input";
       case "Check your VAT status.":
         return ".finance-advanced select";
       case "Check partial input VAT entitlement.":
@@ -663,7 +673,8 @@ export function ExpenseEditor({
             <section className="finance-stack purchase-lines">
               {e.items.map((item, k) => {
                 const v = preview.items[k];
-                const inclusive = basis[item.id] ?? item.inclusive;
+                const homeRent = item.category === "homeRent";
+                const inclusive = homeRent || (basis[item.id] ?? item.inclusive);
                 const a = d.assets.find((x) => x.itemId === item.id);
                 const options = assetOptions(item, e);
                 return (
@@ -715,7 +726,7 @@ export function ExpenseEditor({
                           supplier={e.supplier}
                           value={item.category}
                           set={(category) =>
-                            edit(item, { category: category as Category })
+                            edit(item, categoryChange(item, category as Category, e.status))
                           }
                         />
                       )}
@@ -724,31 +735,37 @@ export function ExpenseEditor({
                       <Money
                         key={e.currency}
                         positive
-                        label={t("Amount") + " · " + e.currency}
+                        label={t(homeRent ? "Full rent" : "Amount") + " · " + e.currency}
                         currency={e.currency}
                         disabled={fee}
                         value={inclusive ? v.gross : v.net}
                         set={(amount) => edit(item, { amount, inclusive })}
                       />
-                      <label>
-                        {t("Amount basis")}
-                        <select
-                          value={inclusive ? "gross" : "net"}
-                          onChange={(ev) =>
-                            setBasis({
-                              ...basis,
-                              [item.id]: ev.target.value === "gross",
-                            })
-                          }
-                        >
-                          <option value="gross">{t("Gross")}</option>
-                          <option value="net">{t("Net")}</option>
-                        </select>
-                      </label>
-                      <PurchaseVat
-                        item={item}
-                        set={(vat) => edit(item, { vat })}
-                      />
+                      {homeRent ? (
+                        <p>{t("No VAT charged")}</p>
+                      ) : (
+                        <>
+                          <label>
+                            {t("Amount basis")}
+                            <select
+                              value={inclusive ? "gross" : "net"}
+                              onChange={(ev) =>
+                                setBasis({
+                                  ...basis,
+                                  [item.id]: ev.target.value === "gross",
+                                })
+                              }
+                            >
+                              <option value="gross">{t("Gross")}</option>
+                              <option value="net">{t("Net")}</option>
+                            </select>
+                          </label>
+                          <PurchaseVat
+                            item={item}
+                            set={(vat) => edit(item, { vat })}
+                          />
+                        </>
+                      )}
                       {item.vat === "foreign" && (
                         <Money
                           label={t("Foreign VAT") + " %"}
@@ -758,15 +775,66 @@ export function ExpenseEditor({
                           set={(foreignRate) => edit(item, { foreignRate })}
                         />
                       )}
-                      <Money
-                        label={t("Professional use") + " %"}
-                        currency="EUR"
-                        percent
-                        value={item.business}
-                        set={(business) => edit(item, { business })}
-                      />
+                      {homeRent ? (
+                        <div className={item.business ? undefined : "rent-share-missing"}>
+                          <Money
+                            label={t("Business use of rent") + " %"}
+                            currency="EUR"
+                            percent
+                            optional
+                            value={item.business || null}
+                            set={(business) => edit(item, { business: business ?? 0 })}
+                          />
+                        </div>
+                      ) : (
+                        <Money
+                          label={t("Professional use") + " %"}
+                          currency="EUR"
+                          percent
+                          value={item.business}
+                          set={(business) => edit(item, { business })}
+                        />
+                      )}
                     </div>
-                    {!!v.gross && item.vat !== "pending" && (
+                    {homeRent && (
+                      <div className="rent-period-fields finance-stack">
+                        <div className="finance-grid">
+                          <label>
+                            {t("Rent period (month)")}
+                            <input type="month" value={item.rentPeriod ?? ""}
+                              data-missing={!item.rentPeriod}
+                              onChange={(ev) => edit(item, { rentPeriod: ev.target.value || undefined })}
+                            />
+                          </label>
+                          <label>
+                            {t("Rent due date")}
+                            <input type="date" value={item.rentDueDate ?? ""}
+                              data-missing={!item.rentDueDate}
+                              onChange={(ev) => edit(item, { rentDueDate: ev.target.value || undefined })}
+                            />
+                          </label>
+                        </div>
+                        <div aria-live="polite">
+                          {d.payments.filter((p) => p.date).map((p) => {
+                            const year = rentEuerYear(item, p.date);
+                            return (
+                              <p className="field-note" key={p.id}>
+                                {year === null
+                                  ? t("Paid on {date}. Enter the rent month and contractual due date to check the year-end rule.", { date: formatDay(p.date) })
+                                  : t("Paid on {date} · EÜR year {year}", { date: formatDay(p.date), year })}
+                                {year !== null && !supported(year + "-01-01") && " · " + t("Outside the available EÜR preview")}
+                              </p>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                    {homeRent && item.business > 0 && (
+                      <small className="item-breakdown" aria-live="polite">
+                        {t("Professional amount")} {m(v.business)} · {t("Private amount")} {m(v.private)}
+                      </small>
+                    )}
+                    {!homeRent && !!v.gross && item.vat !== "pending" && (
                       <small className="item-breakdown">
                         {t("Net")} {m(v.net)} · {t("VAT")} {m(v.vat)}
                         {(!inclusive || split) &&
@@ -953,10 +1021,10 @@ export function ExpenseEditor({
                     }}
                   >
                     <Paperclip size={16} aria-hidden />
-                    {t("Add invoice or receipt")}
+                    {t(uploadLabel)}
                     <input
                       type="file"
-                      aria-label={t("Add invoice or receipt")}
+                      aria-label={t(uploadLabel)}
                       multiple
                       accept=".pdf,.jpg,.jpeg,.png,.xml"
                       onChange={(ev) => {

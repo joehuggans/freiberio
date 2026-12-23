@@ -75,8 +75,8 @@ export function transactionReviewItems(data: Finance, pending: TaxReview[], bank
 }
 
 export function taxOverview(data: Finance, period: string) {
-  const { fields, pending } = summary(data, period);
-  const years = new Set<number>([rules.year]);
+  const { fields, pending, rentYears } = summary(data, period);
+  const years = new Set<number>([rules.year, ...rentYears]);
   for (const item of pending) for (const year of item.years) years.add(year);
   for (const row of data.rows) years.add(Number(row.date.slice(0, 4)));
   for (const invoice of data.invoices)
