@@ -135,6 +135,20 @@ export function ExpenseEditor({
   const confirmed = !!saved && currentConfirmation(saved);
   const [invalidAmounts, setInvalidAmounts] = useState(0);
   const allocations = useMemo(() => expenseAllocations(data, d), [data, d]);
+  const hasInputSetting = (item: Item) =>
+    e.status === "REGULAR" &&
+    (isReverse(item.vat) || item.vat === "standard" || item.vat === "reduced");
+  const simpleBankRent =
+    e.items.every((item) => item.category === "homeRent" && item.deduction === 10000) &&
+    e.currency === "EUR" &&
+    e.status === data.status &&
+    (e.status === "REGULAR" || e.status === "SMALL_BUSINESS") &&
+    !e.valuations.length &&
+    allocations.allocated.size > 0 &&
+    Array.from(allocations.allocated.keys()).every((id) => {
+      const row = allocations.rows.get(id);
+      return row?.currencyCode === "EUR" && !row.original;
+    });
   const blocked =
     allocations.invalid || invalidAmounts > 0 || checking || actions.busy;
   const domestic =
@@ -147,8 +161,9 @@ export function ExpenseEditor({
   const suggested =
     domestic &&
     e.items.some((i) => i.vat === "standard" || i.vat === "reduced");
-  const needsDates = e.items.some((i) => isReverse(i.vat)) || suggested;
-  const [sameDates, setSameDates] = useState(false);
+  const [useExpenseDate, setSameDates] = useState(false);
+  const sameDates = useExpenseDate &&
+    [e.serviceDate, e.received, e.vatDate].every((date) => date === e.date);
   const m = (n: number) => formatRate(n, e.currency);
   const preview = expensePreview(
     {
@@ -160,6 +175,7 @@ export function ExpenseEditor({
     },
     feeValue,
   );
+  const needsDates = preview.vatDates.length > 0;
   const breakdown = preview.items.map((v, k) => {
     const asset = d.assets.find((a) => a.itemId === e.items[k].id);
     return {
@@ -205,6 +221,7 @@ export function ExpenseEditor({
     const expense = { ...e, ...p };
     if (
       p.date !== undefined &&
+      needsDates &&
       (sameDates ||
         (created &&
           suggested &&
@@ -427,8 +444,11 @@ export function ExpenseEditor({
   const stillConfirmed =
     confirmed && !preview.reasons.length && taxFacts(d) === taxFacts(saved);
   const needsReview = !stillConfirmed && confirmed;
+  const advancesBatch = !!actions.skip && !!preferred && allocations.balance(preferred) === 0;
   const previewExplanation = preview.entries.length
-    ? t("Includes eligible payments and VAT in the tax preview.")
+    ? advancesBatch
+      ? t("Includes eligible payments and VAT in the tax preview.")
+      : undefined
     : preview.rentYears.length && preview.rentYears.every((year) => !supported(year + "-01-01"))
       ? t("Confirmation records the rent allocation. This payment falls outside the available EÜR preview.")
       : t("There are no amounts to include yet.");
@@ -441,7 +461,7 @@ export function ExpenseEditor({
     ) || preview.reasons.includes("Check the VAT reporting date.");
   const taxDates = Array.from(
     new Set(
-      [e.serviceDate, e.received, e.vatDate].filter(
+      preview.vatDates.filter(
         (value): value is string => !!value,
       ),
     ),
@@ -462,7 +482,7 @@ export function ExpenseEditor({
           : section === "payment"
             ? ".expense-payments summary"
             : ".expense-checks button",
-      ) ?? form?.querySelector<HTMLElement>(".tax-dates summary");
+      ) ?? form?.querySelector<HTMLElement>(".tax-dates summary, .tax-impact summary");
     if (target) revealField(target);
   }, [formId, section]);
   function check(reason: (typeof preview.reasons)[number]) {
@@ -587,7 +607,7 @@ export function ExpenseEditor({
             eligible={!preview.reasons.length}
             confirmed={stillConfirmed}
             unchanged={unchanged}
-            advancesBatch={!!actions.skip && !!preferred && allocations.balance(preferred) === 0}
+            advancesBatch={advancesBatch}
             cancel={
               partial && actions.skip
                 ? undefined
@@ -1128,25 +1148,24 @@ export function ExpenseEditor({
               set={(payments) => change({ ...d, payments })}
               preferred={preferred}
             />
-            <details
-              className="tax-dates"
-              open={
-                attention ||
-                (needsDates &&
-                  (!e.invoiceChecked ||
-                    !e.received ||
-                    !e.serviceDate ||
-                    !e.vatDate))
-              }
-            >
-              <summary>
-                {t("Tax details")} ·{" "}
-                {t(stillConfirmed ? "Confirmed" : "Needs review")}
-                {taxDates.length > 0 &&
-                  " · " + taxDates.map((day) => formatDay(day)).join(" / ")}
-              </summary>
-              <div className="finance-stack">
-                {needsDates && (
+            {needsDates && (
+              <details
+                className="tax-dates"
+                open={
+                  attention ||
+                  !e.invoiceChecked ||
+                  !e.received ||
+                  !e.serviceDate ||
+                  !e.vatDate
+                }
+              >
+                <summary>
+                  {t("Tax details")} ·{" "}
+                  {t(stillConfirmed ? "Confirmed" : "Needs review")}
+                  {taxDates.length > 0 &&
+                    " · " + taxDates.map((day) => formatDay(day)).join(" / ")}
+                </summary>
+                <div className="finance-stack">
                   <label className="inline-check">
                     <input
                       type="checkbox"
@@ -1165,39 +1184,34 @@ export function ExpenseEditor({
                       "Use the expense date for supply, invoice receipt and VAT reporting",
                     )}
                   </label>
-                )}
-                <div className="finance-grid">
-                  {(
-                    [
-                      ["vatDate", "VAT reporting date"],
-                      ["serviceDate", "Supply date"],
-                      ["received", "Invoice received"],
-                    ] as const
-                  ).map(
-                    ([field, label]) =>
-                      (field === "vatDate" || needsDates) && (
-                        <label key={field}>
-                          {t(label)}
-                          <input
-                            type="date"
-                            disabled={sameDates && needsDates}
-                            value={e[field] ?? ""}
-                            onChange={(ev) =>
-                              patch({ [field]: ev.target.value || null })
-                            }
-                          />
-                        </label>
-                      ),
+                  <div className="finance-grid">
+                    {(
+                      [
+                        ["vatDate", "VAT reporting date"],
+                        ["serviceDate", "Supply date"],
+                        ["received", "Invoice received"],
+                      ] as const
+                    ).map(([field, label]) => (
+                      <label key={field}>
+                        {t(label)}
+                        <input
+                          type="date"
+                          disabled={sameDates}
+                          value={e[field] ?? ""}
+                          onChange={(ev) =>
+                            patch({ [field]: ev.target.value || null })
+                          }
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  {suggested && created && (
+                    <small>
+                      {t(
+                        "Suggested dates are editable. Verify them against your documents.",
+                      )}
+                    </small>
                   )}
-                </div>
-                {suggested && created && (
-                  <small>
-                    {t(
-                      "Suggested dates are editable. Verify them against your documents.",
-                    )}
-                  </small>
-                )}
-                {(needsDates || e.invoiceChecked) && (
                   <label className="inline-check">
                     <input
                       type="checkbox"
@@ -1211,8 +1225,6 @@ export function ExpenseEditor({
                       "I checked the invoice, VAT entitlement and reporting period.",
                     )}
                   </label>
-                )}
-                {needsDates && (
                   <small>
                     {t(
                       "Check the VAT status and entitlement in advanced settings.",
@@ -1221,24 +1233,26 @@ export function ExpenseEditor({
                       vatStatusOptions.find((v) => v.value === e.status)!.label,
                     )}
                     {e.status === "REGULAR" &&
-                      e.items.map((item, k) => (
-                        <span key={item.id}>
-                          {" · "}
-                          {split && t("Item") + " " + (k + 1) + " "}
-                          {number(item.input / 100)}%
-                        </span>
-                      ))}
+                      e.items.map((item, k) =>
+                        (isReverse(item.vat) || preview.items[k].input > 0) && (
+                          <span key={item.id}>
+                            {" · "}
+                            {split && t("Item") + " " + (k + 1) + " "}
+                            {number(item.input / 100)}%
+                          </span>
+                        ),
+                      )}
                   </small>
-                )}
-                {confirmed && (
-                  <small>
-                    {t(
-                      "Changes to tax details or payments require a new confirmation. Notes and extra documents keep the current confirmation.",
-                    )}
-                  </small>
-                )}
-              </div>
-            </details>
+                  {confirmed && (
+                    <small>
+                      {t(
+                        "Changes to tax details or payments require a new confirmation. Notes and extra documents keep the current confirmation.",
+                      )}
+                    </small>
+                  )}
+                </div>
+              </details>
+            )}
             <details className="expense-notes">
               <summary>
                 {t("Notes")}
@@ -1257,133 +1271,113 @@ export function ExpenseEditor({
                 />
               </label>
             </details>
-            <details
-              className="finance-advanced"
-              open={
-                e.currency !== "EUR" ||
-                !["REGULAR", "SMALL_BUSINESS"].includes(e.status) ||
-                (!needsDates && (!!e.received || !!e.serviceDate)) ||
-                e.items.some(
-                  (i) =>
-                    i.input !== 10000 ||
-                    i.deduction !== 10000 ||
-                    isReverse(i.vat),
-                )
-              }
-            >
-              <summary>
-                {t("Advanced settings")} · {e.currency} ·{" "}
-                {t(vatStatusOptions.find((v) => v.value === e.status)!.label)}
-                {e.items.map((item, k) =>
-                  item.deduction !== 10000 || item.input !== 10000 ? (
-                    <span key={k}>
-                      {" "}
-                      · {t("Income tax deductibility")}{" "}
-                      {number(item.deduction / 100)}% ·{" "}
-                      {t("Input VAT entitlement")} {number(item.input / 100)}%
-                    </span>
-                  ) : null,
-                )}
-              </summary>
-              <div className="finance-grid">
-                <label>
-                  {t("VAT status at purchase")}
-                  <select
-                    value={e.status}
-                    onChange={(ev) =>
-                      patch({ status: ev.target.value as Expense["status"] })
-                    }
-                  >
-                    {vatStatusOptions.map((v) => (
-                      <option value={v.value} key={v.value}>
-                        {t(v.label)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  {t("Currency")}
-                  <select
-                    disabled={fee}
-                    value={e.currency}
-                    onChange={(ev) =>
-                      switchCurrency(ev.target.value as CurrencyCode)
-                    }
-                  >
-                    {currencyOptions.map((v) => (
-                      <option key={v.value} value={v.value}>
-                        {v.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-              {e.items.map((item, k) => (
-                <div className="finance-grid" key={item.id}>
-                  {e.items.length > 1 && (
-                    <strong>
-                      {t("Item")} {k + 1}
-                    </strong>
+            {!simpleBankRent && (
+              <details
+                className="finance-advanced"
+                open={
+                  e.currency !== "EUR" ||
+                  !["REGULAR", "SMALL_BUSINESS"].includes(e.status) ||
+                  e.items.some(
+                    (i) =>
+                      (hasInputSetting(i) && i.input !== 10000) ||
+                      i.deduction !== 10000 ||
+                      isReverse(i.vat),
+                  )
+                }
+              >
+                <summary>
+                  {t("Advanced settings")} · {e.currency} ·{" "}
+                  {t(vatStatusOptions.find((v) => v.value === e.status)!.label)}
+                  {e.items.map((item, k) =>
+                    item.deduction !== 10000 || (hasInputSetting(item) && item.input !== 10000) ? (
+                      <span key={k}>
+                        {" "}
+                        · {t("Income tax deductibility")}{" "}
+                        {number(item.deduction / 100)}%
+                        {hasInputSetting(item) && (
+                          <> · {t("Input VAT entitlement")} {number(item.input / 100)}%</>
+                        )}
+                      </span>
+                    ) : null,
                   )}
-                  <Money
-                    label={t("Income tax deductibility") + " %"}
-                    currency="EUR"
-                    percent
-                    value={item.deduction}
-                    set={(deduction) => edit(item, { deduction })}
-                  />
-                  {e.status === "REGULAR" &&
-                    (isReverse(item.vat) ||
-                      ["standard", "reduced"].includes(item.vat)) && (
-                      <Money
-                        label={t("Input VAT entitlement") + " %"}
-                        currency="EUR"
-                        percent
-                        value={item.input}
-                        set={(input) => edit(item, { input })}
-                      />
-                    )}
-                </div>
-              ))}
-              {!needsDates && (
+                </summary>
                 <div className="finance-grid">
-                  {(
-                    [
-                      ["serviceDate", "Supply date"],
-                      ["received", "Invoice received"],
-                    ] as const
-                  ).map(([field, label]) => (
-                    <label key={field}>
-                      {t(label)}
-                      <input
-                        type="date"
-                        value={e[field] ?? ""}
-                        onChange={(ev) =>
-                          patch({ [field]: ev.target.value || null })
-                        }
-                      />
-                    </label>
-                  ))}
+                  <label>
+                    {t("VAT status at purchase")}
+                    <select
+                      value={e.status}
+                      onChange={(ev) =>
+                        patch({ status: ev.target.value as Expense["status"] })
+                      }
+                    >
+                      {vatStatusOptions.map((v) => (
+                        <option value={v.value} key={v.value}>
+                          {t(v.label)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    {t("Currency")}
+                    <select
+                      disabled={fee}
+                      value={e.currency}
+                      onChange={(ev) =>
+                        switchCurrency(ev.target.value as CurrencyCode)
+                      }
+                    >
+                      {currencyOptions.map((v) => (
+                        <option key={v.value} value={v.value}>
+                          {v.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
-              )}
-              {fee && (
-                <small>
-                  {t(
-                    "Reverse the bank conversion to change this fee or its payment.",
-                  )}
-                </small>
-              )}
-              {(feeValue === undefined || e.valuations.length > 0) && (
-                <Valuations
-                  assets={!!d.assets.length}
-                  currency={e.currency}
-                  amount={e.total}
-                  date={e.vatDate ?? e.date}
-                  values={e.valuations}
-                  set={(valuations) => patch({ valuations })}
-                />
-              )}
-            </details>
+                {e.items.map((item, k) => (
+                  <div className="finance-grid" key={item.id}>
+                    {e.items.length > 1 && (
+                      <strong>
+                        {t("Item")} {k + 1}
+                      </strong>
+                    )}
+                    <Money
+                      label={t("Income tax deductibility") + " %"}
+                      currency="EUR"
+                      percent
+                      value={item.deduction}
+                      set={(deduction) => edit(item, { deduction })}
+                    />
+                    {hasInputSetting(item) && (
+                        <Money
+                          label={t("Input VAT entitlement") + " %"}
+                          currency="EUR"
+                          percent
+                          value={item.input}
+                          set={(input) => edit(item, { input })}
+                        />
+                      )}
+                  </div>
+                ))}
+                {fee && (
+                  <small>
+                    {t(
+                      "Reverse the bank conversion to change this fee or its payment.",
+                    )}
+                  </small>
+                )}
+                {(feeValue === undefined || e.valuations.length > 0) && (
+                  <Valuations
+                    assets={!!d.assets.length}
+                    currency={e.currency}
+                    amount={e.total}
+                    date={needsDates ? (e.vatDate ?? e.date) : e.date}
+                    values={e.valuations}
+                    set={(valuations) => patch({ valuations })}
+                  />
+                )}
+              </details>
+            )}
             <details className="tax-impact">
               <summary>{t("Tax impact")}</summary>
               {(split ? [totals, ...breakdown] : [totals]).map((v, k) => {

@@ -100,10 +100,25 @@ export async function checkDrawers(
   const supplier = drawer.getByLabel(t("Supplier"), { exact: true });
   await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
   const search = page.getByLabel(t("Search all categories"));
+  await search.fill(t("Software subscriptions"));
+  await search.press("Enter");
+  const vat = drawer.getByRole("combobox", { name: t("VAT treatment"), exact: true });
+  const vatDate = drawer.getByLabel(t("VAT reporting date"), { exact: true });
+  await vat.selectOption("standard");
+  await drawer.locator(".finance-advanced").waitFor({ state: "attached" });
+  await vatDate.fill("2026-12-04");
+  await vat.selectOption("zero");
+  await drawer.getByRole("combobox", { name: t("Reason for no VAT"), exact: true }).selectOption("exempt");
+  assert.equal(await drawer.locator(".tax-dates").count(), 0);
+  await vat.selectOption("standard");
+  assert.equal(await vatDate.inputValue(), "2026-12-04");
+  await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
   await search.fill(t("Rent (home office as main workplace)"));
   await search.press("Enter");
+  assert.equal(await vatDate.count(), 0);
+  assert.equal(await drawer.locator(".finance-advanced").count(), 0);
   await drawer.getByText(t("No VAT charged"), { exact: true }).waitFor();
-  assert.equal(await drawer.getByLabel(t("VAT treatment"), { exact: true }).count(), 0);
+  assert.equal(await vat.count(), 0);
   await drawer.getByLabel(t("Add invoice or receipt (optional)")).waitFor({ state: "attached" });
   assert.equal(await drawer.getByText(t("Upload a receipt or confirm an external reference."), {exact: true}).count(), 0);
   const share = drawer.getByLabel(t("Business use of rent") + " %", { exact: true });
@@ -142,20 +157,31 @@ export async function checkDrawers(
   const due = drawer.getByLabel(t("Rent due date"), {exact: true});
   assert.equal(await period.inputValue(), "");
   assert.equal(await due.inputValue(), "");
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  const guide = drawer.locator(".drawer-footer .review-guide");
+  assert.equal(await button("Complete tax review").count(), 0);
+  assert.equal(await guide.count(), 0);
   await period.fill("2025-12");
   await due.fill("2025-12-30");
   await drawer.getByText(t("Outside the available EÜR preview"), {exact: false}).first().waitFor();
   await period.fill("2026-01");
   await due.fill("2026-01-03");
   await drawer.locator(".rent-period-fields p").filter({hasText: "2026"}).waitFor();
-  await button("Confirm for tax preview").click();
+  await guide.waitFor();
+  assert.deepEqual(await guide.locator("strong").allTextContents(), [
+    t("Save for later"),
+    t("Complete tax review"),
+  ]);
+  assert.ok(await guide.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  await button("Complete tax review").click();
   await drawer.waitFor({state: "detached"});
 
   // Reopen the saved expense from Bookkeeping and verify cancellation, deletion and undo.
   await goToSection(page, "/expenses");
   const bill = page.locator(".expense-row").filter({ hasText: "Cloud hosting" }).first();
   await bill.locator(".expense-primary .expense-link").click();
+  await drawer.waitFor();
+  assert.equal(await guide.count(), 0);
+  assert.equal(await drawer.locator(".finance-advanced, .tax-dates").count(), 0);
   await drawer.getByRole("button", { name: t("Delete expense"), exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: t("Delete expense?") });
   await confirmation.getByText(t("These bank amounts will be available to classify again.")).waitFor();

@@ -255,7 +255,7 @@ export async function checkSplits(
     .filter({ hasText: "domain-123" })
     .getByRole("button", { name: t("Create payment from transaction") })
     .click();
-  await button("Confirm for tax preview").click();
+  await button("Complete tax review").click();
   await close();
   await check(9520, [], 0, 95190);
   await undo();

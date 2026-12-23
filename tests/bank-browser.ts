@@ -462,7 +462,7 @@ async function main() {
           path: "/tmp/freiberio-editor-" + locale + ".png",
         });
       }
-      await button(t("Confirm for tax preview")).click();
+      await button(t("Complete tax review")).click();
       await software
         .locator(".bank-status")
         .filter({ hasText: t("Software subscriptions") })
@@ -813,7 +813,7 @@ async function main() {
       await amount.nth(1).fill("10.70");
       await button(t("Add payment")).click();
       await checked.check();
-      assert.equal(await button(t("Confirm for tax preview")).count(), 0);
+      assert.equal(await button(t("Complete tax review")).count(), 0);
       await modal.locator(".expense-upload").evaluate(
         (el, bytes) => {
           const dt = new DataTransfer();
@@ -843,7 +843,7 @@ async function main() {
         .getByText("Test receipt XML", { exact: false })
         .waitFor();
       await fitsEditor();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       const mix = button("Mix Office");
       await mix.click();
       await modal.locator(".receipt-file summary").last().click();
@@ -861,7 +861,7 @@ async function main() {
       assert.equal((await getMix()).confirmed, false);
       await mix.click();
       await checked.check();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       assert.equal((await getMix()).confirmed, true);
       assert.equal((await getMix()).documents.length, 2);
       await routeTo("/bank");
@@ -981,7 +981,7 @@ async function main() {
         "2026-12-07",
       );
       await checked.check();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       const totals = async () => summary(finance(await snapshot()), "");
       const halfAmounts = async () =>
         (await totals()).fields
@@ -1001,7 +1001,7 @@ async function main() {
         .filter({ hasText: "Half A" })
         .getByRole("button")
         .click();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       assert.deepEqual(
         (await halfAmounts()).sort((a, b) => a - b),
         [159, 160, 839, 840],
@@ -1041,10 +1041,10 @@ async function main() {
         await earn
           .getByLabel(t("Rate source"), { exact: true })
           .fill("Fictional 5 Dec");
-        assert.equal(await button(t("Confirm for tax preview")).count(), 0);
+        assert.equal(await button(t("Complete tax review")).count(), 0);
         await modal.locator('input[type="checkbox"]').check();
         await fits();
-        await save(t("Confirm for tax preview"));
+        await save(t("Complete tax review"));
         await shortcut(bankRow(desc), t("Edit payment details"));
         await modal
           .getByRole("button", { name: new RegExp(t("Edit expense")) })
@@ -1052,7 +1052,7 @@ async function main() {
         await vat.selectOption("zero");
         await selectField(t("Reason for no VAT")).selectOption("exempt");
         await external("FX-" + unit);
-        await save(t("Confirm for tax preview"));
+        await save(t("Complete tax review"));
         await bankRow(desc).locator(".bank-party").click();
         await bankRow(desc)
           .locator(".bank-expanded")
@@ -1118,7 +1118,7 @@ async function main() {
         .filter({ hasText: backup.invoices[2].issued!.number });
       await unconfirmed.click();
       await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       await unconfirmed.waitFor({ state: "hidden" });
       await taxTab("Overview").click();
       await income.locator(".tax-arithmetic summary").click();
@@ -1147,7 +1147,7 @@ async function main() {
         t("Use the expense date for supply, invoice receipt and VAT reporting"),
       ).check();
       await checked.check();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       await routeTo("/expenses");
       await button("Split").click();
       await modal.locator(".expense-payments summary").click();
@@ -1164,7 +1164,7 @@ async function main() {
         )
         .waitFor();
       assert.ok(await button(t("Save changes")).isDisabled());
-      assert.equal(await button(t("Confirm for tax preview")).count(), 0);
+      assert.equal(await button(t("Complete tax review")).count(), 0);
       await button(t("Check allocations")).click();
       await fitsEditor();
       await allocation.fill("71,40");
@@ -1180,7 +1180,7 @@ async function main() {
         t("Use the expense date for supply, invoice receipt and VAT reporting"),
       ).check();
       await checked.check();
-      await save(t("Confirm for tax preview"));
+      await save(t("Complete tax review"));
       await routeTo("/taxes");
       await period.selectOption("Q4");
       await advances.locator(".tax-arithmetic summary").click();

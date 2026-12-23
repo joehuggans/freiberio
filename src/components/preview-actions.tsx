@@ -105,6 +105,7 @@ export function PreviewActions({
       </>
     );
   const canConfirm = eligible && !confirmed;
+  const showGuide = canConfirm && !disabled && !advancesBatch && !confirmLabel;
   return (
     <>
       {(warning || explanation) && (
@@ -113,6 +114,22 @@ export function PreviewActions({
           role="status"
         >
           {warning || explanation}
+        </small>
+      )}
+      {showGuide && (
+        <small className="preview-note review-guide">
+          <span>
+            <strong>{t("Save for later")}</strong> —{" "}
+            <span id={form + "-later"}>
+              {t("Save the classification and review it later under Taxes → Tax review.")}
+            </span>
+          </span>
+          <span>
+            <strong>{t("Complete tax review")}</strong> —{" "}
+            <span id={form + "-complete"}>
+              {t("Save the classification and include eligible amounts in your tax calculations.")}
+            </span>
+          </span>
         </small>
       )}
       {cancel && (
@@ -134,6 +151,7 @@ export function PreviewActions({
         }
         title={t("Ctrl+Enter or ⌘+Enter")}
         aria-keyshortcuts="Control+Enter Meta+Enter"
+        aria-describedby={showGuide ? form + "-later" : undefined}
       >
         {t(
           advancesBatch
@@ -152,8 +170,9 @@ export function PreviewActions({
           disabled={disabled}
           className="button primary"
           value="confirm"
+          aria-describedby={showGuide ? form + "-complete" : undefined}
         >
-          {confirmLabel ?? t("Confirm for tax preview")}
+          {confirmLabel ?? t("Complete tax review")}
         </button>
       )}
     </>

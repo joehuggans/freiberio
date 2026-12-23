@@ -57,7 +57,7 @@ When a new expense resembles a saved bill, expand the possible matches above the
 
 ### What changes the tax preview
 
-**Confirm for tax preview** includes eligible entries. **Save for later** keeps the record under review. If evidence or a supported treatment is missing, check the reasons in the editor and use **Save for review**. Enter in a field, Ctrl+Enter and ⌘+Enter never grant a new confirmation. Invalid amounts block both saving and confirmation. A failed save keeps the draft open.
+**Complete tax review** includes eligible entries. **Save for later** keeps the record under review. If evidence or a supported treatment is missing, check the reasons in the editor and use **Save for review**. Enter in a field, Ctrl+Enter and ⌘+Enter never grant a new confirmation. Invalid amounts block both saving and confirmation. A failed save keeps the draft open.
 
 **Done** closes a confirmed record without writing. Use **Reopen for review** to deliberately remove its entries from the preview pending another confirmation. **Save changes** preserves confirmation for a note, extra receipt or a new bank link to an unchanged eligible payment. Changes to tax facts or payment amounts can remove previous entries. Check the warning before saving, or review the updated details and confirm explicitly.
 

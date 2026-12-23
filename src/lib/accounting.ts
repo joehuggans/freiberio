@@ -240,6 +240,9 @@ export function conversionFees({ ledger, rows }: Finance) {
 export function expensePreview(d: Draft, feeValue?: number) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
+  const vatDates = items.some((v, k) => isReverse(e.items[k].vat) || v.input > 0)
+    ? [e.serviceDate, e.received, e.vatDate]
+    : [];
   const total = items.reduce(
     (t, v) => ({
       gross: t.gross + v.gross,
@@ -261,7 +264,7 @@ export function expensePreview(d: Draft, feeValue?: number) {
   );
   if (!inRentScope && (
     !supported(e.date) || payments.some((p) => !supported(p.date)) ||
-    [e.vatDate, e.serviceDate, e.received].some((v) => v && !supported(v))
+    vatDates.some((v) => v && !supported(v))
   )) add(unknown);
   if (!e.supplier.trim() || total.gross !== e.total || !e.total)
     add("Check the supplier and item total.");
@@ -415,6 +418,7 @@ export function expensePreview(d: Draft, feeValue?: number) {
   return {
     items,
     total,
+    vatDates,
     rentYears: [...rentYears],
     entries: reasons.size ? [] : entries,
     reasons: [...reasons],
@@ -755,9 +759,7 @@ export function summary(data: Finance, period: string) {
             ],
         e.date,
         [
-          e.serviceDate,
-          e.received,
-          e.vatDate,
+          ...p.vatDates,
           ...d.payments.map((p) => p.date),
           ...d.assets.map((a) => a.date),
           ...p.rentYears.map(String),

@@ -157,6 +157,23 @@ test("home office rent preserves the gross payment and posts only the entered sh
   assert.throws(() => writeData(start(), "/api/bank", save(d)));
 });
 
+test("only input VAT and reverse charge activate expense VAT dates", () => {
+  const d = example();
+  const e = d.expense;
+  e.vatDate = "2025-12-31";
+  e.invoiceChecked = false;
+  e.items[0].vat = "exempt";
+  assert.deepEqual(expensePreview(d).vatDates, []);
+  assert.deepEqual(expensePreview(d).reasons, []);
+  e.items.push({ ...newItem(1190), vat: "standard", category: "office" });
+  e.total += 1190;
+  assert.ok(expensePreview(d).reasons.includes("No verified rules for this tax year."));
+  e.items[1].input = 0;
+  assert.deepEqual(expensePreview(d).vatDates, []);
+  e.items[1].vat = "eu";
+  assert.deepEqual(expensePreview(d).vatDates, [e.serviceDate, e.received, e.vatDate]);
+});
+
 test("monthly rent uses both inclusive year-end cutoffs for the due date and the payment", () => {
   const item = { ...newItem(100000), category: "homeRent", vat: "exempt" } as const;
   for (const [paid, period, due, year] of [

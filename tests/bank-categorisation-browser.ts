@@ -330,7 +330,7 @@ export async function checkCategorisation(
     .locator(".finance-picker .finance-info")
     .filter({ hasText: "domain-123" });
   await button("Create payment from transaction", suggestion).click();
-  await save("Confirm for tax preview");
+  await save("Complete tax review");
   await status("Wolkenpost", split);
   assert.deepEqual(await totals(), original);
   if (!(await domain.isVisible())) await debit.locator(".bank-party").click();
@@ -353,7 +353,7 @@ export async function checkCategorisation(
   );
   await screenshot("edit");
   assert.ok(await button("Done").isEnabled());
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   await modal.locator(".expense-notes summary").click();
   await modal.locator(".expense-notes textarea").fill("Updated filing note");
   await save("Save changes");
@@ -376,14 +376,14 @@ export async function checkCategorisation(
   await modal.getByLabel(t("Document reference")).fill("DEMO-2026-003");
   await modal.getByLabel(t("VAT reporting date")).fill("2026-12-10");
   await vat.fill("90.25");
-  assert.ok(await button("Confirm for tax preview").isEnabled());
+  assert.ok(await button("Complete tax review").isEnabled());
   await vat.selectText();
   await page.keyboard.insertText("90,25.00");
   await vat.blur();
   assert.equal(await vat.inputValue(), "90,25.00");
   assert.equal(await vat.getAttribute("aria-invalid"), "true");
   assert.ok(await button("Save for review").isDisabled());
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   await vat.press("Enter");
   assert.equal(await sale(), undefined);
   await screenshot("invalid-vat");
@@ -399,7 +399,7 @@ export async function checkCategorisation(
   assert.equal(await vat.inputValue(), locale === "de" ? "0,00" : "0.00");
   await vat.fill("90,25.00");
   await vat.fill("90,25");
-  await save("Confirm for tax preview");
+  await save("Complete tax review");
   assert.equal((await sale())!.vatMinor, 9025);
   assert.equal((await sale())!.confirmed, true);
   await reopen();
@@ -618,7 +618,7 @@ export async function checkCategorisation(
   await screenshot("suggestions");
   await press(button("Server hosting", supplierChoices));
   await page.locator(".category-trigger:focus").waitFor();
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   failSave();
   await button("Save and next").click();
   await modal
