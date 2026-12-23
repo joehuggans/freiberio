@@ -3440,12 +3440,64 @@ html {
   min-width: 0;
   width: 100%;
 }
-.encryption-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.encryption-gate:has(.unlock-card) {
+  max-width: 480px;
 }
-
+.unlock-card h1 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+.unlock-card #data-unlock-help {
+  margin: -8px 0 0;
+}
+.unlock-link,
+.unlock-help a {
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.unlock-link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.unlock-method {
+  align-self: center;
+  text-align: center;
+}
+.unlock-help {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.unlock-help summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 4px;
+}
+.unlock-help-items {
+  display: grid;
+  gap: 16px;
+  padding-top: 12px;
+}
+.unlock-help-items p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+@media (max-width: 480px) {
+  .encryption-gate header {
+    gap: 8px;
+  }
+  .encryption-gate header .language-switcher {
+    width: 6.5rem;
+  }
+  .encryption-gate header .hw-select__single-value .language-option svg {
+    display: none;
+  }
+}
 .encryption-setup-help {
   padding: 16px;
   border: 1px solid var(--line);

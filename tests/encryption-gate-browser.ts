@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { chromium, type Page } from "playwright-core";
 import { translator, type Locale, type Message } from "../src/lib/i18n";
-import { envelopeSchema } from "../src/lib/vault/format";
+import { decryptMessage, envelopeSchema } from "../src/lib/vault/format";
 import { createEmptyWorkspace } from "../src/lib/vault/setup";
 import {
   encryptWorkspace,
@@ -105,17 +105,50 @@ async function check(page: Page, locale: Locale, workspaceId: string) {
   await unlock.waitFor();
   await noSetup();
   await gate.getByLabel(t("Recovery key"), { exact: true }).fill(secret);
-  await gate
-    .getByLabel(t("Remember an encrypted key on this device"))
-    .uncheck();
+  const passphrase = "fictional device passphrase for UI tests";
+  await gate.getByLabel(t("Data unlock passphrase (at least 16 characters)")).fill(passphrase);
+  await gate.getByLabel(t("Confirm data unlock passphrase")).fill(passphrase);
   await button("Unlock workspace").click();
   await button("Lock workspace").waitFor();
-  // A full reload must lock the workspace. Repeat from the locked page.
-  for (let n = 0; n < 2; n++) {
-    await delayed(() => page.reload());
-    await unlock.waitFor();
-    await noSetup();
+  await delayed(() => page.reload());
+  await unlock.waitFor();
+  await noSetup();
+  const field = gate.getByLabel(t("Data unlock passphrase"), { exact: true });
+  const help = gate.locator("summary", { hasText: t("Trouble unlocking?") });
+  assert.equal(await retry.count(), 0);
+  assert.ok(await gate.locator("header").getByRole("button", { name: t("Sign out") }).isVisible());
+  assert.equal(await button("Forget key on this device").isVisible(), false);
+  assert.ok(await field.isVisible());
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  if (process.env.UNLOCK_PREVIEW_DIR) {
+    await page.screenshot({path: process.env.UNLOCK_PREVIEW_DIR + "/unlock-" + locale + ".png"});
   }
+  await field.fill("wrong test passphrase");
+  await field.press("Enter");
+  await gate.getByRole("alert").waitFor();
+  assert.equal(await gate.getByRole("alert").innerText(), t(decryptMessage));
+  assert.equal(await field.getAttribute("aria-invalid"), "true");
+  assert.equal(await retry.count(), 0);
+  await button("Use recovery key instead").click();
+  assert.ok(await gate.getByLabel(t("Recovery key"), { exact: true }).isVisible());
+  assert.equal(await gate.getByRole("alert").count(), 0);
+  await button("Use data unlock passphrase").click();
+  assert.equal(await field.inputValue(), "");
+  await help.click();
+  const forget = button("Forget key on this device");
+  page.once("dialog", async (dialog) => { await dialog.dismiss(); });
+  await forget.click();
+  assert.ok(await field.isVisible());
+  await field.fill(passphrase);
+  await field.press("Enter");
+  await button("Lock workspace").waitFor();
+  await delayed(() => page.reload());
+  await unlock.waitFor();
+  await help.click();
+  page.once("dialog", async (dialog) => { await dialog.accept(); });
+  await forget.click();
+  await gate.getByLabel(t("Recovery key"), { exact: true }).waitFor();
+  await noSetup();
   for (const failure of ["offline", "failed", "missing"] as const) {
     mode = failure;
     await delayed(() =>
@@ -134,7 +167,8 @@ async function check(page: Page, locale: Locale, workspaceId: string) {
   await delayed(() => retry.click());
   await unlock.waitFor();
   await noSetup();
-  await button("Lost every key? Recover from a backup").click();
+  await help.click();
+  await button("Recover from a backup").click();
   assert.ok(await button("Recover and replace workspace").isDisabled());
   assert.equal(await setup.count(), 0);
   await button("Back to unlock").click();

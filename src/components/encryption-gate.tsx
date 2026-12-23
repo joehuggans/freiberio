@@ -19,7 +19,7 @@ import {
   type Objects,
 } from "@/lib/vault/receipts";
 import { type WorkspaceBackup } from "@/lib/workspace-backup";
-import { vaultStatusSchema, type VaultEnvelope } from "@/lib/vault/format";
+import { decryptMessage, vaultStatusSchema, type VaultEnvelope } from "@/lib/vault/format";
 import {
   generateRecoveryKey,
   importRecoveryKey,
@@ -93,16 +93,7 @@ export function EncryptionGate({
     };
   }, [unlocked, navigation]);
   if (unlocked) return <>{children}</>;
-  return (
-    <main className="encryption-gate">
-      <header>
-        <strong>Freiberio</strong>
-        <LanguageSwitcher />
-        <ThemeToggle />
-      </header>
-      <LockedWorkspace key={owner} owner={owner} />
-    </main>
-  );
+  return <LockedWorkspace key={owner} owner={owner} />;
 }
 
 const loading = { status: "loading" } as const;
@@ -139,6 +130,7 @@ function LockedWorkspace({ owner }: { owner: string }) {
   const [ack, setAck] = useState(false);
   const [busy, setBusy] = useState(false);
   const operation = useRef(false);
+  const unlockInput = useRef<HTMLInputElement>(null);
   const [error, setError] = useState("");
   const [retry, setRetry] = useState(0);
   useUnsavedChanges(
@@ -204,57 +196,59 @@ function LockedWorkspace({ owner }: { owner: string }) {
       setBusy(false);
     }
   }
-  if (gate.status === "loading")
+  function frame(content: ReactNode) {
     return (
-      <p className="profile-card" role="status">
-        {t("Loading workspace…")}
-      </p>
+      <main className="encryption-gate">
+        <header>
+          <strong>Freiberio</strong>
+          <LanguageSwitcher />
+          <ThemeToggle />
+          <button
+            type="button"
+            className="text-button"
+            disabled={busy || gate.status === "loading"}
+            onClick={() =>
+              void run(async () => {
+                const result = await authClient.signOut();
+                if (result.error)
+                  throw new Error("Could not sign out. Please try again.");
+                lockVault();
+                navigation.clear();
+                location.assign("/signin");
+              })
+            }
+          >
+            {t("Sign out")}
+          </button>
+        </header>
+        {content}
+      </main>
     );
-  const actions = (
-    <div className="encryption-actions">
-      <a className="button secondary" href="/account">
-        {t("Account access")}
-      </a>
-      <button
-        type="button"
-        className={
-          gate.status === "error" ? "button primary" : "button secondary"
-        }
-        disabled={busy}
-        onClick={() => {
-          setGate(loading);
-          setRetry((n) => n + 1);
-        }}
-      >
-        {t("Retry")}
-      </button>
-      <button
-        type="button"
-        className="button secondary"
-        disabled={busy}
-        onClick={() =>
-          void run(async () => {
-            const result = await authClient.signOut();
-            if (result.error)
-              throw new Error("Could not sign out. Please try again.");
-            lockVault();
-            navigation.clear();
-            location.assign("/signin");
-          })
-        }
-      >
-        {t("Sign out")}
-      </button>
-    </div>
-  );
+  }
+  if (gate.status === "loading")
+    return frame(
+      <p className="profile-card" role="status">{t("Loading workspace…")}</p>,
+    );
+  const accountLink = <a href="/account">{t("Account access")}</a>;
   if (gate.status === "error")
-    return (
+    return frame(
       <div className="profile-card">
         <p role="alert" className="error-message">
           {error ? errorText(error) : t("Could not load your workspace.")}
         </p>
-        {actions}
-      </div>
+        <button
+          type="button"
+          className="button primary"
+          disabled={busy}
+          onClick={() => {
+            setGate(loading);
+            setRetry((n) => n + 1);
+          }}
+        >
+          {t("Retry")}
+        </button>
+        {accountLink}
+      </div>,
     );
   const { workspaceId } = gate;
   const envelope = gate.status === "unlock" ? gate.envelope : null;
@@ -390,9 +384,13 @@ function LockedWorkspace({ owner }: { owner: string }) {
       throw new Error("Could not read the recovery key file.");
     return (await file.text()).trim();
   }
-  return (
+  const credentialError = !settingUp && error === decryptMessage;
+  const inlineError = credentialError && (
+    <p id="unlock-error" role="alert" className="error-message">{errorText(error)}</p>
+  );
+  return frame(
     <form
-      className="profile-card"
+      className={settingUp ? "profile-card" : "profile-card unlock-card"}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy) return;
@@ -416,13 +414,9 @@ function LockedWorkspace({ owner }: { owner: string }) {
               : "Unlock your workspace",
         )}
       </h1>
-      <p>
-        {t(
-          settingUp
-            ? "Keep your recovery key somewhere safe. You’ll need it on a new device or if you forget your data unlock passphrase."
-            : "Your workspace is encrypted. Unlock it on this device with your data unlock passphrase or recovery key.",
-        )}
-      </p>
+      {settingUp && (
+        <p>{t("Keep your recovery key somewhere safe. You’ll need it on a new device or if you forget your data unlock passphrase.")}</p>
+      )}
       {settingUp ? (
         <>
           {recovery && (
@@ -568,7 +562,9 @@ function LockedWorkspace({ owner }: { owner: string }) {
                   type="password"
                   id="data-unlock-passphrase"
                   name="data-unlock-passphrase"
-                  aria-describedby="data-unlock-help"
+                  ref={unlockInput}
+                  aria-invalid={credentialError || undefined}
+                  aria-describedby={credentialError ? "data-unlock-help unlock-error" : "data-unlock-help"}
                   autoComplete="current-password"
                   required
                   value={passphrase}
@@ -576,9 +572,10 @@ function LockedWorkspace({ owner }: { owner: string }) {
                   onChange={(e) => setPassphrase(e.target.value)}
                 />
               </label>
+              {inlineError}
               <p id="data-unlock-help" className="field-note">
                 {t(
-                  "Unlocks your encrypted data on this device. This passphrase never reaches Freiberio.",
+                  "This passphrase is separate from your account password.",
                 )}
               </p>
             </>
@@ -590,11 +587,15 @@ function LockedWorkspace({ owner }: { owner: string }) {
                   type="password"
                   autoComplete="off"
                   spellCheck={false}
+                  ref={unlockInput}
+                  aria-invalid={credentialError || undefined}
+                  aria-describedby={credentialError ? "unlock-error" : undefined}
                   value={secret}
                   disabled={busy}
                   onChange={(e) => setSecret(e.target.value)}
                 />
               </label>
+              {inlineError}
               <label>
                 {t("Import recovery key file")}
                 <input
@@ -728,65 +729,77 @@ function LockedWorkspace({ owner }: { owner: string }) {
         </button>
       )}
       {envelope && !recovery && (
-        <div className="encryption-actions">
+        <>
           {remembered && (
             <button
               type="button"
-              className="button secondary"
+              className="unlock-link unlock-method"
               disabled={busy}
               onClick={() => {
+                clearFields();
                 setImporting(!importing);
-                setPassphrase("");
-                setConfirmPassphrase("");
+                requestAnimationFrame(() => unlockInput.current?.focus());
               }}
             >
-              {t(importing ? "Use data unlock passphrase" : "Use recovery key")}
+              {t(importing ? "Use data unlock passphrase" : "Use recovery key instead")}
             </button>
           )}
-          {remembered && (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                try {
-                  localStorage.removeItem(
-                    deviceKey(owner, workspaceId, envelope.keyId),
-                  );
-                  setRemembered(false);
-                  setPassphrase("");
-                } catch {
-                  setError("Could not forget the key on this device.");
-                }
-              }}
-            >
-              {t("Forget key on this device")}
-            </button>
-          )}
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy}
-            onClick={() => {
-              setRecovering(true);
-              clearFields();
-            }}
-          >
-            {t("Lost every key? Recover from a backup")}
-          </button>
-        </div>
+          <details className="unlock-help">
+            <summary>{t("Trouble unlocking?")}</summary>
+            <div className="unlock-help-items">
+              <div>
+                <button
+                  type="button"
+                  className="unlock-link"
+                  disabled={busy}
+                  onClick={() => {
+                    clearFields();
+                    setRecovering(true);
+                  }}
+                >
+                  {t("Recover from a backup")}
+                </button>
+                <p>{t("If you’ve lost every key, you can recover from an unencrypted backup.")}</p>
+              </div>
+              {remembered && (
+                <div>
+                  <button
+                    type="button"
+                    className="unlock-link"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!window.confirm(t("Forget the saved key on this device? You’ll need your recovery key to unlock here again."))) return;
+                      try {
+                        localStorage.removeItem(deviceKey(owner, workspaceId, envelope.keyId));
+                        clearFields();
+                        setRemembered(false);
+                        setImporting(false);
+                        requestAnimationFrame(() => unlockInput.current?.focus());
+                      } catch {
+                        setError("Could not forget the key on this device.");
+                      }
+                    }}
+                  >
+                    {t("Forget key on this device")}
+                  </button>
+                  <p>{t("You’ll need your recovery key the next time you unlock on this device.")}</p>
+                </div>
+              )}
+              <div>
+                {accountLink}
+                <p>{t("Manage how you sign in to your account.")}</p>
+              </div>
+              <p>{t("The workspace locks on reload, sign-out or after 24 hours without interaction. Running timers continue while locked.")}</p>
+            </div>
+          </details>
+        </>
       )}
-      <p className="field-note">
-        {t(
-          "The workspace locks on reload, sign-out or after 24 hours without interaction. Running timers continue while locked.",
-        )}
-      </p>
-      {error && (
+      {error && !credentialError && (
         <p role="alert" className="error-message">
           {errorText(error)}
         </p>
       )}
-      {actions}
+      {settingUp && accountLink}
     </form>
   );
 }
