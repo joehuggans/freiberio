@@ -51,7 +51,13 @@ export async function checkCategorisation(
           .filter({ hasText: t(what) })
           .first(),
       );
-    } else await press(button(what, target.locator(".bank-quick")));
+    } else
+      await press(
+        target.locator(".bank-quick").getByRole("button", {
+          name: t(what),
+          exact: what !== "Unlink payment",
+        }),
+      );
   };
   const save = async (name: Message) => {
     await button(name).click();
@@ -547,7 +553,8 @@ export async function checkCategorisation(
   await save("Save for review");
   assert.equal((await snapshot()).ledger!.conversions[0].confirmed, false);
   await undo();
-  await action("Example FX", "Unlink invoice");
+  await action("Example FX", "Unlink payment");
+  await modal.getByText(t("The linked fee will also be removed.")).waitFor();
   await modal
     .getByText(initial.invoices[0].issued!.number, { exact: false })
     .waitFor();
@@ -561,7 +568,7 @@ export async function checkCategorisation(
   assert.equal((await snapshot()).ledger!.conversions.length, 0);
   await undo();
   assert.deepEqual(await totals(), original);
-  await action("Example FX", "Unlink invoice");
+  await action("Example FX", "Unlink payment");
   await save("Reverse payment and linked fee");
   await action("Example FX", "Match invoice");
   await modal

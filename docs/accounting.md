@@ -80,7 +80,7 @@ Expand a split debit and choose **Unlink expense** on the individual allocation.
 
 For example, unlinking a EUR 23.80 domain registration from a EUR 95.20 debit leaves EUR 71.40 allocated to hosting. The domain registration remains paid with the first choice and becomes unpaid with the second if there are no other payments.
 
-An invoice row links to the issued document. **Edit payment details** opens the receipt and tax review. **Unlink invoice** previews the payment, conversion, exchange difference, fee and affected transfers. Reversing restores the outstanding invoice and releases the bank credit. Match it again to correct the bank rate or fee.
+An invoice row links to the issued document. **Edit payment details** opens the receipt and tax review. **Unlink payment** previews the selected payment, conversion, exchange difference, fee and affected transfers. Unlinking releases the corresponding bank credit and leaves other payments in place. Match it again to correct the bank rate or fee.
 
 **Undo** applies to the most recent reversible save while its exact workspace snapshot is still active. This restores allocations and confirmations together. Undoing a newly created bank expense keeps the bill and removes its payments. A subsequent edit, restore or reload invalidates the previous Undo. Only the unlocked browser holds the temporary Undo state. The updated records and change history follow the normal encrypted save and backup workflow.
 

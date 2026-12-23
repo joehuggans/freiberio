@@ -100,7 +100,7 @@ function RecordedSale({
   unlink: () => void;
   edit: (draft: Draft) => void;
 } & Props) {
-  const { t, formatDay, formatRate, dateLocale } = useLanguage();
+  const { t, formatDay, formatRate, formatCurrency, dateLocale } = useLanguage();
   const b = data.ledger;
   const formId = useId();
   const payment = b.payments.find((p) => p.id === conversion.paymentId)!;
@@ -310,8 +310,13 @@ function RecordedSale({
         className="expense-link"
         disabled={actions.busy}
         onClick={unlink}
+        aria-label={
+          t("Unlink payment") +
+          " · " +
+          formatCurrency(payment.amount, payment.currency)
+        }
       >
-        {t("Unlink invoice")}
+        {t("Unlink payment")}
       </button>
       <DrawerActions>
         <PreviewActions
@@ -535,10 +540,13 @@ function Incoming({
             <>
               {parts.map(({ invoiceId, amount }) => {
                 const bill = invoices.find((i) => i.id === invoiceId)!;
+                const input = inputs.get(invoiceId)!;
                 const availableForBill = Math.max(0, left + amount);
                 const maximum = Math.min(availableForBill, bill.outstanding);
                 const error = !amount
-                  ? t("Enter a positive amount.")
+                  ? /[.,]\d{3,}(?:\s+EUR)?$/i.test(input.trim())
+                    ? t("Enter a euro amount with up to two decimal places")
+                    : t("Enter a positive amount.")
                   : amount > maximum
                     ? t(
                         maximum === availableForBill
@@ -558,7 +566,7 @@ function Incoming({
                       <input
                         required
                         inputMode="decimal"
-                        value={inputs.get(invoiceId)}
+                        value={input}
                         aria-invalid={!!error}
                         aria-describedby={error ? errorId : undefined}
                         onChange={(e) =>
@@ -1299,7 +1307,7 @@ export function Classification({
     if (mode === "link") return t("Link to an existing expense");
     if (mode === "invoice") return t("Match invoice");
     if (mode === "unlink") return t("Unlink expense");
-    if (mode === "reverse") return t("Unlink invoice");
+    if (mode === "reverse") return t("Unlink payment");
     if (mode === "direct" && initial === "income")
       return t("Record business income");
     if (replacing) return t("Reclassify");
@@ -1384,7 +1392,12 @@ export function Classification({
             </span>
             {matching ? (
               <span>
-                {t("Available before this match")} · {money(remaining)}
+                {t(
+                  mode === "reverse"
+                    ? "Currently unallocated"
+                    : "Available before this match",
+                )}{" "}
+                · {money(remaining)}
               </span>
             ) : (
               remaining > 0 && (
