@@ -49,20 +49,22 @@ type State = {
 function Shortcut({
   icon: Icon,
   label,
+  accessibleName = label,
   disabled,
   onClick,
   href,
 }: {
   icon: LucideIcon;
   label: string;
+  accessibleName?: string;
   disabled?: boolean;
   onClick?: () => void;
   href?: string;
 }) {
   const props = {
     className: "bank-shortcut",
-    "aria-label": label,
-    title: label,
+    "aria-label": accessibleName,
+    title: accessibleName,
   };
   const content = (
     <>
@@ -231,7 +233,13 @@ export function BankRow({
       />
       <Shortcut
         icon={Unlink}
-        label={t("Unlink invoice")}
+        label={t("Unlink payment")}
+        accessibleName={
+          sale &&
+          t("Unlink payment") +
+            " · " +
+            formatCurrency(sale.payment.amount, sale.payment.currency)
+        }
         disabled={actions.busy}
         onClick={open({ mode: "reverse", paymentId: sale?.payment.id })}
       />
@@ -367,11 +375,7 @@ export function BankRow({
   }
   for (const { invoice, payment } of sales) {
     const section =
-      sales.length > 1
-        ? invoice.number +
-          " · " +
-          formatCurrency(payment.amount, payment.currency)
-        : undefined;
+      invoice.number + " · " + formatCurrency(payment.amount, payment.currency);
     items.push(
       {
         label: t("View issued invoice"),
@@ -384,7 +388,7 @@ export function BankRow({
         section,
       },
       {
-        label: t("Unlink invoice"),
+        label: t("Unlink payment"),
         run: open({ mode: "reverse", paymentId: payment.id }),
         section,
       },
@@ -584,18 +588,16 @@ export function BankRow({
                       formatCurrency(payment.amount, payment.currency)
                     }
                   >
-                    <div className="finance-total">
-                      <strong>
-                        {invoice.number} · {invoice.client}
-                      </strong>
-                      <div className="bank-actions">
-                        {invoiceActions({ invoice, payment })}
-                      </div>
-                    </div>
+                    <strong>
+                      {invoice.number} · {invoice.client}
+                    </strong>
                     <span>
                       {t("Payment date")} · {formatDay(payment.date)} ·{" "}
                       {formatRate(payment.amount, payment.currency)}
                     </span>
+                    <div className="bank-actions">
+                      {invoiceActions({ invoice, payment })}
+                    </div>
                   </div>
                 ))}
                 {fee && (

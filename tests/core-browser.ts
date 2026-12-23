@@ -56,7 +56,9 @@ export async function checkCore(
         .click();
     } else {
       await row.hover();
-      await row.getByRole("button", { name: label, exact: true }).click();
+      await row
+        .getByRole("button", { name: label, exact: key !== "Unlink payment" })
+        .click();
     }
   };
   const account = initial.bankAccounts![0];
@@ -144,6 +146,22 @@ export async function checkCore(
       .waitFor();
     assert.equal(await drawer.locator(".remainder-note").count(), 0);
   };
+  const unlinkPreview = async (current: number, projected: number) => {
+    await drawer
+      .getByRole("heading", { name: t("Unlink payment"), exact: true })
+      .waitFor();
+    await drawer
+      .getByText(t("Currently unallocated") + " · " + money(current), {
+        exact: true,
+      })
+      .waitFor();
+    await drawer
+      .getByText(t("Unallocated after unlinking") + " · " + money(projected), {
+        exact: true,
+      })
+      .waitFor();
+    assert.equal(await drawer.locator(".remainder-note").count(), 0);
+  };
   const credit = i.issued!.number;
   const match = async () => {
     await action(credit, "Match invoice");
@@ -186,8 +204,14 @@ export async function checkCore(
       const share = shares.filter({
         hasText: formatRate(payment.amount, "EUR", locale),
       });
+      const details = await share.getByText(t("Payment date")).boundingBox();
+      const actions = await share.locator(".bank-actions").boundingBox();
+      assert.ok(details && actions && details.y + details.height <= actions.y);
       await share
-        .getByRole("button", { name: t("Unlink invoice"), exact: true })
+        .getByRole("button", {
+          name: t("Unlink payment") + " · " + money(payment.amount),
+          exact: true,
+        })
         .click();
       assert.equal(
         await drawer.getByLabel(t("Select a payment")).inputValue(),
@@ -197,7 +221,7 @@ export async function checkCore(
         await drawer.getByText(t("Fee"), { exact: true }).count(),
         0,
       );
-      await after(payment.amount);
+      await unlinkPreview(0, payment.amount);
       await drawer
         .getByRole("button", { name: t("Unlink payment"), exact: true })
         .click();
@@ -236,22 +260,33 @@ export async function checkCore(
   await match();
   await after(0);
   assert.equal(await drawer.getByLabel(t("Add another invoice")).count(), 0);
-  for (const value of ["565.26", "0", ""]) {
+  const precision = t("Enter a euro amount with up to two decimal places");
+  const positive = t("Enter a positive amount.");
+  const over = t("{excess} over the available amount. Maximum {maximum}.", {
+    excess: money(1),
+    maximum: money(56525),
+  });
+  const submit = drawer.getByRole("button", {
+    name: t("Match invoice"),
+    exact: true,
+  });
+  for (const [value, error] of [
+    ["565.26", over],
+    ["0", positive],
+    ["", positive],
+    ["0.001", precision],
+    ["0,001", precision],
+  ]) {
     await amount.fill(value);
-    const error =
-      value === "565.26"
-        ? t("{excess} over the available amount. Maximum {maximum}.", {
-            excess: money(1),
-            maximum: money(56525),
-          })
-        : t("Enter a positive amount.");
     await drawer.getByText(error, { exact: true }).waitFor();
     assert.equal(await drawer.getByRole("status").count(), 0);
-    assert.ok(
-      await drawer
-        .getByRole("button", { name: t("Match invoice"), exact: true })
-        .isDisabled(),
-    );
+    assert.ok(await submit.isDisabled());
+  }
+  for (const value of ["0.01", "0,01"]) {
+    await amount.fill(value);
+    await after(56524);
+    assert.equal(await drawer.getByRole("alert").count(), 0);
+    assert.ok(await submit.isEnabled());
   }
   await amount.fill("238,00");
   await after(32725);
@@ -271,9 +306,9 @@ export async function checkCore(
     .waitFor();
   await button("Discard changes").click();
   await drawer.waitFor({ state: "detached" });
-  await action(credit, "Unlink invoice");
-  await after(56525);
-  await button("Unlink payment").click();
+  await action(credit, "Unlink payment");
+  await unlinkPreview(32725, 56525);
+  await drawer.getByRole("button", { name: t("Unlink payment") }).click();
   await drawer.waitFor({ state: "detached" });
   assert.equal((await allocations(0)).length, 0);
   await match();
@@ -288,10 +323,13 @@ export async function checkCore(
     t("1 invoice · {count} payments", { count: 2 }),
     [23800, 32725],
   );
-  for (const n of [23800, 56525]) {
-    await action(credit, "Unlink invoice");
-    await after(n);
-    await button("Unlink payment").click();
+  for (const [current, projected] of [
+    [0, 23800],
+    [23800, 56525],
+  ]) {
+    await action(credit, "Unlink payment");
+    await unlinkPreview(current, projected);
+    await drawer.getByRole("button", { name: t("Unlink payment") }).click();
     await drawer.waitFor({ state: "detached" });
   }
   await routeTo("/taxes");

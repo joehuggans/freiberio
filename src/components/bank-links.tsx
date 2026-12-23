@@ -249,7 +249,7 @@ export function ReverseSale({
         )}
       </div>
       <strong role="status">
-        {t("Left after saving")} ·{" "}
+        {t("Unallocated after unlinking")} ·{" "}
         {formatCurrency(available + released, row.currencyCode)}
       </strong>
       {data.rows
