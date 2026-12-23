@@ -11,6 +11,17 @@ export const workspacePaths = {
   business: "/business-profile",
   backups: "/backups",
 } as const;
+export const taxReviewPath = "/taxes/review";
+
+export function taxViewPath(review: boolean, year?: string | null, period?: string | null, allYears = false) {
+  const params = new URLSearchParams();
+  if (year && /^\d{4}$/.test(year)) params.set("year", year);
+  if (period && /^(?:0[1-9]|1[0-2]|Q[1-4])$/.test(period)) params.set("period", period);
+  if (review && allYears && params.has("year")) params.set("scope", "all");
+  const path = review ? taxReviewPath : workspacePaths.taxes;
+  return params.size ? path + "?" + params.toString() : path;
+}
+
 export type WorkspaceSection = keyof typeof workspacePaths;
 export const profilePaths = {
   details: workspacePaths.business,
@@ -27,6 +38,13 @@ export function invoicePath(id: string) {
 // Sign-in return URLs are restricted to actual workspace routes, never arbitrary URLs.
 export function safeReturnPath(value: unknown): string {
   if (typeof value !== "string") return workspacePaths.home;
+  if (value === taxReviewPath) return value;
+  if (value.startsWith("/taxes?") || value.startsWith(taxReviewPath + "?")) {
+    const url = new URL(value, "https://local.invalid");
+    const canonical = taxViewPath(url.pathname === taxReviewPath, url.searchParams.get("year"),
+      url.searchParams.get("period"), url.searchParams.get("scope") === "all");
+    if (canonical === value) return value;
+  }
   if (value === "/account" || isProfilePath(value)) return value;
   if ((Object.values(workspacePaths) as string[]).includes(value)) return value;
   if (/^\/invoices\/[A-Za-z0-9_-]{1,100}$/.test(value)) return value;

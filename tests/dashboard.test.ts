@@ -159,6 +159,8 @@ test("all configured VAT frequencies include the annual return; unset uses incom
 
 test("monthly VAT never hides a same-day income-tax advance and both roll forward", () => {
   const due = nextTaxReminders(new Date("2027-03-10T22:59:00Z"), "MONTHLY");
+  assert.equal(due[0].daysUntil, 0);
+  assert.equal(nextTaxReminders(new Date("2027-03-03T11:00:00Z"), "MONTHLY")[0].daysUntil, 7);
   assert.deepEqual(
     due.map(({ id, date }) => ({ id, date })),
     [

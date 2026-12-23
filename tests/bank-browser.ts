@@ -1,3 +1,4 @@
+import { goToSection } from "./workspace-navigation";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
 // isolated Brave contexts. Never reads or changes the owner's workspace.
 import "dotenv/config";
@@ -188,13 +189,7 @@ async function main() {
         await button(t("Discard changes")).click();
         await page.locator("dialog.drawer").waitFor({ state: "detached" });
       };
-      const routeTo = async (path: string) => {
-        if (narrow) await button(t("Open navigation")).click();
-        await page
-          .locator('a[href="' + path + '"]')
-          .first()
-          .click();
-      };
+      const routeTo = (path: string) => goToSection(page, path);
       const money = (v: number) => formatRate(v, "EUR", locale);
       const fits = async () =>
         assert.ok(
@@ -349,7 +344,7 @@ async function main() {
         await fits();
       };
       await button(t("Import CSV")).waitFor();
-      const notice = page.locator('a[href="/taxes#review"]');
+      const notice = page.locator('a[href="/taxes/review"]');
       assert.equal(await notice.count(), 0);
       const invoiceNote = page.locator("a.invoice-check");
       await invoiceNote
@@ -486,7 +481,7 @@ async function main() {
         0,
       );
       await notice.click();
-      await page.waitForURL(origin + "/taxes#review");
+      await page.waitForURL(origin + "/taxes/review");
       const review = page.locator("#review");
       await review.locator("button").filter({ hasText: "Studio" }).waitFor();
       assert.ok(
@@ -505,6 +500,11 @@ async function main() {
         exact: true,
       });
       const period = page.getByLabel(t("VAT period"), { exact: true });
+      assert.equal(await year.inputValue(), "all");
+      const taxTab = (name: "Overview" | "Tax review") =>
+        page.locator(".workspace-tabs").getByRole("link", { name: t(name), exact: true });
+      await taxTab("Overview").click();
+      await period.waitFor();
       assert.equal(await year.inputValue(), "2026");
       await period.selectOption("Q4");
       await page
@@ -531,7 +531,7 @@ async function main() {
       await kz(320).waitFor();
       await fits();
       await period.selectOption("Q1");
-      assert.equal(await kz(66).count(), 0);
+      await kz(66).waitFor({ state: "detached" });
       await kz(320).waitFor();
       await income.getByText(money(-11900)).waitFor();
       await period.selectOption("12");
@@ -556,7 +556,7 @@ async function main() {
       await page
         .getByLabel(t("Filter by category"))
         .selectOption("unclassified");
-      assert.equal(await page.locator(".bank-row").count(), 1);
+      await page.waitForFunction(() => document.querySelectorAll(".bank-row").length === 1);
       await open();
       await page
         .getByText(t("All transactions are already imported."))
@@ -613,8 +613,7 @@ async function main() {
         .getByRole("menuitem", { name: t("Edit expense") })
         .waitFor();
       await page.keyboard.press("Escape");
-      if (narrow) await button(t("Open navigation")).click();
-      await page.locator('a[href="/expenses"]').first().click();
+      await routeTo("/expenses");
       await page
         .locator(".expense-row")
         .getByText("Software", { exact: true })
@@ -1067,10 +1066,13 @@ async function main() {
       assert.deepEqual((await snapshot()).invoices, backup.invoices);
       await routeTo("/taxes");
       await year.selectOption("2025");
-      assert.equal(await page.locator(".tax-card").count(), 0);
+      await page.locator(".tax-card").first().waitFor({ state: "detached" });
+      await taxTab("Tax review").click();
       await review.getByText("Prior year").waitFor();
+      assert.equal(await year.inputValue(), "2025");
       assert.equal(await review.locator(".tax-review-row").count(), 1);
       await year.selectOption("2026");
+      await taxTab("Overview").click();
       await period.selectOption("Q4");
       await income.locator(".tax-arithmetic summary").click();
       await income.getByText(money(232000)).waitFor();
@@ -1095,6 +1097,8 @@ async function main() {
       await button(t("Done")).click();
       await modal.waitFor({ state: "hidden" });
       assert.equal(stored.revision, readOnlyRevision);
+      await taxTab("Tax review").click();
+      await review.waitFor();
       for (const group of await review.locator(".review-group").all())
         if (!(await group.evaluate((el) => (el as HTMLDetailsElement).open)))
           await group.locator("summary").click();
@@ -1116,7 +1120,15 @@ async function main() {
       await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
       await save(t("Confirm for tax preview"));
       await unconfirmed.waitFor({ state: "hidden" });
+      await taxTab("Overview").click();
+      await income.locator(".tax-arithmetic summary").click();
       await income.locator(".tax-figures").getByText(money(332000)).waitFor();
+      assert.equal(await period.inputValue(), "Q4");
+      await taxTab("Tax review").click();
+      await review.waitFor();
+      for (const group of await review.locator(".review-group").all())
+        if (!(await group.evaluate((el) => (el as HTMLDetailsElement).open)))
+          await group.locator("summary").click();
       assert.deepEqual((await snapshot()).invoices, backup.invoices);
       assert.equal((await totals()).pending.length, result.pending.length - 1);
       // Resolve an expense from the review list, then over-allocate its

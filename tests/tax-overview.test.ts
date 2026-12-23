@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taxOverview, annualBalance } from "../src/lib/tax-overview";
+import { taxOverview, annualBalance, transactionReviewItems } from "../src/lib/tax-overview";
 import { finance } from "../src/lib/ledger-validation";
 import {
   newExpense,
@@ -10,6 +10,21 @@ import {
 import { rules2026 } from "../src/lib/rules-2026";
 import { exampleBackup } from "./fixtures/workspace-backup";
 import { issuedWorkspace } from "./fixtures/issued-workspace";
+
+import { categorisationWorkspace } from "./fixtures/bank-categorisation";
+
+test("transaction review includes only the selected row, its bills and conversion fee", () => {
+  const data = finance(categorisationWorkspace());
+  for (const expense of data.ledger.expenses) expense.confirmed = false;
+  data.ledger.conversions[0].confirmed = false;
+  const { pending } = taxOverview(data, "Q4");
+  const forRow = (index: number) => transactionReviewItems(data, pending, data.rows[index].id);
+  assert.deepEqual(new Set(forRow(0).map((item) => item.id)),
+    new Set(data.ledger.expenses.filter((e) => e.supplier === "Wolkenpost").map((expense) => expense.id)));
+  assert.deepEqual(new Set(forRow(4).map((item) => item.id)),
+    new Set([data.rows[4].id, data.ledger.conversions[0].feeExpense]));
+  assert.deepEqual(transactionReviewItems(data, pending, "missing"), []);
+});
 
 const day = "2026-03-19";
 function direct(

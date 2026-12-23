@@ -1,3 +1,4 @@
+import { goToSection } from "./workspace-navigation";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
 // isolated Brave contexts. Never reads or changes the owner's workspace.
 import "dotenv/config";
@@ -112,12 +113,7 @@ async function main() {
       await warning.waitFor();
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       await page.getByRole("button", { name: t("Timer mode"), exact: true }).click();
-      async function navigate(path: string) {
-        const menu = page.getByRole("button", { name: t("Open navigation") });
-        if (await menu.isVisible()) await menu.click();
-        await page.locator(`a[href="${path}"]`).first().click();
-        await page.waitForURL("**" + path);
-      }
+      const navigate = (path: string) => goToSection(page, path);
       await navigate("/reports");
       const billedElsewhere = page.getByText("Saved description", { exact: true });
       await billedElsewhere.waitFor();

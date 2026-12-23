@@ -6,6 +6,8 @@ import { useLanguage } from "@/components/language-provider";
 import { useEffect, useState } from "react";
 import {
   ArrowRight,
+  ClipboardList,
+  Landmark,
   CalendarDays,
   Clock3,
   ExternalLink,
@@ -15,7 +17,7 @@ import {
 } from "lucide-react";
 import { vatFrequencyOptions } from "@/lib/billing";
 import { dashboardPeriod, type DashboardData } from "@/lib/dashboard";
-import { invoicePath, profilePaths, workspacePaths } from "@/lib/routes";
+import { invoicePath, profilePaths, taxReviewPath, workspacePaths } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
 
 export function HomeDashboard({
@@ -92,18 +94,16 @@ export function HomeDashboard({
     };
   }, [refreshKey, attempt, dateLocale]);
 
+  const firstName = name.trim().split(/\s+/, 1)[0];
   const summary = data?.[period];
   return (
     <div className="home-dashboard">
       <header className="home-welcome">
-        <div>
-          <span className="home-eyebrow">{t("YOUR WORKSPACE")}</span>
-          <h1>
-            {name.trim()
-              ? t("Welcome back, {name}.", { name: name.trim() })
-              : t("Welcome back.")}
-          </h1>
-        </div>
+        <h1>
+          {firstName
+            ? t("Welcome back, {name}.", { name: firstName })
+            : t("Welcome back.")}
+        </h1>
         <WorkspaceLink className="button primary" href={workspacePaths.tracker}>
           <Clock3 size={18} aria-hidden="true" /> {t("Track time")}
         </WorkspaceLink>
@@ -132,6 +132,24 @@ export function HomeDashboard({
 
       {data && summary && (
         <>
+          {(data.bankToClassify > 0 || data.taxToReview > 0) && (
+            <nav className="home-tasks" aria-label={t("Needs attention")}>
+              {data.bankToClassify > 0 && (
+                <WorkspaceLink href={workspacePaths.bank + "?category=unfinished"}>
+                  <Landmark size={17} aria-hidden />
+                  {t(data.bankToClassify === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: data.bankToClassify })}
+                  <ArrowRight size={16} aria-hidden />
+                </WorkspaceLink>
+              )}
+              {data.taxToReview > 0 && (
+                <WorkspaceLink href={taxReviewPath}>
+                  <ClipboardList size={17} aria-hidden />
+                  {t(data.taxToReview === 1 ? "Review 1 record for tax" : "Review {count} records for tax", { count: data.taxToReview })}
+                  <ArrowRight size={16} aria-hidden />
+                </WorkspaceLink>
+              )}
+            </nav>
+          )}
           <div className="home-overview-grid">
             <section
               className="home-card home-earnings"
@@ -193,18 +211,10 @@ export function HomeDashboard({
                   </WorkspaceLink>
                 </p>
               )}
-              <details className="home-guidance">
-                <summary>
-                  {t(
-                    "Estimated from tracked time at current rates, before VAT.",
-                  )}
-                </summary>
-                <p>
-                  {t(
-                    "Completed billable and billed time is rounded per project.",
-                  )}
-                </p>
-              </details>
+              <p className="home-card-note">
+                {t("Estimated from tracked time at current rates, before VAT.")}{" "}
+                {t("Completed billable and billed time is rounded per project.")}
+              </p>
             </section>
 
             <section className="home-card" aria-labelledby="work-title">
@@ -227,31 +237,26 @@ export function HomeDashboard({
                   </dt>
                   <dd>{hours(data.readyToInvoice.seconds)}</dd>
                 </div>
+                <div>
+                  <dt>{t("Tracked this month")}</dt>
+                  <dd>{hours(data.month.trackedSeconds)}</dd>
+                </div>
+                <div>
+                  <dt>{t("Billable this month")}</dt>
+                  <dd>{hours(data.month.billableSeconds)}</dd>
+                </div>
               </dl>
-              <details className="home-guidance">
-                <summary>{t("Calculation details")}</summary>
-                <dl className="home-work-stats">
-                  <div>
-                    <dt>{t("Tracked this month")}</dt>
-                    <dd>{hours(data.month.trackedSeconds)}</dd>
-                  </div>
-                  <div>
-                    <dt>{t("Billable this month")}</dt>
-                    <dd>{hours(data.month.billableSeconds)}</dd>
-                  </div>
-                </dl>
-                <p className="home-card-note">
-                  {t(
-                    "Completed entries only. Month and year totals use the entry’s start date in {zone}.",
-                    { zone: labels.zone },
-                  )}
-                </p>
-              </details>
+              <p className="home-card-note">
+                {t(
+                  "Completed entries only. Month and year totals use the entry’s start date in {zone}.",
+                  { zone: labels.zone },
+                )}
+              </p>
             </section>
           </div>
 
           <div className="home-detail-grid">
-            <section className="home-card" aria-labelledby="drafts-title">
+            <section className={data.draftCount ? "home-card" : "home-card home-no-drafts"} aria-labelledby="drafts-title">
               <header className="home-card-heading">
                 <h2 id="drafts-title">
                   <ReceiptText size={19} aria-hidden="true" />{" "}
@@ -344,17 +349,39 @@ export function HomeDashboard({
                   {t("Tax date reminders")}
                 </h2>
               </header>
-              {data.taxReminders.slice(0, 1).map((reminder) => (
-                <div className="home-deadline" key={reminder.id}>
-                  <time dateTime={reminder.date}>
-                    {new Date(reminder.date + "T12:00").toLocaleDateString(
-                      dateLocale,
-                      { day: "numeric", month: "short", year: "numeric" },
-                    )}
-                  </time>
-                  <strong>{reminder.title}</strong>
-                </div>
-              ))}
+              <ul className="home-tax-list">
+                {data.taxReminders.map((reminder) => (
+                  <li key={reminder.id}>
+                    <div className="home-tax-date">
+                      <time dateTime={reminder.date}>
+                        {new Date(reminder.date + "T00:00:00Z").toLocaleDateString(
+                          dateLocale,
+                          { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" },
+                        )}
+                      </time>
+                      {reminder.daysUntil <= 7 && (
+                        <span className="home-due">{t(reminder.daysUntil === 0 ? "Due today" : "Due soon")}</span>
+                      )}
+                    </div>
+                    <div>
+                      <h3>{reminder.title}</h3>
+                      <p>{reminder.detail}</p>
+                      <a
+                        className="home-text-link"
+                        href={reminder.source}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={t(
+                          "Official guidance for {title} (German, opens in a new tab)",
+                          { title: reminder.title },
+                        )}
+                      >
+                        {t("Official guidance")} <ExternalLink size={13} aria-hidden="true" />
+                      </a>
+                    </div>
+                  </li>
+                ))}
+              </ul>
               <p className="home-muted">
                 {data.vatFrequency === "NOT_SET" ? (
                   <>
@@ -381,55 +408,6 @@ export function HomeDashboard({
                   </WorkspaceLink>
                 )}
               </p>
-              <details className="home-guidance">
-                <summary>{t("Dates and assumptions")}</summary>
-                <ul className="home-tax-list">
-                  {data.taxReminders.map((reminder) => (
-                    <li key={reminder.id}>
-                      <time dateTime={reminder.date}>
-                        {new Date(
-                          `${reminder.date}T00:00:00Z`,
-                        ).toLocaleDateString(dateLocale, {
-                          day: "numeric",
-                          month: "short",
-                          year: "numeric",
-                          timeZone: "UTC",
-                        })}
-                      </time>
-                      <h3>{reminder.title}</h3>
-                      <p>{reminder.detail}</p>
-                      <a
-                        className="home-text-link"
-                        href={reminder.source}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={t(
-                          "Official guidance for {title} (German, opens in a new tab)",
-                          { title: reminder.title },
-                        )}
-                      >
-                        {t("Official guidance")}{" "}
-                        <ExternalLink size={13} aria-hidden="true" />
-                      </a>
-                    </li>
-                  ))}
-                </ul>
-                <p className="home-card-note">
-                  {t(
-                    "Weekends and nationwide holidays are accounted for. Regional holidays and individual notices can change dates. A",
-                  )}{" "}
-                  <a
-                    href="https://www.gesetze-im-internet.de/ustdv_1980/__46.html"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    {t("Dauerfristverlängerung")}
-                  </a>{" "}
-                  {t(
-                    "shifts VAT advance deadlines by one month. These are general reminders, not a record of what you’ve filed or paid.",
-                  )}
-                </p>
-              </details>
             </section>
           </div>
         </>

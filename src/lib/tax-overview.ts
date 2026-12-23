@@ -4,6 +4,7 @@ import {
   summary,
   supported,
   type Field,
+  type TaxReview,
 } from "./accounting";
 import { invoicePath } from "./routes";
 import { parseInteractiveAmount } from "./bank";
@@ -56,6 +57,21 @@ export function invoiceCheckPath(checks: Finance["invoices"]) {
   return checks.length === 1
     ? invoicePath(checks[0].id)
     : "/invoices#invoice-checks";
+}
+
+// One statement row may cover several bills, a personal share and a conversion fee.
+export function transactionReviewItems(data: Finance, pending: TaxReview[], bankId: string) {
+  const payments = new Set(data.ledger.matches.filter((m) => m.bankId === bankId).map((m) => m.paymentId));
+  const expenses = new Set<string>();
+  for (const allocation of data.ledger.allocations) {
+    if (allocation.kind === "expense" && payments.has(allocation.paymentId))
+      expenses.add(allocation.target);
+  }
+  for (const conversion of data.ledger.conversions) {
+    if (conversion.feeExpense && payments.has(conversion.paymentId))
+      expenses.add(conversion.feeExpense);
+  }
+  return pending.filter((item) => item.kind === "bank" ? item.id === bankId : expenses.has(item.id));
 }
 
 export function taxOverview(data: Finance, period: string) {

@@ -24,6 +24,8 @@ export function SelectField({
   required = false,
   disabled = false,
   searchable = false,
+  singleLine = false,
+  maxMenuWidth,
   maxMenuHeight = 240,
   className = "",
   "aria-label": ariaLabel,
@@ -37,6 +39,8 @@ export function SelectField({
   required?: boolean;
   disabled?: boolean;
   searchable?: boolean;
+  singleLine?: boolean;
+  maxMenuWidth?: number;
   maxMenuHeight?: number;
   className?: string;
   "aria-label"?: string;
@@ -80,7 +84,12 @@ export function SelectField({
             .includes(q.trim().toLowerCase())
         }
         formatOptionLabel={(option, { context }) => {
-          const label = option.labelContent ?? option.label;
+          const content = option.labelContent ?? option.label;
+          const label = singleLine ? (
+            <span className="select-single-line" title={option.label}>
+              {content}
+            </span>
+          ) : content;
           if (context !== "menu" || !option.description) return label;
           return (
             <span className="select-option-detail">
@@ -123,7 +132,26 @@ export function SelectField({
         menuPortalTarget={portal}
         menuShouldScrollIntoView={false}
         maxMenuHeight={maxMenuHeight}
-        styles={{ menuPortal: (base) => ({ ...base, zIndex: 100 }) }}
+        styles={{
+          menuPortal: (base, { rect }) => {
+            const style = { ...base, zIndex: 100 };
+            if (!maxMenuWidth) return style;
+            const gutter = 8;
+            const viewport = document.documentElement.clientWidth;
+            const left = Math.max(gutter, rect.left);
+            const roomOnRight = viewport - left - gutter;
+            return {
+              ...style,
+              left,
+              "& .hw-select__menu": {
+                width: "max-content",
+                maxWidth: Math.min(maxMenuWidth, viewport - 2 * gutter),
+                // Move only the overflowing part of the menu back on screen.
+                transform: `translateX(min(0px, calc(${roomOnRight}px - 100%)))`,
+              },
+            };
+          },
+        }}
       />
     </div>
   );

@@ -58,7 +58,7 @@ export function nextTaxReminders(
   now: Date,
   vatFrequency: VatFrequency = "NOT_SET",
   locale: Locale = "en",
-): TaxReminder[] {
+) {
   const t = translator(locale);
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Europe/Berlin",
@@ -133,5 +133,8 @@ export function nextTaxReminders(
     const tax = reminder.id.startsWith("vat-") ? "vat" : "income-tax";
     if (!next.has(tax)) next.set(tax, reminder);
   }
-  return [...next.values()];
+  return [...next.values()].map((reminder) => ({
+    ...reminder,
+    daysUntil: (Date.parse(reminder.date) - Date.parse(today)) / day,
+  }));
 }

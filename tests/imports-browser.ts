@@ -38,6 +38,13 @@ export async function checkImports(
           ".png",
       });
   };
+  async function importAction(key: Message) {
+    const more = button("More");
+    if (await more.isVisible()) {
+      await more.click();
+      await page.getByRole("menuitem", { name: t(key), exact: true }).click();
+    } else await button(key).click();
+  }
   const initial = await snapshot();
   await button("Import CSV").click();
   await field("CSV file").setInputFiles("tests/fixtures/wise-history.csv");
@@ -106,18 +113,18 @@ export async function checkImports(
   const after = await snapshot();
   assert.equal(after.transactions?.length, 2);
   assert.deepEqual(after.ledger!.profiles, [p]);
-  await button("Manage import profiles").click();
+  await importAction("Manage import profiles");
   await button("Rename or edit").click();
   await field("Profile name").fill("Monthly EUR");
   await button("Update profile").click();
   await closed();
   assert.equal((await snapshot()).ledger!.profiles![0].name, "Monthly EUR");
-  await button("Manage import profiles").click();
+  await importAction("Manage import profiles");
   await button("Delete profile").click();
   await button("Delete profile").click();
   await closed();
   assert.deepEqual((await snapshot()).transactions, after.transactions);
-  await button("Import history").click();
+  await importAction("Import history");
   await button("Undo this import").first().click();
   await modal.getByText("demo-next").waitFor();
   assert.equal(await modal.getByText("demo-convert").count(), 0);

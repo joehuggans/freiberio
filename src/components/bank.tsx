@@ -11,6 +11,11 @@ import {
   Upload,
   ListChecks,
 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { summary } from "@/lib/accounting";
+import { BookkeepingTabs } from "./workspace-tabs";
+import { workspacePaths } from "@/lib/routes";
+import { ActionMenu } from "./action-menu";
 import { BankRow, type InvoicePayment } from "./bank-row";
 import { allocationIndex } from "./bank-split";
 import { currencyDigits } from "@/lib/billing";
@@ -58,12 +63,15 @@ export function Bank({
     },
   );
   const { busy } = actions;
-  const [filter, setFilter] = useState({
+  const searchParams = useSearchParams();
+  const category = searchParams.get("category") ?? "";
+  const [fields, setFilter] = useState({
     search: "",
-    category: "",
     account: "",
     month: "",
   });
+  const filter = useMemo(() => ({ ...fields, category }), [fields, category]);
+  const taxPending = useMemo(() => summary(data, "").pending, [data]);
   const [sort, setSort] = useState("latest");
   const [expanded, setExpanded] = useState<string>();
   const [page, setPage] = useState(0);
@@ -77,27 +85,20 @@ export function Bank({
   );
   const states = useMemo(() => {
     const used = bankBalances(b);
-    const { index, expenses, confirmed, linksByRow } = allocationIndex(b, t);
+    const { index, expenses, linksByRow } = allocationIndex(b, t);
     const missing = new Set(
       b.expenses
         .filter((e) => evidence(e) === "Missing evidence")
         .map((e) => e.id),
     );
-    const sales = new Set(
-      b.conversions
-        .filter(
-          (c) => c.confirmed && (!c.feeExpense || confirmed.has(c.feeExpense)),
-        )
-        .map((c) => c.paymentId),
+    const pendingExpenses = new Set(
+      taxPending.filter((item) => item.kind === "expense").map((item) => item.id),
     );
-    const pending = new Set(
-      b.allocations
-        .filter((a) =>
-          a.kind === "invoice"
-            ? !sales.has(a.paymentId)
-            : !confirmed.has(a.target),
-        )
-        .map((a) => a.paymentId),
+    const reviewMatches = new Set(
+      taxPending.filter((item) => item.kind === "bank" && item.reasons.some(
+        (reason) => reason !== "Allocate the remaining bank amount." &&
+          reason !== "Classify the transaction or match it to a payment.",
+      )).map((item) => item.id),
     );
     const feeIds = new Map(
       b.conversions.map((c) => [c.paymentId, c.feeExpense]),
@@ -113,9 +114,12 @@ export function Bank({
         )
         .map((m) => m.bankId),
     );
-    const reviewMatches = new Set(
-      b.matches.filter((m) => pending.has(m.paymentId)).map((m) => m.bankId),
-    );
+    for (const match of b.matches) {
+      const target = index.targets.get(match.paymentId);
+      const feeId = feeIds.get(match.paymentId);
+      if ((target?.kind === "expense" && pendingExpenses.has(target.target)) ||
+          (feeId && pendingExpenses.has(feeId))) reviewMatches.add(match.bankId);
+    }
     const invoices = new Map(data.invoices.map((i) => [i.id, i]));
     const salesByRow = new Map<string, InvoicePayment[]>();
     const payments = new Map(b.payments.map((p) => [p.id, p]));
@@ -178,13 +182,13 @@ export function Bank({
                   "export",
                 ].includes(c.kind) &&
                 !c.reference),
-            review: reviewMatches.has(row.id) || (!!c && !c.confirmed),
+            review: reviewMatches.has(row.id),
             reference: c?.reference,
           },
         ];
       }),
     );
-  }, [b, transactions, t, data.invoices]);
+  }, [b, transactions, t, data.invoices, taxPending]);
   const rows = useMemo(() => {
     const query = filter.search.trim().toLowerCase();
     const size = (row: Finance["rows"][number]) =>
@@ -194,7 +198,9 @@ export function Bank({
         (row) =>
           (!filter.account || row.accountId === filter.account) &&
           (!filter.category ||
-            (filter.category === "missing"
+            (filter.category === "unfinished"
+              ? states.get(row.id)!.remaining > 0
+              : filter.category === "missing"
               ? states.get(row.id)?.missing
               : filter.category === "partial"
                 ? !!states.get(row.id)?.amount &&
@@ -270,7 +276,14 @@ export function Bank({
   );
   function change(values: Partial<typeof filter>) {
     setPage(0);
-    setFilter({ ...filter, ...values });
+    const { category: nextCategory, ...rest } = values;
+    if (nextCategory !== undefined && nextCategory !== category) {
+      const url = new URL(window.location.href);
+      if (nextCategory) url.searchParams.set("category", nextCategory);
+      else url.searchParams.delete("category");
+      window.history.replaceState(null, "", url);
+    }
+    setFilter((previous) => ({ ...previous, ...rest }));
   }
   const importButton = (
     <div className="finance-actions bank-import-actions">
@@ -296,14 +309,25 @@ export function Bank({
         <Upload size={17} aria-hidden />
         {t("Import CSV")}
       </button>
+      <ActionMenu
+        className="button secondary small bank-import-more"
+        label={t("More")}
+        showLabel
+        disabled={busy}
+        items={[
+          { label: t("Import history"), run: () => setImporting("history") },
+          { label: t("Manage import profiles"), run: () => setImporting("profiles") },
+        ]}
+      />
     </div>
   );
   return (
     <>
       <div className="page-heading bank-heading">
-        <h1>{t("Bank")}</h1>
+        <h1>{t("Bookkeeping")}</h1>
         {!!transactions?.length && importButton}
       </div>
+      <BookkeepingTabs current={workspacePaths.bank} expenses={b.expenses.length} assets={b.assets.length} />
       {receipt?.imported != null && (
         <p role="status">
           {t("Imported {added} · skipped {skipped} · disputed {disputed}", {
@@ -313,7 +337,7 @@ export function Bank({
           })}
         </p>
       )}
-      <TaxNotice data={data} />
+      <TaxNotice data={data} pendingCount={taxPending.length} />
       {!transactions ? (
         <p role="status">{t("Loading…")}</p>
       ) : !transactions.length ? (
@@ -425,6 +449,7 @@ export function Bank({
                   onChange={(e) => change({ category: e.target.value })}
                 >
                   <option value="">{t("All categories")}</option>
+                  <option value="unfinished">{t("Needs classification")}</option>
                   <option value="review">{t("Awaiting tax review")}</option>
                   <option value="missing">{t("Missing evidence")}</option>
                   <option value="partial">{t("Partially allocated")}</option>
@@ -504,7 +529,7 @@ export function Bank({
                     onClick={() => startBatch(outstanding)}
                   >
                     <ListChecks size={17} aria-hidden />
-                    {t("Save and next")}
+                    {t("Start classifying")}
                   </button>
                 </div>
               )}

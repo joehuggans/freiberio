@@ -12,6 +12,7 @@ type Item = {
 
 export function ActionMenu({
   label,
+  showLabel,
   items,
   disabled,
   context,
@@ -19,6 +20,7 @@ export function ActionMenu({
 }: {
   label: string;
   context?: string;
+  showLabel?: boolean;
   items: Item[];
   disabled?: boolean;
   className?: string;
@@ -105,6 +107,7 @@ export function ActionMenu({
         }}
       >
         <Ellipsis size={19} aria-hidden />
+        {showLabel && label}
       </button>
       <div
         id={id}

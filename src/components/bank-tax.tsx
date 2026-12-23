@@ -25,7 +25,7 @@ import {
 } from "@/lib/ledger";
 import { settlement, euros, type Valuation } from "@/lib/exchange";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
-import { parseInteractiveAmount, type BankTransaction } from "@/lib/bank";
+import { parseInteractiveAmount, statementParty, type BankTransaction } from "@/lib/bank";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
 import { ExpenseEditor } from "./expense-editor";
@@ -325,6 +325,7 @@ function RecordedSale({
           disabled={actions.busy || !validDates}
           eligible={!preview.reason}
           confirmed={conversion.confirmed && !changed}
+          advancesBatch={!!actions.skip}
           unchanged={!changed}
           cancel={t("Cancel")}
           warning={
@@ -1115,7 +1116,7 @@ export function Classification({
       original?.amount ?? remaining,
       original?.currency ?? row.currencyCode,
     );
-    e.supplier = (row.counterparty || row.description).slice(0, 250);
+    e.supplier = statementParty(row.description, row.counterparty).slice(0, 250);
     e.reference = row.reference ?? "";
     return {
       expense: e,
@@ -1836,6 +1837,7 @@ export function Classification({
                 disabled={actions.busy || !valid}
                 eligible={!!preview && !preview.reason}
                 confirmed={preserved}
+                advancesBatch={!!actions.skip && (!outgoing || entry.amount === maximum)}
                 unchanged={!edited}
                 cancel={t("Cancel")}
                 confirmLabel={

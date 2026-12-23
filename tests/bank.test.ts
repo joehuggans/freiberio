@@ -8,6 +8,7 @@ import {
 } from "../src/lib/bank-csv";
 import {
   bankTotals,
+  statementParty,
   parseBankAmount,
   parseInteractiveAmount,
   previewImport,
@@ -23,6 +24,14 @@ import {
 import { defaultNumbering } from "../src/lib/invoice-number";
 import { exampleBackup } from "./fixtures/workspace-backup";
 import { formatRate } from "../src/lib/billing";
+
+test("statement display names prefer mapped parties and preserve ambiguous descriptions", () => {
+  assert.equal(statementParty("Kartentransaktion über 11,90 EUR bei Testladen Berlin"), "Testladen Berlin");
+  assert.equal(statementParty("Received money from Example Payer with reference 123"), "Example Payer");
+  assert.equal(statementParty("Einzahlung von Beispiel GmbH mit Referenz"), "Beispiel GmbH");
+  assert.equal(statementParty("Converted from GBP to EUR"), "Converted from GBP to EUR");
+  assert.equal(statementParty("Card transaction of 2.00 USD at Example", "Custom name"), "Custom name");
+});
 
 const row: StatementRow = {
   date: "2026-12-01",

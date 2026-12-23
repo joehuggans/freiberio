@@ -28,6 +28,7 @@ export function PreviewActions({
   confirmed,
   unchanged,
   confirmLabel,
+  advancesBatch = false,
   explanation,
   warning,
   cancel,
@@ -40,6 +41,7 @@ export function PreviewActions({
   confirmed: boolean;
   unchanged: boolean;
   confirmLabel?: string;
+  advancesBatch?: boolean;
   explanation?: string;
   warning?: string;
   cancel?: string;
@@ -134,11 +136,13 @@ export function PreviewActions({
         aria-keyshortcuts="Control+Enter Meta+Enter"
       >
         {t(
-          confirmed
-            ? "Save changes"
-            : canConfirm
-              ? "Save for later"
-              : "Save for review",
+          advancesBatch
+            ? "Save and next"
+            : confirmed
+              ? "Save changes"
+              : canConfirm
+                ? "Save for later"
+                : "Save for review",
         )}
       </button>
       {canConfirm && (

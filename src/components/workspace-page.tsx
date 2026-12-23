@@ -8,6 +8,7 @@ import {
   profilePaths,
   type ProfileSection,
   workspacePaths,
+  taxViewPath,
   type WorkspaceSection,
 } from "@/lib/routes";
 import { WorkspaceApp } from "./workspace-app";
@@ -25,16 +26,32 @@ export async function ProfilePage({ section }: { section: ProfileSection }) {
   return <BusinessProfileFields section={section} owner={session.user.id} />;
 }
 
+export async function TaxWorkspacePage({
+  review = false, searchParams,
+}: {
+  review?: boolean;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const { year, period, scope } = await searchParams;
+  const returnTo = taxViewPath(review, typeof year === "string" ? year : null,
+    typeof period === "string" ? period : null, scope === "all");
+  return <WorkspacePage section="taxes" taxReview={review} returnTo={returnTo} />;
+}
+
 export async function WorkspacePage({
   section,
   children,
   invoiceId,
   newInvoice = false,
+  taxReview = false,
+  returnTo,
 }: {
   section: WorkspaceSection;
   children?: ReactNode;
   invoiceId?: string;
   newInvoice?: boolean;
+  taxReview?: boolean;
+  returnTo?: string;
 }) {
   const path = invoiceId
     ? invoicePath(invoiceId)
@@ -44,11 +61,12 @@ export async function WorkspacePage({
   const session = await getSession();
   // The profile page knows the exact return path, including the selected tab.
   if (!session && section === "business" && children) return children;
-  if (!session) redirect(`/signin?next=${encodeURIComponent(path)}`);
+  if (!session) redirect(`/signin?next=${encodeURIComponent(returnTo ?? path)}`);
   return (
     <EncryptionGate owner={session.user.id}>
       <WorkspaceApp
-        key={path}
+        key={taxReview ? taxViewPath(true) : path}
+        taxReview={taxReview}
         user={{ name: session.user.name, email: session.user.email }}
         section={section}
         invoiceId={invoiceId}

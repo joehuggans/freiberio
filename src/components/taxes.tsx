@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { statementParty } from "@/lib/bank";
 import {
   ArrowRight,
   CalendarDays,
@@ -23,16 +25,18 @@ import {
   invoiceChecks,
   invoiceCheckPath,
   taxOverview,
+  transactionReviewItems,
   type TaxFields,
 } from "@/lib/tax-overview";
 import { fieldDescription, rules2026 } from "@/lib/rules-2026";
 import { berlinDay } from "@/lib/invoice-number";
-import { profilePaths, workspacePaths } from "@/lib/routes";
+import { profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
 import type { Finance } from "@/lib/ledger";
 import type { Message } from "@/lib/i18n";
 import { useFinanceDialogs } from "./finance-dialogs";
 import { reviewMessage } from "./finance-controls";
 import { useLanguage } from "./language-provider";
+import { WorkspaceTabs } from "./workspace-tabs";
 import { WorkspaceLink } from "./navigation";
 
 type OpenRecord = (record: TaxSource) => void;
@@ -65,17 +69,19 @@ function InvoiceCheck({ count }: { count: number }) {
 export function TaxNotice({
   data,
   compact = false,
+  pendingCount,
 }: {
   data: Finance;
   compact?: boolean;
+  pendingCount?: number;
 }) {
   const { t } = useLanguage();
   const { count, checks } = useMemo(
     () => ({
-      count: summary(data, "").pending.length,
+      count: pendingCount ?? summary(data, "").pending.length,
       checks: invoiceChecks(data),
     }),
-    [data],
+    [data, pendingCount],
   );
   const invoices = checks.length,
     invoiceHref = invoiceCheckPath(checks);
@@ -85,7 +91,7 @@ export function TaxNotice({
         {!!count && (
           <WorkspaceLink
             className="expense-link all-review"
-            href={workspacePaths.taxes + "#review"}
+            href={taxReviewPath}
           >
             {t(count === 1 ? "1 tax item" : "All {count} tax items", { count })}
           </WorkspaceLink>
@@ -117,7 +123,7 @@ export function TaxNotice({
   return (
     <WorkspaceLink
       className="tax-notice"
-      href={workspacePaths.taxes + "#review"}
+      href={taxReviewPath}
     >
       <TriangleAlert size={17} aria-hidden />
       <span>
@@ -524,13 +530,13 @@ function ReviewGroup({
 function ReviewList({
   items,
   open,
-  filter,
+  groupId,
   invoices,
   invoiceHref,
 }: {
   items: TaxReview[];
   open: OpenRecord;
-  filter?: ReactNode;
+  groupId?: string;
   invoices: number;
   invoiceHref: string;
 }) {
@@ -548,7 +554,6 @@ function ReviewList({
           <ClipboardList size={20} aria-hidden />
           {t("Tax review")} ({items.length})
         </h2>
-        {filter}
       </header>
       {!!invoices && (
         <WorkspaceLink
@@ -565,7 +570,7 @@ function ReviewList({
           key={group}
           items={rows}
           open={open}
-          expanded={index === 0}
+          expanded={groups.some((g) => "review-" + g.group === groupId) ? groupId === "review-" + group : index === 0}
         />
       ))}
     </section>
@@ -575,11 +580,16 @@ function ReviewList({
 export function Taxes({
   data,
   refresh,
+  review,
 }: {
   data: Finance;
   refresh: () => Promise<void>;
+  review: boolean;
 }) {
-  const { t } = useLanguage();
+  const { t, formatCurrency, formatDay } = useLanguage();
+  const router = useRouter();
+  const params = useSearchParams();
+  const [fragment, setFragment] = useState(() => window.location.hash.slice(1));
   const { open, dialog, feedback } = useFinanceDialogs(data, refresh);
   // Save only view preferences on this history entry. Recompute the records
   // from the unlocked snapshot each time the user returns.
@@ -587,9 +597,6 @@ export function Taxes({
     () =>
       window.history.state?.taxView as
         | {
-            period: string;
-            year: number;
-            all: boolean;
             scroll: number;
             groups: string[];
           }
@@ -611,75 +618,82 @@ export function Taxes({
         taxView: {
           groups,
           scroll: window.scrollY,
-          year,
-          period,
-          all: allYears,
         },
       },
       "",
     );
   }
-  const [period, choose] = useState(() => {
-    if (view) return view.period;
-    const today = berlinDay();
-    const month = today.startsWith(String(rules2026.year))
-      ? today.slice(5, 7)
-      : "12";
-    return data.vatFrequency === "MONTHLY"
-      ? month
-      : "Q" + Math.ceil(+month / 3);
-  });
-  const [selectedYear, setYear] = useState<number>(
-    view?.year ?? rules2026.year,
-  );
-  const [allYears, setAllYears] = useState(view?.all ?? false);
+  const today = berlinDay();
+  const month = today.startsWith(String(rules2026.year)) ? today.slice(5, 7) : "12";
+  const requestedPeriod = params.get("period") ?? "";
+  const period = /^(?:0[1-9]|1[0-2]|Q[1-4])$/.test(requestedPeriod)
+    ? requestedPeriod
+    : data.vatFrequency === "MONTHLY" ? month : "Q" + Math.ceil(+month / 3);
   const report = useMemo(() => taxOverview(data, period), [data, period]);
-  const { income, annual, pending, years, unmatchedSales, invoiceHref } =
-    report;
-  const year = years.includes(selectedYear) ? selectedYear : rules2026.year;
+  const { income, annual, pending, unmatchedSales, invoiceHref } = report;
+  const requestedYear = params.get("year");
+  const year = requestedYear && /^\d{4}$/.test(requestedYear) ? Number(requestedYear) : rules2026.year;
+  const years = report.years.includes(year) ? report.years : [...report.years, year].sort((a, b) => b - a);
+  const allYears = review && (!requestedYear || params.get("scope") === "all");
   const supported = year === rules2026.year;
-  const relevant = useMemo(
-    () => pending.filter((item) => item.years.includes(year)),
-    [pending, year],
-  );
-  // The target mounts only after the encrypted workspace has been unlocked.
+  const relevant = useMemo(() => pending.filter((item) => item.years.includes(year)), [pending, year]);
+  const transactionId = review && fragment.startsWith("transaction-")
+    ? fragment.slice("transaction-".length) : undefined;
+  const transaction = transactionId ? data.rows.find((row) => row.id === transactionId) : undefined;
+  const items = useMemo(() => {
+    if (transactionId !== undefined) return transactionReviewItems(data, pending, transactionId);
+    return allYears ? pending : relevant;
+  }, [data, pending, relevant, allYears, transactionId]);
+  const overviewHref = taxViewPath(false, String(year), period);
+  const reviewHref = taxViewPath(true, String(year), period, allYears);
+  function setScope(value: string) {
+    history.replaceState(null, "", taxViewPath(review, value === "all" ? String(year) : value, period, value === "all"));
+    setFragment("");
+  }
+  function choose(value: string) {
+    history.replaceState(null, "", taxViewPath(false, String(year), value));
+  }
   useEffect(() => {
-    let frame: number;
     function follow() {
-      const id = location.hash.slice(1);
-      if (
-        id !== "review" &&
-        !Object.keys(reviewGroups).some((group) => id === "review-" + group)
-      )
-        return;
-      setAllYears(true);
-      frame = requestAnimationFrame(() => {
-        const target =
-          document.getElementById(id) ?? document.getElementById("review");
-        if (target instanceof HTMLDetailsElement) target.open = true;
-        const first = target?.querySelector("details");
-        if (first) first.open = true;
-        (target?.querySelector("summary") ?? target)?.focus({
-          preventScroll: true,
-        });
-        target?.scrollIntoView();
-      });
+      const target = location.hash.slice(1);
+      const legacyGroup = Object.keys(reviewGroups).some((g) => target === "review-" + g);
+      if (!review && (target === "review" || legacyGroup)) {
+        router.replace(taxReviewPath + location.search + (legacyGroup ? "#" + target : ""));
+      } else setFragment(target);
     }
-    if (view)
-      frame = requestAnimationFrame(() => {
-        for (const group of document.querySelectorAll<HTMLDetailsElement>(
-          ".review-group",
-        ))
-          group.open = view.groups.includes(group.id);
-        window.scrollTo(0, view.scroll);
-      });
-    else follow();
+    follow();
     window.addEventListener("hashchange", follow);
+    window.addEventListener("popstate", follow);
     return () => {
       window.removeEventListener("hashchange", follow);
-      cancelAnimationFrame(frame);
+      window.removeEventListener("popstate", follow);
     };
-  }, [view]);
+  }, [review, router]);
+
+  // Open a unique pending record once. With a split, let the user choose the bill
+  // or bank classification. Closing or saving the drawer must not reopen it.
+  const visited = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (visited.current === transactionId) return;
+    visited.current = transactionId;
+    if (transaction && items.length === 1) open(items[0]);
+  }, [transactionId, transaction, items, open]);
+  useEffect(() => {
+    if (!view) {
+      if (review && Object.keys(reviewGroups).some((g) => fragment === "review-" + g)) {
+        const target = document.getElementById(fragment);
+        target?.querySelector("summary")?.focus({ preventScroll: true });
+        target?.scrollIntoView();
+      }
+      return;
+    }
+    const frame = requestAnimationFrame(() => {
+      for (const group of document.querySelectorAll<HTMLDetailsElement>(".review-group"))
+        group.open = view.groups.includes(group.id);
+      window.scrollTo(0, view.scroll);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [view, review, fragment]);
   return (
     <>
       <div className="page-heading tax-heading">
@@ -687,162 +701,159 @@ export function Taxes({
         <label>
           {t("Tax year")}
           <select
-            value={year}
-            onChange={(event) => {
-              setYear(Number(event.target.value));
-              setAllYears(false);
-            }}
+            value={allYears ? "all" : String(year)}
+            onChange={(event) => setScope(event.target.value)}
           >
+            {review && <option value="all">{t("All years")}</option>}
             {years.map((y) => (
               <option key={y}>{y}</option>
             ))}
           </select>
         </label>
       </div>
+      <WorkspaceTabs label={t("Taxes")} current={review ? reviewHref : overviewHref} links={[
+        { label: "Overview", href: overviewHref },
+        { label: "Tax review", href: reviewHref },
+      ]} />
       <div className="bank-content taxes" onClickCapture={rememberView}>
-        {data.ledger.adjustments?.map((a) => (
-          <WorkspaceLink
-            className="tax-notice"
-            key={a.id}
-            href={
-              "/invoices/" +
-              encodeURIComponent(a.originalId) +
-              "#adjust-" +
-              a.id
-            }
-          >
-            {a.number} · {a.originalNumber} · {a.date} ·{" "}
-            {t(
-              "Review the original and adjustment periods separately. No automatic VAT correction.",
+        {review ? (
+          <>
+            {transactionId !== undefined && (
+              <div className="home-card tax-transaction">
+                <div>
+                  <strong>{transaction ? statementParty(transaction.description, transaction.counterparty) : t("Transaction unavailable")}</strong>
+                  {transaction && <p>{formatDay(transaction.date)} · {formatCurrency(transaction.amountMinor, transaction.currencyCode)}</p>}
+                </div>
+                <button className="button small secondary" onClick={() => setScope("all")}>
+                  {t("Show all review records")}
+                </button>
+              </div>
             )}
-          </WorkspaceLink>
-        ))}
-        {!supported ? (
-          <p className="tax-notice">
-            <TriangleAlert size={18} aria-hidden />
-            {t(
-              "Calculations are only available for {year}. Review records for other years separately.",
-              { year: rules2026.year },
-            )}
-          </p>
+            <ReviewList
+              invoices={transactionId === undefined && (supported || allYears) ? report.invoiceChecks : 0}
+              invoiceHref={invoiceHref}
+              items={items}
+              open={open}
+              groupId={fragment}
+            />
+          </>
         ) : (
           <>
-            <div className="tax-caption">
-              <p>
-                {t("Estimates from confirmed records across all accounts.")}
+            {data.ledger.adjustments?.map((a) => (
+              <WorkspaceLink
+                className="tax-notice"
+                key={a.id}
+                href={
+                  "/invoices/" +
+                  encodeURIComponent(a.originalId) +
+                  "#adjust-" +
+                  a.id
+                }
+              >
+                {a.number} · {a.originalNumber} · {a.date} ·{" "}
+                {t(
+                  "Review the original and adjustment periods separately. No automatic VAT correction.",
+                )}
+              </WorkspaceLink>
+            ))}
+            {!supported ? (
+              <p className="tax-notice">
+                <TriangleAlert size={18} aria-hidden />
+                {t(
+                  "Calculations are only available for {year}. Review records for other years separately.",
+                  { year: rules2026.year },
+                )}{" "}
+                {!!relevant.length && <WorkspaceLink href={reviewHref}><ReviewCount count={relevant.length} /></WorkspaceLink>}
               </p>
-              {report.incomplete && (
-                <div className="tax-notice">
-                  <TriangleAlert size={17} aria-hidden />
-                  <span>
-                    {t("Totals are incomplete.")}{" "}
-                    {!!relevant.length && (
-                      <a
-                        href="#review"
-                        onClick={(event) => {
-                          event.preventDefault();
-                          setAllYears(false);
-                          requestAnimationFrame(() => {
-                            const review = document.getElementById("review");
-                            const first = review?.querySelector("details");
-                            if (first) first.open = true;
-                            review?.focus({ preventScroll: true });
-                            review?.scrollIntoView();
-                          });
-                        }}
-                      >
-                        <ReviewCount count={relevant.length} />.
-                      </a>
-                    )}
-                    {unmatchedSales && !relevant.length && (
-                      <>
-                        {" "}
-                        <InvoiceCheck count={report.invoiceChecks} />{" "}
-                        <WorkspaceLink href={invoiceHref}>
-                          {t("View invoices")}
-                        </WorkspaceLink>
-                      </>
-                    )}
-                  </span>
+            ) : (
+              <>
+                <div className="tax-caption">
+                  <p>
+                    {t("Estimates from confirmed records across all accounts.")}
+                  </p>
+                  {report.incomplete && (
+                    <div className="tax-notice">
+                      <TriangleAlert size={17} aria-hidden />
+                      <span>
+                        {t("Totals are incomplete.")}{" "}
+                        {!!relevant.length && (
+                          <WorkspaceLink href={reviewHref}>
+                            <ReviewCount count={relevant.length} />.
+                          </WorkspaceLink>
+                        )}
+                        {unmatchedSales && (
+                          <>
+                            {" "}
+                            <InvoiceCheck count={report.invoiceChecks} />{" "}
+                            <WorkspaceLink href={invoiceHref}>
+                              {t("View invoices")}
+                            </WorkspaceLink>
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )}
+                  {data.status === "NOT_SET" && (
+                    <p>
+                      <WorkspaceLink href={profilePaths.tax}>
+                        {t("Set your VAT status in your business profile.")}
+                      </WorkspaceLink>
+                    </p>
+                  )}
                 </div>
-              )}
-              {data.status === "NOT_SET" && (
-                <p>
-                  <WorkspaceLink href={profilePaths.tax}>
-                    {t("Set your VAT status in your business profile.")}
-                  </WorkspaceLink>
-                </p>
-              )}
-            </div>
-            <TaxCard form="EÜR" fields={income.fields} open={open}>
-              <dl className="tax-figures">
-                <Figure
-                  label={"Business profit"}
-                  value={income.totals?.profit}
-                />
-              </dl>
-              {income.totals && (
-                <details className="tax-arithmetic">
-                  <summary>{t("Income and expenses")}</summary>
+                <TaxCard form="EÜR" fields={income.fields} open={open}>
                   <dl className="tax-figures">
                     <Figure
-                      label={"Total business income"}
-                      value={income.totals?.income}
-                    />
-                    <Figure
-                      label={"Total deductible expenses"}
-                      value={income.totals?.expenses}
+                      label={"Business profit"}
+                      value={income.totals?.profit}
                     />
                   </dl>
-                </details>
-              )}
-              {!income.totals && (
-                <p>
-                  {t("No confirmed business income or expenses for this year.")}
-                </p>
-              )}
-            </TaxCard>
-            {report.period && (
-              <TaxCard
-                form="UStVA"
-                fields={report.period.fields}
-                vat={report.period.totals}
-                open={open}
-                selector={<Period value={period} choose={choose} />}
-              >
-                <PeriodFigures period={report.period} />
-              </TaxCard>
-            )}
-            {annual && (
-              <TaxCard
-                form="USt 2 A"
-                fields={annual.fields}
-                vat={annual.totals}
-                open={open}
-              >
-                <AnnualFigures report={report} />
-              </TaxCard>
+                  {income.totals && (
+                    <details className="tax-arithmetic">
+                      <summary>{t("Income and expenses")}</summary>
+                      <dl className="tax-figures">
+                        <Figure
+                          label={"Total business income"}
+                          value={income.totals?.income}
+                        />
+                        <Figure
+                          label={"Total deductible expenses"}
+                          value={income.totals?.expenses}
+                        />
+                      </dl>
+                    </details>
+                  )}
+                  {!income.totals && (
+                    <p>
+                      {t("No confirmed business income or expenses for this year.")}
+                    </p>
+                  )}
+                </TaxCard>
+                {report.period && (
+                  <TaxCard
+                    form="UStVA"
+                    fields={report.period.fields}
+                    vat={report.period.totals}
+                    open={open}
+                    selector={<Period value={period} choose={choose} />}
+                  >
+                    <PeriodFigures period={report.period} />
+                  </TaxCard>
+                )}
+                {annual && (
+                  <TaxCard
+                    form="USt 2 A"
+                    fields={annual.fields}
+                    vat={annual.totals}
+                    open={open}
+                  >
+                    <AnnualFigures report={report} />
+                  </TaxCard>
+                )}
+              </>
             )}
           </>
         )}
-        <ReviewList
-          invoices={supported || allYears ? report.invoiceChecks : 0}
-          invoiceHref={invoiceHref}
-          items={allYears ? pending : relevant}
-          open={open}
-          filter={
-            years.length > 1 && (
-              <label className="inline-check">
-                <input
-                  type="checkbox"
-                  checked={allYears}
-                  onChange={(ev) => setAllYears(ev.target.checked)}
-                />
-                {t("Show all years")}
-              </label>
-            )
-          }
-        />
       </div>
       {dialog}
       {feedback}
