@@ -291,7 +291,7 @@ async function main() {
         if (process.env.BANK_TEST_CORE)
           await checkCore(page, locale, routeTo, snapshot);
         else if (process.env.BANK_TEST_DRAWERS)
-          await checkDrawers(page, locale, narrow, failNextSave);
+          await checkDrawers(page, locale, narrow, failNextSave, snapshot);
         else if (process.env.BANK_TEST_SPLITS)
           await checkSplits(page, locale, narrow, snapshot, routeTo, conflict);
         else

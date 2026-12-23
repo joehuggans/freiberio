@@ -121,6 +121,7 @@ const allocationSchema = z.strictObject({
 });
 export const matchSchema = z.strictObject({
   id,
+  created: z.enum(["expense", "payment"]).optional(),
   paymentId: id,
   bankId: id,
   amount: positive,
@@ -346,6 +347,13 @@ export function indexLedger(b: Ledger) {
 export function draftOf(b: Ledger, e: Expense) {
   return indexLedger(b).draft(e);
 }
+// Only the original match may remove records created by the bank workflow.
+export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankMatch) {
+  const removePayment = !!match.created && payment.links.length === 1 && match.amount === payment.amount;
+  const deleteExpense = removePayment && match.created === "expense" && d.payments.length === 1;
+  return { removePayment, deleteExpense };
+}
+
 export function receiptOptional(e: Expense) {
   return e.items.length > 0 && e.items.every((item) => item.category === "homeRent");
 }

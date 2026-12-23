@@ -2,6 +2,8 @@
 import type { BankTransaction } from "@/lib/bank";
 import {
   indexLedger,
+  expenseMatchUndo,
+  progress,
   invoiceBalances,
   type Finance,
   type SalesInvoice,
@@ -23,22 +25,26 @@ export function ExpenseUnlink({
   actions,
   matchId,
 }: Props & { matchId: string }) {
-  const { t } = useLanguage();
+  const { t, formatRate, formatDay } = useLanguage();
   const b = data.ledger;
   const index = indexLedger(b);
   const match = b.matches.find((m) => m.id === matchId && m.bankId === row.id);
   const allocation = match && index.targets.get(match.paymentId);
   const expense = b.expenses.find((e) => e.id === allocation?.target);
-  const payment =
-    expense &&
-    index.draft(expense).payments.find((p) => p.id === match?.paymentId);
-  if (!match || !expense || !payment)
+  const draft = expense && index.draft(expense);
+  const payment = draft?.payments.find((p) => p.id === match?.paymentId);
+  if (!match || !expense || !draft || !payment)
     return (
       <p role="alert">
         {t("This transaction changed. Reopen it and try again.")}
       </p>
     );
-  const save = (choice: "keep" | "remove") =>
+  const plan = expenseMatchUndo(draft, payment, match);
+  const remaining = plan.removePayment
+    ? draft.payments.filter((p) => p.id !== payment.id)
+    : draft.payments;
+  const status = progress(remaining, expense.total).status;
+  const save = (choice: "undoMatch" | "deleteExpense") =>
     actions.save({
       action: "unlink",
       bankId: row.id,
@@ -47,10 +53,63 @@ export function ExpenseUnlink({
       payment: choice,
     });
   return (
-    <PaymentChoice
-      {...{ expense, payment, match, data, save }}
-      busy={actions.busy}
-    />
+    <div className="finance-stack unlink-choice">
+      <strong>
+        {expense.supplier} · {expense.reference && expense.reference + " · "}
+        {formatDay(expense.date)} · {formatRate(expense.total, expense.currency)}
+      </strong>
+      <p>
+        {t("Undoing this match frees {amount} on the bank transaction to classify again.", {
+          amount: formatRate(match.bankAmount, row.currencyCode),
+        })}
+      </p>
+      {plan.deleteExpense ? (
+        <>
+          <p>{t("You created this expense from the transaction. Delete the expense as well?")}</p>
+          {expense.documents.length > 0 && (
+            <p>{t("Deleting the expense removes access to its attached documents from Expenses.")}</p>
+          )}
+          {draft.assets.length > 0 && (
+            <p>{t("Deleting the expense also removes its assets from the asset register.")}</p>
+          )}
+          <button
+            type="button"
+            className="button danger"
+            disabled={actions.busy}
+            onClick={() => save("deleteExpense")}
+          >
+            {t("Undo classification and delete expense")}
+          </button>
+          <button
+            type="button"
+            className="button secondary"
+            disabled={actions.busy}
+            onClick={() => save("undoMatch")}
+          >
+            {t("Undo match and keep expense")}
+          </button>
+        </>
+      ) : (
+        <>
+          {match.created === "expense" && (
+            <p>{t("Other payments or allocations depend on this expense, so it will be kept.")}</p>
+          )}
+          <p>{t("The expense and its documents will stay in Expenses.")}</p>
+          <div className="finance-total">
+            <span>{t("Payment status after undo")}</span>
+            <strong>{t(status)}</strong>
+          </div>
+          <button
+            type="button"
+            className="button primary"
+            disabled={actions.busy}
+            onClick={() => save("undoMatch")}
+          >
+            {t("Undo match")}
+          </button>
+        </>
+      )}
+    </div>
   );
 }
 

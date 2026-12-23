@@ -591,6 +591,18 @@ export function Expenses({
                               >
                                 {t("Edit expense")}
                               </button>
+                              {d.payments.some((p) => p.method === "conversion") ? (
+                                <span>{t("Reverse the bank conversion to change this fee or its payment.")}</span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="expense-link"
+                                  disabled={actions.busy}
+                                  onClick={() => edit({ data, draft: d, section: "delete" })}
+                                >
+                                  {t("Delete expense")}
+                                </button>
+                              )}
                             </div>
                           )}
                         </article>

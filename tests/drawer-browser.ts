@@ -1,3 +1,6 @@
+import { goToSection } from "./workspace-navigation";
+import type { WorkspaceBackup } from "../src/lib/workspace-backup";
+import { bankBalances } from "../src/lib/ledger";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { type Locale, type Message, translator } from "../src/lib/i18n";
@@ -8,6 +11,7 @@ export async function checkDrawers(
   locale: Locale,
   narrow: boolean,
   failSave: () => void,
+  snapshot: () => Promise<WorkspaceBackup>,
 ) {
   const t = translator(locale);
   const row = page.getByRole("rowgroup", { name: "Cloud hosting" });
@@ -147,4 +151,42 @@ export async function checkDrawers(
   await drawer.locator(".rent-period-fields p").filter({hasText: "2026"}).waitFor();
   await button("Confirm for tax preview").click();
   await drawer.waitFor({state: "detached"});
+
+  // Reopen the saved expense from Bookkeeping and verify cancellation, deletion and undo.
+  await goToSection(page, "/expenses");
+  const bill = page.locator(".expense-row").filter({ hasText: "Cloud hosting" }).first();
+  await bill.locator(".expense-primary .expense-link").click();
+  await drawer.getByRole("button", { name: t("Delete expense"), exact: true }).click();
+  const confirmation = page.getByRole("dialog", { name: t("Delete expense?") });
+  await confirmation.getByText(t("These bank amounts will be available to classify again.")).waitFor();
+  await confirmation.getByRole("button", { name: t("Cancel") }).click();
+  await drawer.getByRole("button", { name: t("Close dialog") }).click();
+  await bill.locator(".expense-toggle").click();
+  await bill.getByRole("button", { name: t("Delete expense") }).click();
+  await confirmation.getByRole("button", { name: t("Delete expense"), exact: true }).click();
+  await bill.waitFor({ state: "detached" });
+  await button("Undo").click();
+  await bill.waitFor();
+
+  await goToSection(page, "/bank");
+  await trigger.click();
+  await row.getByRole("menuitem", { name: t("Undo classification"), exact: true }).click();
+  await drawer.getByRole("button", { name: t("Undo classification and delete expense") }).click();
+  await drawer.waitFor({ state: "detached" });
+  const after = await snapshot();
+  const cloud = after.transactions!.find((r) => r.description === "Cloud hosting")!;
+  assert.ok(cloud);
+  assert.equal(bankBalances(after.ledger!).get(cloud.id) ?? 0, 0);
+  assert.ok(!after.ledger!.expenses.some((expense) => expense.supplier === "Cloud hosting"));
+
+  const existing = page.getByRole("rowgroup", { name: "First debit" });
+  await existing.locator(".bank-action-toggle").click();
+  await existing.getByRole("menuitem", { name: t("Undo match"), exact: true }).click();
+  assert.equal(await drawer.getByRole("button", { name: t("Undo classification and delete expense") }).count(), 0);
+  await drawer.getByRole("button", { name: t("Undo match"), exact: true }).click();
+  await drawer.waitFor({ state: "detached" });
+  const unlinked = await snapshot();
+  assert.equal(unlinked.ledger!.expenses.length, after.ledger!.expenses.length);
+  assert.equal(unlinked.ledger!.matches.length, after.ledger!.matches.length - 1);
+
 }

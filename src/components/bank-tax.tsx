@@ -1307,7 +1307,10 @@ export function Classification({
       return t(directTypes[entry.kind]);
     if (mode === "link") return t("Link to an existing expense");
     if (mode === "invoice") return t("Match invoice");
-    if (mode === "unlink") return t("Unlink expense");
+    if (mode === "unlink") {
+      const share = shares.find(({ match }) => match.id === selected);
+      return t(share?.match.created === "expense" ? "Undo classification" : "Undo match");
+    }
     if (mode === "reverse") return t("Unlink payment");
     if (mode === "direct" && initial === "income")
       return t("Record business income");

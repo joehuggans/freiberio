@@ -123,6 +123,7 @@ export function categorisationWorkspace(paper?: Receipt, hosting?: Receipt) {
     post({
       action: "expense",
       expense,
+      bankId: parts.length === 1 ? bank(parts[0][0]) : undefined,
       payments: [payment],
       assets: [],
       documents: receipt ? [receipt] : [],

@@ -75,12 +75,11 @@ An amount marked as personal can finish the bank allocation while still awaiting
 
 ### Correcting matches
 
-Expand a split debit and choose **Unlink expense** on the individual allocation. Both options retain the bill and its documents.
+In Bank, choose **Undo classification** for an expense created from the transaction. The drawer names the expense and lets you delete it or keep it in Expenses. It warns before deleting an expense with attached receipts or assets. Additional payments or allocations keep the expense in place. On a split debit each action releases only the selected share.
 
-- **Keep expense as paid** preserves the payment date, amount and existing tax confirmation when the facts are unchanged. Only the selected share becomes unmatched.
-- **Remove recorded payment** removes the entire selected payment and reopens tax review. If another transaction still uses the payment, release the other links first.
+From **Expenses**, open an expense or expand its row and choose **Delete expense**. Check the supplier, date, total, and any bank amounts that will become available to classify again, then confirm. Deleting removes its recorded payments, assets and tax preview entries. The change history and uploaded originals remain in the workspace. The immediate **Undo** restores the expense and its links. Conversion fees belong to the associated bank conversion and can be removed by reversing that conversion.
 
-For example, unlinking a EUR 23.80 domain registration from a EUR 95.20 debit leaves EUR 71.40 allocated to hosting. The domain registration remains paid with the first choice and becomes unpaid with the second if there are no other payments.
+For an existing expense, choose **Undo match**. The drawer shows the resulting payment status. A payment recorded by the match is removed if it was fully covered by that match. An independently recorded or shared payment stays. Older matches without a recorded origin keep the expense and its recorded payment.
 
 An invoice row links to the issued document. **Edit payment details** opens the receipt and tax review. **Unlink payment** previews the selected payment, conversion, exchange difference, fee and affected transfers. Unlinking releases the corresponding bank credit and leaves other payments in place. Match it again to correct the bank rate or fee.
 

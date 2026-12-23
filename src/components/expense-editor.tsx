@@ -80,7 +80,7 @@ function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
     standalone,
   };
 }
-export type ExpenseSection = "receipt" | "payment" | "review";
+export type ExpenseSection = "receipt" | "payment" | "review" | "delete";
 export function ExpenseEditor({
   section,
   data,
@@ -106,6 +106,7 @@ export function ExpenseEditor({
     number,
   } = useLanguage();
   const [d, change] = useState(initial);
+  const [deleting, setDeleting] = useState(section === "delete");
   // A basis switch changes the display only. Preserve the authoritative amount
   // (even when no whole-cent net amount can reproduce the original gross).
   const [basis, setBasis] = useState<Record<string, boolean>>({});
@@ -452,7 +453,7 @@ export function ExpenseEditor({
     if (target) revealField(target);
   };
   useEffect(() => {
-    if (!section) return;
+    if (!section || section === "delete") return;
     const form = document.getElementById(formId);
     const target =
       form?.querySelector<HTMLElement>(
@@ -497,12 +498,55 @@ export function ExpenseEditor({
         return ".tax-impact summary";
     }
   }
+  if (deleting && saved && !preferred) {
+    const bill = saved.expense;
+    const matches = saved.payments.flatMap((p) => p.links);
+    const rows = new Map(data.rows.map((r) => [r.id, r]));
+    const back = () => {
+      if (actions.busy) return;
+      if (section === "delete") actions.close();
+      else setDeleting(false);
+    };
+    return (
+      <Dialog key="delete" title={t("Delete expense?")} onClose={back}>
+        <div className="finance-stack">
+          <strong>{bill.supplier} · {bill.reference && bill.reference + " · "}
+            {formatDay(bill.date)} · {formatRate(bill.total, bill.currency)}</strong>
+          <p>{t("This removes the expense from Expenses and from the tax preview.")}</p>
+          {saved.payments.length > 0 && <p>{t("Recorded payments to remove: {count}", { count: saved.payments.length })}</p>}
+          {matches.length > 0 && (
+            <div>
+              <p>{t("These bank amounts will be available to classify again.")}</p>
+              <ul>{matches.map((m) => {
+                const row = rows.get(m.bankId)!;
+                return <li key={m.id}>{formatDay(row.date)} · {row.description} · {formatRate(m.bankAmount, row.currencyCode)}</li>;
+              })}</ul>
+            </div>
+          )}
+          {bill.documents.length > 0 && <p>{t("Deleting the expense removes access to its attached documents from Expenses.")}</p>}
+          {saved.assets.length > 0 && <p>{t("Deleting the expense also removes its assets from the asset register.")}</p>}
+          {actions.error && <p role="alert">{errorText(actions.error)}</p>}
+          <div className="finance-actions">
+            <button type="button" className="button secondary" disabled={actions.busy} data-initial-focus onClick={back}>{t("Cancel")}</button>
+            <button type="button" className="button danger" disabled={actions.busy} onClick={() =>
+              actions.save({ action: "deleteExpense", id: bill.id, revision: b.revision })
+            }>{t("Delete expense")}</button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
   return (
     <Dialog
       drawer={actions.drawer}
       toolbar={
         <>
           {actions.toolbar}
+          {!preferred && saved && !fee && (
+            <button type="button" className="expense-link" disabled={actions.busy} onClick={() => setDeleting(true)}>
+              {t("Delete expense")}
+            </button>
+          )}
           {preferred && !actions.skip && !splitContext && (
             <div className="bank-draft-context">
               {preferred.description} · {preferred.account} ·{" "}

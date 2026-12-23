@@ -210,7 +210,7 @@ export function BankRow({
       />
       <Shortcut
         icon={Unlink}
-        label={t("Unlink expense")}
+        label={t(match.created === "expense" ? "Undo classification" : "Undo match")}
         disabled={actions.busy}
         onClick={open({ mode: "unlink", matchId: match.id })}
       />
@@ -367,7 +367,7 @@ export function BankRow({
         section,
       },
       {
-        label: t("Unlink expense"),
+        label: t(match.created === "expense" ? "Undo classification" : "Undo match"),
         run: open({ mode: "unlink", matchId: match.id }),
         section,
       },

@@ -1021,6 +1021,91 @@ test("Wolkenpost split keeps each bill, releases only the selected share and und
   }
 });
 
+test("only the creating bank match can delete its expense; undo restores the exact allocation", () => {
+  const b = start();
+  const bankId = b.transactions![0].id;
+  const d = example();
+  d.payments = [payment(11900, bankId)];
+  const created = bankWrite(b, { ...save(d), bankId }).backup;
+  const restored = parseWorkspaceBackup(structuredClone(created));
+  const match = restored.ledger!.matches[0];
+  assert.equal(match.created, "expense");
+  const undo = { action: "unlink", bankId, matchId: match.id, revision: 2, payment: "deleteExpense" };
+  const deleted = bankWrite(restored, undo);
+  assert.deepEqual(deleted.backup.transactions, b.transactions);
+  for (const key of ["expenses", "matches", "payments", "allocations"] as const)
+    assert.equal(deleted.backup.ledger![key].length, 0);
+  assert.deepEqual(bankWrite(deleted.backup, deleted.result.undo!).backup.ledger!.matches, [match]);
+  assert.throws(() => bankWrite(deleted.backup, undo));
+
+  // An old link has no reliable evidence of origin.
+  const legacy = structuredClone(restored);
+  delete legacy.ledger!.matches[0].created;
+  assert.throws(() => bankWrite(legacy, undo));
+  const legacyResult = bankWrite(legacy, { ...undo, payment: "undoMatch" }).backup.ledger!;
+  assert.equal(legacyResult.expenses.length, 1);
+  assert.equal(legacyResult.payments.length, 1);
+
+  const revised = draftOf(restored.ledger!, restored.ledger!.expenses[0]);
+  revised.expense.total += 2500;
+  revised.expense.items[0].amount += 2500;
+  revised.payments.push(payment(2500));
+  const shared = bankWrite(restored, { ...save(revised, 2), confirm: "review" }).backup;
+  assert.equal(shared.ledger!.matches[0].created, "expense");
+  assert.throws(() => bankWrite(shared, { ...undo, revision: 3 }));
+  const kept = bankWrite(shared, { ...undo, revision: 3, payment: "undoMatch" }).backup.ledger!;
+  assert.deepEqual(kept.payments.map((p) => p.amount), [2500]);
+  assert.equal(kept.expenses.length, 1);
+});
+
+test("undoing a match restores an existing bill's previous paid or unpaid status", () => {
+  for (const alreadyPaid of [false, true]) {
+    const b = start();
+    const bankId = b.transactions![0].id;
+    const d = example();
+    const p = payment(11900, bankId);
+    d.payments = alreadyPaid ? [{ ...p, links: [] }] : [];
+    const stored = bankWrite(b, { ...save(d), confirm: "review" }).backup;
+    p.links[0].created = "expense"; // The editor cannot grant deletion rights.
+    const linked = bankWrite(stored, { ...save({ ...d, payments: [p] }, 2), bankId }).backup;
+    const m = linked.ledger!.matches[0];
+    assert.equal(m.created, alreadyPaid ? undefined : "payment");
+    const undo = { action: "unlink", revision: 3, bankId, matchId: m.id };
+    assert.throws(() => bankWrite(linked, { ...undo, payment: "deleteExpense" }));
+    const result = bankWrite(linked, { ...undo, payment: "undoMatch" }).backup.ledger!;
+    assert.equal(result.expenses.length, 1);
+    assert.deepEqual(result.payments, stored.ledger!.payments);
+    assert.equal(result.matches.length, 0);
+    assert.equal(result.expenses[0].confirmed, alreadyPaid);
+  }
+});
+
+test("deleting an older expense releases its share, preserves the other bill and can be undone", () => {
+  const b = start();
+  const bankId = b.transactions![0].id;
+  function bill(amount: number) {
+    const d = example();
+    d.expense.total = d.expense.items[0].amount = amount;
+    d.payments = [payment(amount, bankId)];
+    return d;
+  }
+  const first = bill(7000);
+  const a = bankWrite(b, save(first)).backup;
+  const second = bill(4900);
+  const both = bankWrite(a, save(second, 2)).backup;
+  const req = { action: "deleteExpense", revision: 3, id: first.expense.id };
+  const removed = bankWrite(both, req);
+  const l = removed.backup.ledger!;
+  assert.deepEqual(removed.backup.transactions, both.transactions);
+  assert.deepEqual(l.expenses, [both.ledger!.expenses[1]]);
+  assert.deepEqual(draftOf(l, l.expenses[0]), draftOf(both.ledger!, l.expenses[0]));
+  assert.equal(bankBalances(l).get(bankId), 4900);
+  assert.throws(() => bankWrite(removed.backup, req));
+  const undone = bankWrite(removed.backup, removed.result.undo!).backup.ledger!;
+  for (const k of ["expenses", "matches", "payments", "allocations", "assets"] as const)
+    assert.deepEqual(undone[k], both.ledger![k]);
+});
+
 test("one payment spanning two debits cannot be removed through either editor", () => {
   const b = writeData(exampleBackup(), "/api/bank", {
     action: "import",

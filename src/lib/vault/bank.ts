@@ -15,6 +15,7 @@ import {
 } from "../bank";
 import {
   expenseSchema,
+  expenseMatchUndo,
   taxFacts,
   undoConflict,
   assetSchema,
@@ -98,6 +99,7 @@ const schema = z.discriminatedUnion("action", [
       )
       .length(2),
   }),
+  z.strictObject({ action: z.literal("deleteExpense"), id, revision }),
   z.strictObject({ action: z.literal("remove"), id, revision }),
   z.strictObject({ action: z.literal("undo"), token: id, revision }),
   z.strictObject({
@@ -110,7 +112,7 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("unlink"),
     bankId: id,
     matchId: id,
-    payment: z.enum(["keep", "remove"]),
+    payment: z.enum(["keep", "remove", "undoMatch", "deleteExpense"]),
     revision,
   }),
   z.strictObject({
@@ -221,6 +223,17 @@ function detach(b: Ledger, ids: Set<string>) {
   b.allocations = b.allocations.filter((a) => !ids.has(a.paymentId));
   b.matches = b.matches.filter((m) => !ids.has(m.paymentId));
 }
+function deleteExpense(b: Ledger, draft: Draft) {
+  const { expense, payments, assets } = draft;
+  if (b.conversions.some((c) => c.feeExpense === expense.id))
+    invalid("Reverse the bank conversion to change this fee or its payment.");
+  archive(b, expense.id, "deleteExpense", draft);
+  detach(b, new Set(payments.map((p) => p.id)));
+  const ids = new Set(assets.map((asset) => asset.id));
+  b.assets = b.assets.filter((asset) => !ids.has(asset.id));
+  b.expenses = b.expenses.filter((e) => e.id !== expense.id);
+}
+
 function confirm(d: Draft, feeValue?: number) {
   const reason = expensePreview(d, feeValue).reasons[0];
   if (reason) invalid(reason);
@@ -525,6 +538,12 @@ function applyChange(
             : "Classification updated.",
     };
   }
+  if (req.action === "deleteExpense") {
+    const expense = b.expenses.find((e) => e.id === req.id);
+    if (!expense) invalid("This transaction changed. Reopen it and try again.", 409);
+    deleteExpense(b, draftOf(b, expense));
+    return { ok: true, notice: "Expense deleted." };
+  }
   if (req.action === "unlink") {
     const link = b.matches.find(
       (m) => m.id === req.matchId && m.bankId === req.bankId,
@@ -537,8 +556,15 @@ function applyChange(
       invalid("This transaction changed. Reopen it and try again.", 409);
     const draft = draftOf(b, expense);
     const payment = draft.payments.find((p) => p.id === link.paymentId)!;
+    const plan = expenseMatchUndo(draft, payment, link);
+    if (req.payment === "deleteExpense" && !plan.deleteExpense)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    if (req.payment === "deleteExpense") {
+      deleteExpense(b, draft);
+      return { ok: true, releasedBank: req.bankId, notice: "Classification undone and expense deleted." };
+    }
     archive(b, expense.id, "unlink", draft);
-    if (req.payment === "remove") {
+    if (req.payment === "remove" || (req.payment === "undoMatch" && plan.removePayment)) {
       if (payment.links.length > 1)
         invalid(
           "Unlink the other bank transactions before removing this payment.",
@@ -556,7 +582,7 @@ function applyChange(
     return {
       ok: true,
       releasedBank: req.bankId,
-      notice: "Bank link removed. Payment retained.",
+      notice: req.payment === "undoMatch" ? "Match undone. Expense kept." : "Bank link removed. Payment retained.",
     };
   }
   if (req.action === "confirm") {
@@ -602,8 +628,21 @@ function applyChange(
       invalid("Invalid request.");
     b.documents.push(...req.documents);
     b.assets.push(...req.assets);
-    for (const p of req.payments)
+    const savedPayments = new Map(old?.payments.map((p) => [p.id, p]));
+    for (const p of req.payments) {
+      const prior = savedPayments.get(p.id);
+      const priorLinks = new Map(prior?.links.map((link) => [link.id, link]));
+      for (const link of p.links) {
+        const previousLink = priorLinks.get(link.id);
+        // Derive origin in the ledger. Editor submissions cannot promote a match.
+        delete link.created;
+        if (previousLink?.bankId === link.bankId && previousLink.created)
+          link.created = previousLink.created;
+        else if (!prior && req.bankId === link.bankId)
+          link.created = old ? "payment" : "expense";
+      }
       addPayment(b, e.id, "expense", p, index.targets.get(p.id)?.id);
+    }
     e.confirmed = false;
     e.rule = null;
     if (
@@ -682,7 +721,7 @@ function applyChange(
           currency: e.currency,
           amount,
           date: row.date,
-          links: [link],
+          links: [{ ...link, created: "payment" }],
         });
         e.confirmed = false;
         e.rule = null;
