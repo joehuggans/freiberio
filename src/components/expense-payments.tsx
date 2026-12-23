@@ -1,5 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
+import { CircleCheck } from "lucide-react";
 import {
   type AllocationIssue,
   type expenseAllocations,
@@ -97,7 +98,8 @@ export function Payments({
   set: (p: ExpensePayment[]) => void;
   preferred?: BankTransaction;
 }) {
-  const { t, formatRate, formatDay, dateLocale } = useLanguage();
+  const { t, formatRate, formatCurrency, formatDay, dateLocale } = useLanguage();
+  const [editing, setEditing] = useState(false);
   const [unlinking, unlink] = useState<string>();
   const [search, query] = useState(""),
     [linking, link] = useState<string | null>(null);
@@ -148,13 +150,66 @@ export function Payments({
   const payment = payments.length === 1 ? payments[0] : null;
   const firstBank =
     payment?.links.length === 1 ? rows.get(payment.links[0].bankId) : null;
-  const amounts = data.rows.filter((row) => allocated.has(row.id));
   const expand = allocations.invalid || !!linking || open > 0 || remaining > 0;
   useEffect(() => {
     if (expand && panel.current) panel.current.open = true;
   }, [expand]);
+  useEffect(() => {
+    if (editing && panel.current && !panel.current.contains(document.activeElement))
+      panel.current.querySelector("summary")?.focus();
+  }, [editing]);
+
+  // A paid bill may still share the debit with other expenses or a personal amount.
+  if (
+    !editing &&
+    !expand &&
+    !unlinking &&
+    payment?.method === "bank" &&
+    firstBank &&
+    payment.date === firstBank.date &&
+    payment.currency === firstBank.currencyCode &&
+    payment.amount === -firstBank.amountMinor &&
+    !firstBank.fee?.amount &&
+    (!firstBank.original || firstBank.original.currency === payment.currency)
+  ) {
+    return (
+      <section className="matched-payment">
+        <div className="finance-total">
+          <strong className="payment-status">
+            <CircleCheck size={16} aria-hidden />
+            {t("Paid")}
+          </strong>
+          <strong>{formatCurrency(payment.amount, payment.currency)}</strong>
+        </div>
+        <div>{firstBank.description}</div>
+        <div className="finance-total">
+          <small>
+            {firstBank.account} ·{" "}
+            {new Date(payment.date).toLocaleDateString(dateLocale, {
+              dateStyle: "medium",
+              timeZone: "UTC",
+            })}
+          </small>
+          <button
+            type="button"
+            className="expense-link"
+            onClick={() => setEditing(true)}
+          >
+            {t("Change payment")}
+          </button>
+        </div>
+      </section>
+    );
+  }
+  const amounts = data.rows.filter((row) => allocated.has(row.id));
   return (
-    <details className="expense-payments" ref={panel}>
+    <details
+      className="expense-payments"
+      ref={panel}
+      open
+      // Keep the editor mounted when typing a correction makes the amounts match.
+      onChangeCapture={() => setEditing(true)}
+    >
       <summary>
         {e.total ? t(status) : t("Payments")}
         {payment &&
@@ -326,28 +381,31 @@ export function Payments({
                       <button
                         type="button"
                         className="button secondary small"
-                        onClick={() =>
-                          unlink(unlinking === l.id ? undefined : l.id)
-                        }
+                        onClick={() => unlink(l.id)}
                       >
-                        {t(unlinking === l.id ? "Cancel" : "Unlink")}
+                        {t("Unlink")}
                       </button>
                     </div>
                     {unlinking === l.id && (
                       <PaymentChoice
-                        data={data}
                         payment={p}
-                        expense={e}
                         match={l}
-                        busy={false}
-                        save={(choice) => {
+                        row={row}
+                        onlyPayment={payments.length === 1}
+                        remaining={remaining}
+                        wasShared={allocations.sharedPayments.has(p.id)}
+                        onCancel={() => unlink(undefined)}
+                        onApply={(method) => {
                           unlink(undefined);
-                          if (choice === "remove")
+                          link(null);
+                          if (method === null) {
                             set(payments.filter((x) => x.id !== p.id));
-                          else
+                          } else {
                             update(p, {
+                              method,
                               links: p.links.filter((x) => x.id !== l.id),
                             });
+                          }
                         }}
                       />
                     )}
@@ -355,41 +413,35 @@ export function Payments({
                   </div>
                 );
               })}
-              <div className="finance-actions">
-                {p.method === "bank" && rest > 0 && (
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => link(p.id)}
-                  >
-                    {t("Link bank transaction")} · {m(rest)}
-                  </button>
-                )}
-                {!fee && (
-                  <button
-                    type="button"
-                    className="button small secondary"
-                    disabled={p.links.length > 1}
-                    onClick={() => {
-                      if (p.links.length) {
-                        unlink(p.links[0].id);
-                        return;
-                      }
-                      set(payments.filter((x) => x !== p));
-                      link(null);
-                    }}
-                  >
-                    {t("Remove payment")}
-                  </button>
-                )}
-                {p.links.length > 1 && (
-                  <small>
-                    {t(
-                      "Unlink the other bank transactions before removing this payment.",
-                    )}
-                  </small>
-                )}
-              </div>
+              {(rest > 0 || !p.links.length) && !fee && (
+                <div className="finance-actions">
+                  {p.method === "bank" && rest > 0 && (
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => link(p.id)}
+                    >
+                      {t("Link bank transaction")} · {m(rest)}
+                    </button>
+                  )}
+                  {!p.links.length && (
+                    allocations.sharedPayments.has(p.id) ? (
+                      <small>{t("Save the expense before removing this previously shared payment.")}</small>
+                    ) : (
+                      <button
+                        type="button"
+                        className="button small secondary"
+                        onClick={() => {
+                          set(payments.filter((x) => x !== p));
+                          link(null);
+                        }}
+                      >
+                        {t("Remove payment")}
+                      </button>
+                    )
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

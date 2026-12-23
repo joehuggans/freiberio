@@ -405,7 +405,11 @@ export function expenseAllocations(
   { expense, payments }: Draft,
 ) {
   const used = bankBalances(data.ledger);
-  for (const p of draftOf(data.ledger, expense).payments)
+  const savedPayments = draftOf(data.ledger, expense).payments;
+  const sharedPayments = new Set(
+    savedPayments.filter((p) => p.links.length > 1).map((p) => p.id),
+  );
+  for (const p of savedPayments)
     for (const l of p.links)
       used.set(l.bankId, (used.get(l.bankId) ?? 0) - l.bankAmount);
   const allocated = new Map<string, number>();
@@ -486,6 +490,7 @@ export function expenseAllocations(
     balance,
     paymentIssues,
     linkIssues,
+    sharedPayments,
     invalid: !!(paymentIssues.size || linkIssues.size),
   };
 }

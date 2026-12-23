@@ -480,7 +480,7 @@ export function ExpenseEditor({
         section === "receipt"
           ? "input[type=file]"
           : section === "payment"
-            ? ".expense-payments summary"
+            ? ".expense-payments summary, .matched-payment button"
             : ".expense-checks button",
       ) ?? form?.querySelector<HTMLElement>(".tax-dates summary, .tax-impact summary");
     if (target) revealField(target);

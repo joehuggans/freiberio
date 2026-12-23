@@ -667,12 +667,14 @@ async function main() {
       assert.ok(withFile.expenses[0].confirmed);
       assert.deepEqual(withFile.allocations, saved.ledger!.allocations);
       await edit.click();
-      await page.locator(".expense-payments summary").click();
+      await button(t("Change payment")).click();
       await page
         .locator(".finance-linked")
         .getByRole("button", { name: t("Unlink") })
         .click();
-      await button(t("Keep expense as paid")).click();
+      const unlink = page.getByRole("dialog", { name: t("Unlink bank transaction"), exact: true });
+      await unlink.getByRole("radio", { name: t("Keep as paid") }).check();
+      await unlink.getByRole("button", { name: t("Apply"), exact: true }).click();
       await button(t("Save changes")).click();
       await page
         .locator(".expense-row")
@@ -1150,7 +1152,7 @@ async function main() {
       await save(t("Complete tax review"));
       await routeTo("/expenses");
       await button("Split").click();
-      await modal.locator(".expense-payments summary").click();
+      await modal.locator(".expense-payments[open]").waitFor();
       const allocation = field(t("Allocated") + " · EUR");
       const previousRevision = stored.revision;
       assert.ok(await button(t("Done")).isEnabled());

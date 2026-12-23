@@ -1,4 +1,5 @@
 "use client";
+import { useId, useState } from "react";
 import type { BankTransaction } from "@/lib/bank";
 import {
   indexLedger,
@@ -10,11 +11,12 @@ import {
   type Conversion,
   type ExpensePayment,
   type BankMatch,
-  type Expense,
+  methods,
+  values,
 } from "@/lib/ledger";
 import { settlement, euros } from "@/lib/exchange";
 import { useLanguage } from "./language-provider";
-import { DrawerActions } from "./dialog";
+import { Dialog, DrawerActions } from "./dialog";
 import type { Actions } from "./finance-controls";
 
 type Props = { data: Finance; row: BankTransaction; actions: Actions };
@@ -113,95 +115,131 @@ export function ExpenseUnlink({
   );
 }
 
+type PaymentMethod = Exclude<ExpensePayment["method"], "conversion">;
+
 export function PaymentChoice({
-  expense,
   payment,
   match,
-  data,
-  save,
-  busy,
+  row,
+  onlyPayment,
+  remaining,
+  wasShared,
+  onCancel,
+  onApply,
 }: {
-  expense: Expense;
   payment: ExpensePayment;
   match: BankMatch;
-  data: Finance;
-  save: (choice: "keep" | "remove") => void;
-  busy: boolean;
+  row: BankTransaction;
+  onlyPayment: boolean;
+  remaining: number;
+  wasShared: boolean;
+  onCancel: () => void;
+  onApply: (method: PaymentMethod | null) => void;
 }) {
-  const { t, formatDay, formatRate } = useLanguage();
-  const rows = new Map(data.rows.map((r) => [r.id, r]));
-  const row = rows.get(match.bankId)!;
-  const others = payment.links.filter((m) => m.id !== match.id);
+  const { t, formatCurrency, formatDay } = useLanguage();
+  const group = useId();
+  const shared = payment.links.length > 1;
+  const [keep, setKeep] = useState(shared || wasShared);
+  const [method, setMethod] = useState<PaymentMethod>("bank");
+  const amount = formatCurrency(payment.amount, payment.currency);
   return (
-    <div className="finance-stack unlink-choice">
-      <strong>
-        {expense.supplier}
-        {expense.reference && " · " + expense.reference} · {t("Payment date")}{" "}
-        {formatDay(payment.date)} ·{" "}
-        {formatRate(payment.amount, payment.currency)}
-      </strong>
-      <div>
-        {t(
-          "This releases {amount} on {transaction}. The expense and its documents stay in your records.",
-          {
-            amount: formatRate(match.bankAmount, row.currencyCode),
-            transaction: row.description,
-          },
-        )}
-      </div>
-      <div className="finance-info">
-        <span>
-          {t(
-            "Keep the payment date and amount. {amount} becomes unmatched. Tax confirmation stays in place if the tax details are unchanged.",
-            { amount: formatRate(match.amount, payment.currency) },
-          )}
-        </span>
-        <button
-          type="button"
-          className="button primary"
-          disabled={busy}
-          onClick={() => save("keep")}
-        >
-          {t("Keep expense as paid")}
-        </button>
-      </div>
-      <div className="finance-info">
-        {others.length ? (
-          <>
-            <strong>
-              {t(
-                "Unlink the other bank transactions before removing this payment.",
-              )}
-            </strong>
-            {others.map((m) => {
-              const other = rows.get(m.bankId)!;
-              return (
-                <span key={m.id}>
-                  {other.description} · {other.account} ·{" "}
-                  {formatDay(other.date)} ·{" "}
-                  {formatRate(m.bankAmount, other.currencyCode)}
-                </span>
-              );
-            })}
-          </>
+    <Dialog
+      title={t("Unlink bank transaction")}
+      onClose={onCancel}
+      onKeyDown={(event) => {
+        // Enter on a radio must not submit the expense form behind the dialog.
+        if (event.key === "Enter" && event.target instanceof HTMLInputElement)
+          event.preventDefault();
+      }}
+    >
+      <div className="finance-stack payment-choice">
+        <div>
+          <strong>{row.description}</strong>
+          <div>{row.account} · {formatDay(row.date)}</div>
+        </div>
+        <div>
+          {match.bankAmount === -row.amountMinor
+            ? t("After saving, you can classify the {amount} bank transaction again.", {
+                amount: formatCurrency(match.bankAmount, row.currencyCode),
+              })
+            : t("After saving, you can classify {amount} of the {total} bank transaction again.", {
+                amount: formatCurrency(match.bankAmount, row.currencyCode),
+                total: formatCurrency(-row.amountMinor, row.currencyCode),
+              })}{" "}
+          {t("The expense and its documents will be kept.")}
+        </div>
+        {shared ? (
+          <div>
+            {t("Other transactions still cover part of this payment. Only this bank link will be removed.")}
+          </div>
         ) : (
-          <span>
-            {t(
-              "Remove the entire {amount} payment. The paid balance and tax entries will change. Confirm the expense again after review.",
-              { amount: formatRate(payment.amount, payment.currency) },
+          <>
+            {wasShared ? (
+              <div>{t("Save the expense before removing this previously shared payment.")}</div>
+            ) : (
+              <fieldset>
+                <legend>{t("What happens to the expense?")}</legend>
+                <label className="inline-check">
+                  <input
+                    type="radio"
+                    name={group}
+                    checked={!keep}
+                    data-initial-focus
+                    onChange={() => setKeep(false)}
+                  />
+                  {onlyPayment
+                    ? t("Mark as unpaid")
+                    : t("Reduce the amount paid by {amount}", { amount })}
+                </label>
+                <label className="inline-check">
+                  <input
+                    type="radio"
+                    name={group}
+                    checked={keep}
+                    onChange={() => setKeep(true)}
+                  />
+                  {t(remaining > 0 ? "Keep as partially paid" : "Keep as paid")}
+                </label>
+              </fieldset>
             )}
-          </span>
+            {keep ? (
+              <div className="finance-grid">
+                <label>
+                  {t("Payment method")}
+                  <select
+                    value={method}
+                    onChange={(ev) => setMethod(ev.target.value as PaymentMethod)}
+                  >
+                    {values(methods).filter((key) => key !== "conversion").map((key) => (
+                      <option key={key} value={key}>{t(methods[key])}</option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            ) : null}
+            <small role="status">
+              {keep
+                ? t("Keep the {amount} payment dated {date}.", { amount, date: formatDay(payment.date) })
+                : t("The outstanding balance will be {amount}.", {
+                    amount: formatCurrency(remaining + payment.amount, payment.currency),
+                  })}
+            </small>
+          </>
         )}
-        <button
-          type="button"
-          className="button danger"
-          disabled={busy || !!others.length}
-          onClick={() => save("remove")}
-        >
-          {t("Remove recorded payment")}
-        </button>
+        <div className="modal-footer">
+          <button type="button" className="button secondary" onClick={onCancel}>
+            {t("Cancel")}
+          </button>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => onApply(keep ? method : null)}
+          >
+            {t("Apply")}
+          </button>
+        </div>
       </div>
-    </div>
+    </Dialog>
   );
 }
 

@@ -108,7 +108,8 @@ export async function checkSplits(
   const revision = await check(7140, [open]);
   await menu("Edit expense");
   await button("Done").waitFor();
-  assert.equal(await dialog.locator(".expense-payments[open]").count(), 0);
+  await dialog.locator(".expense-payments[open]").waitFor();
+  assert.equal(await button("Change payment").count(), 0);
   await dialog
     .locator(".split-balance")
     .getByText(amount(2380), { exact: true })

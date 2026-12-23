@@ -4392,6 +4392,49 @@ html:has(.drawer[open]) {
 .proof-actions:has(details[open]) {
   grid-template-columns: minmax(0, 1fr);
 }
+.payment-choice {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.payment-choice legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.payment-choice .inline-check {
+  min-height: 40px;
+  cursor: pointer;
+}
+.payment-choice input[type="radio"] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.payment-choice .modal-footer {
+  margin-top: 0;
+  padding-top: 14px;
+}
+.matched-payment {
+  display: grid;
+  gap: 4px;
+  padding-block: 12px 8px;
+  font-size: 0.88rem;
+  border-top: 1px solid var(--line);
+}
+.matched-payment .payment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--positive);
+}
+.matched-payment small {
+  font-size: 0.82rem;
+}
+.matched-payment .expense-link {
+  min-height: 36px;
+  font-size: 0.84rem;
+}
 .expense-editor fieldset > details {
   border-top: 1px solid var(--line);
 }

@@ -1,5 +1,6 @@
 import { goToSection } from "./workspace-navigation";
 import type { WorkspaceBackup } from "../src/lib/workspace-backup";
+import { formatRate } from "../src/lib/billing";
 import { bankBalances } from "../src/lib/ledger";
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
@@ -124,6 +125,8 @@ export async function checkDrawers(
   const share = drawer.getByLabel(t("Business use of rent") + " %", { exact: true });
   assert.equal(await share.inputValue(), locale === "de" ? "100,00" : "100.00");
   await drawer.getByLabel(t("Full rent") + " · EUR").fill("1000");
+  await drawer.locator(".expense-payments[open]").waitFor();
+  assert.equal(await button("Change payment").count(), 0);
   await share.fill(locale === "de" ? "12,5" : "12.5");
   await share.blur();
   const breakdown = await drawer.locator(".item-breakdown").innerText();
@@ -151,7 +154,15 @@ export async function checkDrawers(
   await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
   await search.fill(t("Rent (home office as main workplace)"));
   await search.press("Enter");
-  await drawer.locator(".expense-payments summary").click();
+  const paid = drawer.locator(".matched-payment");
+  await paid.getByText(t("Paid"), { exact: true }).waitFor();
+  await paid.getByText("Cloud hosting", { exact: true }).waitFor();
+  assert.ok((await paid.innerText()).includes("Demo"));
+  assert.ok(await paid.evaluate((el) => el.scrollWidth <= el.clientWidth));
+  assert.equal(await drawer.getByLabel(t("Payment date"), { exact: true }).count(), 0);
+  await button("Change payment").click();
+  await drawer.locator(".expense-payments[open] summary:focus").waitFor();
+  await drawer.getByRole("button", { name: t("Unlink"), exact: true }).waitFor();
   await drawer.getByLabel(t("Payment date"), {exact: true}).fill("2026-01-01");
   const period = drawer.getByLabel(t("Rent period (month)"), {exact: true});
   const due = drawer.getByLabel(t("Rent due date"), {exact: true});
@@ -178,10 +189,91 @@ export async function checkDrawers(
   // Reopen the saved expense from Bookkeeping and verify cancellation, deletion and undo.
   await goToSection(page, "/expenses");
   const bill = page.locator(".expense-row").filter({ hasText: "Cloud hosting" }).first();
+  const choice = page.getByRole("dialog", { name: t("Unlink bank transaction"), exact: true });
+  const method = choice.getByRole("combobox", { name: t("Payment method"), exact: true });
+  const keep = choice.getByRole("radio", { name: t("Keep as paid"), exact: true });
+  const apply = choice.getByRole("button", { name: t("Apply"), exact: true });
+  const original = (await snapshot()).ledger!;
+  const expense = original.expenses.find((e) => e.supplier === "Cloud hosting")!;
+  const paymentId = original.allocations.find((a) => a.target === expense.id)!.paymentId;
+  const payment = original.payments.find((p) => p.id === paymentId)!;
+  for (const outcome of ["unpaid", "cash", "other", "bank"] as const) {
+    const revision = (await snapshot()).ledger!.revision;
+    await bill.locator(".expense-primary .expense-link").click();
+    await button("Unlink").click();
+    if (outcome === "unpaid") {
+      await choice.getByText(t("After saving, you can classify the {amount} bank transaction again.", {
+        amount: formatRate(5950, "EUR", locale, "symbol"),
+      })).waitFor();
+      await keep.check();
+      await method.selectOption("cash");
+      await choice.getByRole("button", { name: t("Cancel"), exact: true }).click();
+      await button("Unlink").click();
+    }
+    await choice.getByRole("group", { name: t("What happens to the expense?") }).waitFor();
+    const unpaid = choice.getByRole("radio", { name: t("Mark as unpaid") });
+    assert.ok(await unpaid.isChecked());
+    await unpaid.press("Enter");
+    assert.ok(await choice.isVisible());
+    assert.equal(await method.count(), 0);
+    if (outcome !== "unpaid") {
+      await keep.check();
+      assert.equal(await method.inputValue(), "bank");
+      await method.selectOption(outcome);
+    }
+    assert.ok(await choice.evaluate((el) => el.scrollWidth <= el.clientWidth));
+    await apply.click();
+    await choice.waitFor({ state: "detached" });
+    assert.equal((await snapshot()).ledger!.revision, revision);
+    await drawer.locator(".save-review").click();
+    await drawer.waitFor({ state: "detached" });
+    const saved = (await snapshot()).ledger!;
+    assert.deepEqual(saved.payments.find((p) => p.id === paymentId),
+      outcome === "unpaid" ? undefined : { ...payment, method: outcome });
+    assert.equal(saved.matches.some((m) => m.paymentId === paymentId), false);
+    assert.equal(saved.expenses.find((e) => e.id === expense.id)!.confirmed, outcome === "bank");
+    await button("Undo").click();
+    await page.locator(".finance-feedback").waitFor({ state: "hidden" });
+  }
+
+  // A split debit releases just the share linked to this expense.
+  const split = page.locator(".expense-row").filter({ hasText: "Wolkenpost" })
+    .filter({ hasText: formatRate(7140, "EUR", locale) });
+  await split.locator(".expense-primary .expense-link").click();
+  await button("Unlink").click();
+  await choice.getByText(t("After saving, you can classify {amount} of the {total} bank transaction again.", {
+    amount: formatRate(7140, "EUR", locale, "symbol"),
+    total: formatRate(9520, "EUR", locale, "symbol"),
+  })).waitFor();
+  await choice.getByRole("button", { name: t("Cancel"), exact: true }).click();
+  await drawer.getByRole("button", { name: t("Close dialog") }).click();
+  await drawer.waitFor({ state: "detached" });
+
+  // Removing just one of two links must leave the other bank match intact.
+  const twin = page.locator(".expense-row").filter({ hasText: "Twin" });
+  await twin.locator(".expense-primary .expense-link").click();
+  await button("Unlink").first().click();
+  await choice.waitFor();
+  assert.equal(await choice.getByRole("radio").count(), 0);
+  assert.equal(await method.count(), 0);
+  await apply.click();
+  await drawer.locator(".save-review").click();
+  await drawer.waitFor({ state: "detached" });
+  const partial = (await snapshot()).ledger!;
+  assert.equal(partial.matches.length, original.matches.length - 1);
+  const removed = original.matches.find((m) => !partial.matches.some((link) => link.id === m.id))!;
+  assert.ok(partial.matches.some((m) => m.paymentId === removed.paymentId));
+  assert.equal(partial.payments.find((p) => p.id === removed.paymentId)!.method, "bank");
+  await button("Undo").click();
+  await page.locator(".finance-feedback").waitFor({ state: "hidden" });
+
   await bill.locator(".expense-primary .expense-link").click();
   await drawer.waitFor();
   assert.equal(await guide.count(), 0);
   assert.equal(await drawer.locator(".finance-advanced, .tax-dates").count(), 0);
+  // The saved payment now has a different date from the bank transaction.
+  await drawer.locator(".expense-payments[open]").waitFor();
+  assert.equal(await paid.count(), 0);
   await drawer.getByRole("button", { name: t("Delete expense"), exact: true }).click();
   const confirmation = page.getByRole("dialog", { name: t("Delete expense?") });
   await confirmation.getByText(t("These bank amounts will be available to classify again.")).waitFor();
