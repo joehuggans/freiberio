@@ -1,6 +1,7 @@
 import type { WorkspaceBackup } from "./workspace-backup";
 import {
   bankBalances,
+  invoiceBalances,
   matchesStatement,
   conversionLeg,
   indexLedger,
@@ -21,6 +22,7 @@ import type { CurrencyCode } from "./billing";
 
 export function finance(data: WorkspaceBackup): Finance {
   return {
+    accounts: data.bankAccounts,
     ledger: data.ledger ?? emptyLedger(),
     rows: data.transactions ?? [],
     status: data.businessProfile?.vatStatus ?? "NOT_SET",
@@ -37,6 +39,7 @@ export function finance(data: WorkspaceBackup): Finance {
               currency: i.currencyCode as CurrencyCode,
               total: i.totalMinor!,
               date: i.issued.date,
+              due: i.issued.due,
               serviceDate: i.issued.to,
               status: i.issued.seller.vatStatus,
               lines: i.lines.map((l) => ({
@@ -83,7 +86,7 @@ export function validateLedger(data: Finance) {
     new Set(b.documents.map((a) => a.objectId)).size === b.documents.length &&
       new Set(b.documents.map((a) => a.digest)).size === b.documents.length,
   );
-  const invoicePaid = new Set<string>();
+  const balances = invoiceBalances(b);
   const assigned = new Map<string, number>(),
     linked = new Map<string, number>(),
     salePayments = new Set<string>();
@@ -95,16 +98,13 @@ export function validateLedger(data: Finance) {
       requireValid(expenses.get(a.target)?.currency === p.currency);
     else {
       const i = invoices.get(a.target);
-      // Current incoming workflow only accepts a complete issued invoice.
       requireValid(
         i &&
           i.currency === p.currency &&
-          i.total === a.amount &&
-          p.amount === i.total &&
-          !invoicePaid.has(i.id) &&
+          balances.balance(i.id, i.total).received <= i.total &&
+          p.amount === a.amount &&
           p.method === "bank",
       );
-      invoicePaid.add(i.id);
       salePayments.add(p.id);
     }
   }
@@ -122,11 +122,7 @@ export function validateLedger(data: Finance) {
     const m = links[0],
       r = transactions.get(m.bankId);
     requireValid(
-      r &&
-        r.amountMinor > 0 &&
-        m.amount === p.amount &&
-        m.bankAmount === r.amountMinor &&
-        c.rate === m.rate,
+      r && r.amountMinor > 0 && m.amount === p.amount && c.rate === m.rate,
     );
     const result = settlement(
       p.amount,
@@ -136,11 +132,24 @@ export function validateLedger(data: Finance) {
       c.fee,
       c.feeCurrency,
     );
-    requireValid(result.net === r.amountMinor);
+    requireValid(result.net === m.bankAmount);
     const invoice = invoices.get(index.targets.get(p.id)!.target)!;
-    requireValid(matchesStatement(r, invoice, c.fee, c.feeCurrency));
+    if (p.amount !== invoice.total || m.bankAmount !== r.amountMinor) {
+      requireValid(
+        p.currency === "EUR" &&
+          r.currencyCode === "EUR" &&
+          c.rate === "1" &&
+          !c.fee &&
+          !r.fee?.amount &&
+          !r.original &&
+          !c.valuations.length,
+      );
+    } else requireValid(matchesStatement(r, invoice, c.fee, c.feeCurrency));
     if (c.confirmed)
-      requireValid(!invoicePreview(invoice, p, c, r.currencyCode).reason);
+      requireValid(
+        !invoicePreview(invoice, p, c, r.currencyCode, balances.before(p.id))
+          .reason,
+      );
     requireValid(
       c.valuations.every(
         (v) =>

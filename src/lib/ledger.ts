@@ -1,3 +1,4 @@
+import { adjustmentSchema } from "./invoice-adjustment";
 import { z } from "zod";
 import { maxBankAmount, type BankTransaction } from "./bank";
 import {
@@ -187,6 +188,8 @@ export type BankSaveResult = {
   notice?: Message;
   ok?: boolean;
   imported?: number;
+  skipped?: number;
+  disputed?: number;
 };
 export const documentSchema = z.strictObject({
   id,
@@ -211,6 +214,7 @@ const historySchema = z.strictObject({
 });
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(100000);
 export const ledgerSchema = z.strictObject({
+  adjustments: list(adjustmentSchema).optional(),
   revision: z.int().nonnegative(),
   expenses: list(expenseSchema),
   assets: list(assetSchema),
@@ -235,7 +239,40 @@ export const emptyLedger = (): Ledger => ({
   documents: [],
   history: [],
 });
+// One payment per allocation keeps dates, tax review and unlinking independent.
+// A statement credit may fund several of these payments.
+export function invoiceBalances(ledger: Ledger | undefined) {
+  const reversals = new Set(
+    ledger?.adjustments
+      ?.filter((a) => a.kind !== "details")
+      .map((a) => a.originalId),
+  );
+  const totals = new Map<string, number>(),
+    offsets = new Map<string, number>();
+  for (const a of ledger?.allocations ?? []) {
+    if (a.kind !== "invoice") continue;
+    const before = totals.get(a.target) ?? 0;
+    offsets.set(a.paymentId, before);
+    totals.set(a.target, before + a.amount);
+  }
+  return {
+    before: (payment: string) => offsets.get(payment) ?? 0,
+    balance: (id: string, total: number) => {
+      const received = totals.get(id) ?? 0;
+      const cancelled = reversals.has(id);
+      const outstanding = cancelled ? 0 : total - received;
+      return {
+        received,
+        outstanding,
+        cancelled,
+        credit: cancelled ? received : 0,
+        paid: !cancelled && outstanding === 0,
+      };
+    },
+  };
+}
 export type SalesInvoice = {
+  due?: string;
   id: string;
   number: string;
   client: string;
@@ -248,6 +285,7 @@ export type SalesInvoice = {
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
 export type Finance = {
+  accounts?: import("./bank").BankAccount[];
   ledger: Ledger;
   vatFrequency: VatFrequency;
   rows: BankTransaction[];
@@ -550,4 +588,42 @@ export function newExpense(
     confirmed: false,
     rule: null,
   };
+}
+
+// A strong suggestion requires all three facts. Keep other available credits
+// selectable, including instalments and single-invoice conversions.
+export function invoiceCredits(data: Finance, id: string) {
+  const invoice = data.invoices.find((i) => i.id === id);
+  if (!invoice) return [];
+  const { outstanding } = invoiceBalances(data.ledger).balance(
+    id,
+    invoice.total,
+  );
+  if (outstanding <= 0) return [];
+  const used = bankBalances(data.ledger);
+  const normal = (s: string) => s.toLowerCase().trim().replace(/\s+/gu, " ");
+  // Issued numbers consist of alphanumeric segments and hyphens.
+  const reference = new RegExp(
+    "(?<![a-z0-9-])" + normal(invoice.number) + "(?![a-z0-9-])",
+  );
+  return data.rows
+    .flatMap((row) => {
+      const available = row.amountMinor - (used.get(row.id) ?? 0);
+      if (available <= 0) return [];
+      const text = normal(
+        [row.description, row.reference, row.counterparty].join(" "),
+      );
+      const suggested =
+        available === outstanding &&
+        row.currencyCode === invoice.currency &&
+        text.includes(normal(invoice.client)) &&
+        reference.test(text) &&
+        matchesStatement(row, invoice, 0, row.currencyCode);
+      return [{ row, available, suggested }];
+    })
+    .sort(
+      (a, b) =>
+        Number(b.suggested) - Number(a.suggested) ||
+        b.row.date.localeCompare(a.row.date),
+    );
 }

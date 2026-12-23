@@ -1,5 +1,12 @@
+import { billPairs } from "../bill-pairs";
 import { z } from "zod";
-import { previewImport, resolvedImport, statementRowSchema } from "../bank";
+import {
+  accountLookup,
+  accountKey,
+  previewImport,
+  resolvedImport,
+  statementRowSchema,
+} from "../bank";
 import {
   expenseSchema,
   taxFacts,
@@ -11,6 +18,7 @@ import {
   sameClassification,
   emptyLedger,
   bankBalances,
+  invoiceBalances,
   newExpense,
   documentSchema,
   draftOf,
@@ -40,6 +48,8 @@ const revision = z.int().nonnegative(),
 const schema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("import"),
+    revision: revision.optional(),
+    addAccount: z.boolean().optional(),
     rows: z.array(statementRowSchema).min(1).max(10000),
     expectedIndices: z.array(z.int().nonnegative()).min(1).max(10000),
     decisions: z
@@ -52,6 +62,20 @@ const schema = z.discriminatedUnion("action", [
       )
       .max(10000)
       .default([]),
+  }),
+  z.strictObject({
+    action: z.literal("bills"),
+    revision,
+    bankId: id,
+    parts: z
+      .array(
+        z.strictObject({
+          expenseId: id,
+          paymentId: id.nullable(),
+          amount: z.int().positive(),
+        }),
+      )
+      .length(2),
   }),
   z.strictObject({ action: z.literal("remove"), id, revision }),
   z.strictObject({ action: z.literal("undo"), token: id, revision }),
@@ -91,6 +115,19 @@ const schema = z.discriminatedUnion("action", [
     revision,
   }),
   z.strictObject({
+    action: z.literal("allocate"),
+    revision,
+    bankId: id,
+    replacePersonal: id.optional(),
+    date: z.iso.date(),
+    parts: z
+      .array(
+        z.strictObject({ invoiceId: z.string(), amount: z.int().positive() }),
+      )
+      .min(1)
+      .max(500),
+  }),
+  z.strictObject({
     action: z.literal("receipt"),
     bankId: id,
     replacePersonal: id.optional(),
@@ -120,7 +157,12 @@ const schema = z.discriminatedUnion("action", [
     valuations: z.array(valuationSchema).max(2),
     revision,
   }),
-  z.strictObject({ action: z.literal("reverse"), bankId: id, revision }),
+  z.strictObject({
+    action: z.literal("reverse"),
+    bankId: id,
+    paymentId: id.optional(),
+    revision,
+  }),
 ]);
 const uuid = () => crypto.randomUUID();
 function archive(b: Ledger, record: string, action: string, before: unknown) {
@@ -237,14 +279,17 @@ function applyChange(
 ): BankSaveResult {
   const rows = (data.transactions ??= []),
     b = data.ledger ?? emptyLedger();
-  if (req.action !== "import" && req.revision !== b.revision)
+  if (req.revision !== undefined && req.revision !== b.revision)
     invalid("This transaction changed. Reopen it and try again.", 409);
   data.transactions = rows;
   data.ledger = b;
-  data.version = 5;
+  if (data.version < 6) data.version = 6;
+  const accounts = (data.bankAccounts ??= []);
   b.revision++;
   if (
-    (req.action === "expense" || req.action === "receipt") &&
+    (req.action === "expense" ||
+      req.action === "receipt" ||
+      req.action === "allocate") &&
     req.replacePersonal
   ) {
     const old = b.classifications.find(
@@ -263,6 +308,36 @@ function applyChange(
     b.classifications = b.classifications.filter((c) => c !== old);
   }
   if (req.action === "import") {
+    const names = accountLookup(accounts);
+    const byId = new Map(accounts.map((a) => [a.id, a.name]));
+    const first = req.rows[0];
+    const targetId = first.accountId;
+    for (const row of req.rows) {
+      const key = accountKey(row.account);
+      if (
+        req.addAccount !== undefined &&
+        (row.account !== first.account || row.accountId !== targetId)
+      )
+        invalid("Choose the exact bank account.");
+      if (row.accountId) {
+        if (req.addAccount || byId.get(row.accountId) !== row.account)
+          invalid("Choose the exact bank account.");
+      } else {
+        const match = names.get(key);
+        if (
+          match === null ||
+          req.addAccount === false ||
+          (match && req.addAccount && row === first)
+        )
+          invalid("Choose the exact bank account.");
+        if (!match) {
+          const id = uuid();
+          names.set(key, id);
+          accounts.push({ id, name: row.account });
+        }
+        row.accountId = names.get(key)!;
+      }
+    }
     const freshIndices = resolvedImport(
       previewImport(rows, req.rows),
       req.decisions,
@@ -282,7 +357,11 @@ function applyChange(
       );
     for (const i of freshIndices)
       rows.push({ ...req.rows[i], id: uuid(), version: 1 });
-    return { imported: freshIndices.length };
+    return {
+      imported: freshIndices.length,
+      skipped: req.rows.length - freshIndices.length,
+      disputed: req.decisions.length,
+    };
   }
   if (req.action === "remove") {
     const index = rows.findIndex((r) => r.id === req.id);
@@ -459,6 +538,106 @@ function applyChange(
         return { ok: true, continueBank: split.id, revision: b.revision };
     }
   }
+  if (req.action === "bills") {
+    const row = rows.find((r) => r.id === req.bankId);
+    if (!row || row.amountMinor >= 0) invalid("Invalid request.");
+    const index = indexLedger(b);
+    const available = {
+      ...row,
+      amountMinor: row.amountMinor + (bankBalances(b).get(row.id) ?? 0),
+    };
+    const pair = billPairs(b.expenses.map(index.draft), available).find(
+      (pair) =>
+        pair.every(
+          (s, k) =>
+            s.expenseId === req.parts[k].expenseId &&
+            s.paymentId === req.parts[k].paymentId &&
+            s.amount === req.parts[k].amount,
+        ),
+    );
+    if (!pair)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    for (const share of pair) {
+      const e = b.expenses.find((e) => e.id === share.expenseId)!;
+      archive(b, e.id, "linkBills", index.draft(e));
+      const paymentId = share.paymentId ?? uuid(),
+        amount = share.amount;
+      const link = {
+        id: uuid(),
+        paymentId,
+        bankId: row.id,
+        amount,
+        bankAmount: amount,
+        rate: "1",
+      };
+      if (share.paymentId) b.matches.push(link);
+      else {
+        addPayment(b, e.id, "expense", {
+          id: paymentId,
+          method: "bank",
+          currency: e.currency,
+          amount,
+          date: row.date,
+          links: [link],
+        });
+        e.confirmed = false;
+        e.rule = null;
+      }
+    }
+    return { ok: true };
+  }
+  if (req.action === "allocate") {
+    const row = rows.find((r) => r.id === req.bankId);
+    if (!row || row.currencyCode !== "EUR" || row.fee?.amount || row.original)
+      invalid("Check payment amounts, document links and classifications.");
+    let remaining = row.amountMinor - (bankBalances(b).get(row.id) ?? 0);
+    const { balance } = invoiceBalances(b);
+    const invoices = new Map(finance(data).invoices.map((i) => [i.id, i]));
+    for (const { invoiceId, amount } of req.parts) {
+      const invoice = invoices.get(invoiceId);
+      if (
+        !invoice ||
+        invoice.currency !== "EUR" ||
+        amount > balance(invoiceId, invoice.total).outstanding ||
+        amount > remaining
+      )
+        invalid("Check payment amounts, document links and classifications.");
+      invoices.delete(invoiceId);
+      remaining -= amount;
+      const paymentId = uuid();
+      addPayment(b, invoiceId, "invoice", {
+        id: paymentId,
+        method: "bank",
+        currency: "EUR",
+        amount,
+        date: req.date,
+        links: [
+          {
+            id: uuid(),
+            paymentId,
+            bankId: row.id,
+            amount,
+            bankAmount: amount,
+            rate: "1",
+          },
+        ],
+      });
+      b.conversions.push({
+        id: uuid(),
+        paymentId,
+        feeExpense: null,
+        confirmed: false,
+        vatDate: null,
+        date: req.date,
+        rate: "1",
+        fee: 0,
+        feeCurrency: "EUR",
+        source: row.account,
+        valuations: [],
+      });
+    }
+    return { ok: true };
+  }
   if (req.action === "receipt") {
     const f = finance(data);
     const invoice = f.invoices.find((i) => i.id === req.invoiceId),
@@ -467,7 +646,8 @@ function applyChange(
       !invoice ||
       !row ||
       row.amountMinor <= 0 ||
-      b.allocations.some((a) => a.kind === "invoice" && a.target === invoice.id)
+      invoiceBalances(b).balance(invoice.id, invoice.total).outstanding !==
+        invoice.total
     )
       invalid("Choose an outstanding issued invoice.");
     const result = settlement(
@@ -561,7 +741,13 @@ function applyChange(
     c.valuations = req.valuations;
   }
   if (req.action === "reverse") {
-    const link = b.matches.find((m) => m.bankId === req.bankId);
+    const links = b.matches.filter(
+      (m) =>
+        m.bankId === req.bankId &&
+        (!req.paymentId || m.paymentId === req.paymentId),
+    );
+    if (links.length !== 1) invalid("Invalid request.");
+    const link = links[0];
     const c = b.conversions.find((a) => a.paymentId === link?.paymentId);
     if (!c) invalid("Invalid request.");
     const fee = b.expenses.find((e) => e.id === c.feeExpense);
@@ -578,6 +764,18 @@ function applyChange(
       payment: b.payments.find((p) => p.id === c.paymentId),
       fee: d,
     });
+    // Later instalments can acquire a different rounding cent after removal.
+    const pos = b.allocations.findIndex((a) => a.paymentId === c.paymentId);
+    const later = new Set(
+      b.allocations
+        .slice(pos + 1)
+        .filter(
+          (a) => a.kind === "invoice" && a.target === b.allocations[pos].target,
+        )
+        .map((a) => a.paymentId),
+    );
+    for (const sale of b.conversions)
+      if (later.has(sale.paymentId)) sale.confirmed = false;
     detach(b, new Set([c.paymentId, ...(d?.payments.map((p) => p.id) ?? [])]));
     b.expenses = b.expenses.filter((e) => e.id !== c.feeExpense);
     b.conversions = b.conversions.filter((x) => x.id !== c.id);

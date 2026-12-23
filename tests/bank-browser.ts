@@ -10,6 +10,7 @@ import { categorisationWorkspace } from "./fixtures/bank-categorisation";
 import { checkSplits } from "./split-browser";
 import { checkDrawers } from "./drawer-browser";
 import { checkCategorisation } from "./bank-categorisation-browser";
+import { coreWorkspace, checkCore } from "./core-browser";
 import { issuedWorkspace } from "./fixtures/issued-workspace";
 import { readFile } from "node:fs/promises";
 import { formatRate } from "../src/lib/billing";
@@ -55,6 +56,7 @@ async function main() {
       ["en", true],
     ] as const;
     const cases =
+      process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
       process.env.BANK_TEST_UX ||
       process.env.BANK_TEST_DRAWERS ||
@@ -64,6 +66,7 @@ async function main() {
           ? [false]
           : [false, true];
     for (const [locale, narrow, shortcuts] of runs
+      .filter(([, narrow]) => !process.env.BANK_TEST_LAYOUT || narrow)
       .slice(0, process.env.BANK_TEST_MATRIX ? 4 : 2)
       .filter(
         ([locale]) =>
@@ -97,14 +100,16 @@ async function main() {
       };
       const files = new Map<string, Buffer>();
       const ux = process.env.BANK_TEST_UX;
-      const backup = shortcuts
-        ? categorisationWorkspace(
-            ux ? await paperReceipt(key, meta, files) : undefined,
-            process.env.BANK_TEST_SPLITS
-              ? await paperReceipt(key, meta, files)
-              : undefined,
-          )
-        : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      const backup = process.env.BANK_TEST_CORE
+        ? coreWorkspace()
+        : shortcuts
+          ? categorisationWorkspace(
+              ux ? await paperReceipt(key, meta, files) : undefined,
+              process.env.BANK_TEST_SPLITS
+                ? await paperReceipt(key, meta, files)
+                : undefined,
+            )
+          : issuedWorkspace(["GBP", "GBP", "EUR"]);
       let stored = await encryptWorkspace(key, backup, meta);
       await context.route("**/api/vault", async (route) => {
         if (route.request().method() === "PUT") {
@@ -274,7 +279,9 @@ async function main() {
           });
           await page.evaluate(() => window.dispatchEvent(new Event("focus")));
         };
-        if (process.env.BANK_TEST_DRAWERS)
+        if (process.env.BANK_TEST_CORE)
+          await checkCore(page, locale, routeTo, snapshot);
+        else if (process.env.BANK_TEST_DRAWERS)
           await checkDrawers(page, locale, narrow, failNextSave);
         else if (process.env.BANK_TEST_SPLITS)
           await checkSplits(page, locale, narrow, snapshot, routeTo, conflict);
@@ -290,11 +297,15 @@ async function main() {
         assert.deepEqual(pageErrors, []);
         await context.close();
         console.log(
-          process.env.BANK_TEST_DRAWERS
-            ? "Drawer motion passed"
-            : process.env.BANK_TEST_SPLITS
-              ? "Bank splits passed"
-              : "Bank shortcuts passed",
+          process.env.BANK_TEST_CORE
+            ? "Core accounting passed"
+            : process.env.BANK_TEST_LAYOUT
+              ? "Bank layout passed"
+              : process.env.BANK_TEST_DRAWERS
+                ? "Drawer motion passed"
+                : process.env.BANK_TEST_SPLITS
+                  ? "Bank splits passed"
+                  : "Bank shortcuts passed",
           locale,
           narrow ? "mobile" : "desktop",
         );
@@ -309,7 +320,8 @@ async function main() {
             "Buchungstag;Text;Betrag;Währung;ID\n02.12.2026;Studio;1750,50;GBP;1\n03.12.2026;Software;-119,00;EUR;2",
           ),
         });
-        await page.getByLabel(t("Account name")).fill("Business");
+        if (await page.getByLabel(t("Account name")).count())
+          await page.getByLabel(t("Account name")).fill("Business");
         await page
           .getByRole("combobox", { name: t("Description"), exact: true })
           .selectOption("1");
@@ -324,15 +336,12 @@ async function main() {
       const invoiceNote = page.locator("a.invoice-check");
       await invoiceNote
         .getByText(
-          t(
-            "Check VAT timing for {count} invoices without a matched payment.",
-            { count: 3 },
-          ),
+          t("Check VAT timing for {count} outstanding invoices.", { count: 3 }),
           { exact: false },
         )
         .waitFor();
       await invoiceNote.click();
-      await page.waitForURL(origin + "/invoices");
+      await page.waitForURL(origin + "/invoices#invoice-checks");
       await routeTo("/expenses");
       await invoiceNote.waitFor();
       await routeTo("/bank");
@@ -341,6 +350,8 @@ async function main() {
         1,
       );
       await open();
+      await button(t("Cancel")).click();
+      await button(t("Keep editing")).click();
       await button(t("Edit mapping")).click();
       assert.equal(
         await page
@@ -522,6 +533,8 @@ async function main() {
       await routeTo("/bank");
       await software.waitFor();
       assert.equal(saved.transactions[0].amountMinor, 175050);
+      if (narrow)
+        await page.locator('[aria-controls="bank-filters bank-order"]').click();
       await page
         .getByLabel(t("Filter by category"))
         .selectOption("unclassified");
@@ -853,7 +866,8 @@ async function main() {
           ].join("\n"),
         ),
       });
-      await page.getByLabel(t("Account name")).fill("Business");
+      if (await page.getByLabel(t("Account name")).count())
+        await page.getByLabel(t("Account name")).fill("Business");
       await selectField(t("Description")).selectOption("1");
       await button(t("Review transactions")).click();
       await save(t("Import transactions"));

@@ -5,8 +5,9 @@ import {
   supported,
   type Field,
 } from "./accounting";
+import { invoicePath } from "./routes";
 import { parseInteractiveAmount } from "./bank";
-import type { Finance } from "./ledger";
+import { invoiceBalances, type Finance } from "./ledger";
 import { rules2026 as rules } from "./rules-2026";
 
 export type TaxFields = ReturnType<typeof summary>["fields"];
@@ -39,18 +40,22 @@ function vatTotals(entries: Field[], column: 0 | 1) {
   return { sales, reverse, input, net: sales + reverse - input };
 }
 
-export function invoiceCheckCount(data: Finance) {
-  const matched = new Set(
-    data.ledger.allocations
-      .filter((a) => a.kind === "invoice")
-      .map((a) => a.target),
-  );
+export function invoiceChecks(data: Finance) {
+  const { balance } = invoiceBalances(data.ledger);
   return data.invoices.filter(
     (i) =>
       i.status === "REGULAR" &&
       (supported(i.date) || supported(i.serviceDate)) &&
-      !matched.has(i.id),
-  ).length;
+      balance(i.id, i.total).outstanding > 0,
+  );
+}
+export function invoiceCheckCount(data: Finance) {
+  return invoiceChecks(data).length;
+}
+export function invoiceCheckPath(checks: Finance["invoices"]) {
+  return checks.length === 1
+    ? invoicePath(checks[0].id)
+    : "/invoices#invoice-checks";
 }
 
 export function taxOverview(data: Finance, period: string) {
@@ -69,8 +74,8 @@ export function taxOverview(data: Finance, period: string) {
     (sum, c) => (inVatPeriod(c.date, period) ? sum + c.amount : sum),
     0,
   );
-  const invoiceChecks = invoiceCheckCount(data);
-  const unmatchedSales = invoiceChecks > 0;
+  const checks = invoiceChecks(data);
+  const unmatchedSales = checks.length > 0;
   const showVat =
     data.status === "REGULAR" ||
     !!annual.length ||
@@ -80,13 +85,16 @@ export function taxOverview(data: Finance, period: string) {
         supported(e.vatDate ?? e.date) && e.items.some((i) => isReverse(i.vat)),
     );
   const incomplete =
-    unmatchedSales || pending.some((p) => p.years.includes(rules.year));
+    !!data.ledger.adjustments?.length ||
+    unmatchedSales ||
+    pending.some((p) => p.years.includes(rules.year));
 
   return {
     years: [...years].sort((a, b) => b - a),
     pending,
     incomplete,
-    invoiceChecks,
+    invoiceChecks: checks.length,
+    invoiceHref: invoiceCheckPath(checks),
     unmatchedSales,
     income: { fields: income, totals: businessTotals(income) },
     period:

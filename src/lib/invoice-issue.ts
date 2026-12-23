@@ -86,7 +86,11 @@ export const issuedSchema = reviewSchema.extend({
 export type Issued = z.infer<typeof issuedSchema>;
 type Profile = NonNullable<WorkspaceBackup["businessProfile"]>;
 type Customer = WorkspaceBackup["clients"][number];
-export type ReviewContext = { profile: Profile | null; customer: Customer };
+export type ReviewContext = {
+  finance?: import("./ledger").Finance;
+  profile: Profile | null;
+  customer: Customer;
+};
 type DocumentLines = Pick<DraftInvoice, "lines" | "totalMinor"> & {
   currencyCode: string;
 };

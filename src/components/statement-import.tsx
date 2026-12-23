@@ -10,6 +10,9 @@ import {
   type Statement,
 } from "@/lib/bank-csv";
 import {
+  accountKey,
+  accountLookup,
+  type BankAccount,
   previewImport,
   resolvedImport,
   type BankTransaction,
@@ -18,10 +21,12 @@ import {
 } from "@/lib/bank";
 import { currencyCodes } from "@/lib/billing";
 import { useLanguage } from "./language-provider";
-import { Dialog } from "./dialog";
+import { useUnsavedChanges } from "./navigation";
+import { Dialog, DrawerActions } from "./dialog";
 import type { BankActions } from "./bank";
 
 type Preview = ReturnType<typeof previewImport> & {
+  revision: number;
   rows: StatementRow[];
   saved: Map<string, BankTransaction>;
 };
@@ -164,15 +169,34 @@ export default function StatementImport({
   actions,
   transactions,
   accounts,
+  revision,
 }: {
   actions: BankActions;
   transactions: BankTransaction[];
-  accounts: string[];
+  accounts: BankAccount[];
+  revision: number;
 }) {
   const { t, errorText, dateLocale, formatRate } = useLanguage();
-  const [account, setAccount] = useState(
-    accounts.length === 1 ? accounts[0] : "",
+  const [selected, setSelected] = useState(
+    accounts.length === 1 ? accounts[0].id : accounts.length ? "" : "add",
   );
+  const [name, setName] = useState("");
+  const adding = selected === "add";
+  const account = adding
+    ? name.trim()
+    : (accounts.find((a) => a.id === selected)?.name ?? "");
+  const names = accountLookup(accounts);
+  const collisions = adding
+    ? accounts.filter((a) => accountKey(a.name) === accountKey(account))
+    : [];
+  const currencies = new Map<string, Set<string>>();
+  for (const row of transactions) {
+    const codes = currencies.get(row.accountId!) ?? new Set<string>();
+    codes.add(row.currencyCode);
+    currencies.set(row.accountId!, codes);
+  }
+  const accountLabel = ({ id, name }: BankAccount) =>
+    [name, id.slice(0, 8), ...(currencies.get(id) ?? [])].join(" · ");
   const [file, setFile] = useState<Statement>();
   const [mapping, setMapping] = useState<Mapping>();
   const [loading, setLoading] = useState(false);
@@ -186,6 +210,10 @@ export default function StatementImport({
   const resolved = preview && resolvedImport(preview, [...decisions.values()]);
   const indices = resolved ?? preview?.freshIndices ?? [];
   const [page, setPage] = useState(0);
+  useUnsavedChanges(
+    !!file && resolved?.length !== 0 && !actions.busy,
+    t("Discard unsaved changes?"),
+  );
   async function load(input?: File) {
     setError("");
     setBadRow(undefined);
@@ -206,7 +234,7 @@ export default function StatementImport({
     }
   }
   function review() {
-    if (!file || !mapping) return;
+    if (!file || !mapping || collisions.length) return;
     setBadRow(undefined);
     setError("");
     try {
@@ -217,7 +245,9 @@ export default function StatementImport({
       }
       setPage(0);
       setDecisions(new Map());
+      if (!adding) for (const row of result.rows) row.accountId = selected;
       setPreview({
+        revision,
         rows: result.rows,
         saved: new Map(transactions.map((r) => [r.id, r])),
         ...previewImport(transactions, result.rows),
@@ -257,11 +287,12 @@ export default function StatementImport({
   }
   return (
     <Dialog
-      wide
+      drawer={actions.drawer}
       title={t(preview ? "Review transactions" : "Import bank statement")}
       onClose={actions.close}
     >
       <form
+        id="statement-form"
         className="bank-form"
         onSubmit={(event) => {
           event.preventDefault();
@@ -269,6 +300,8 @@ export default function StatementImport({
           else if (resolved?.length)
             void actions.save({
               action: "import",
+              revision: preview.revision,
+              addAccount: adding,
               rows: preview.rows,
               expectedIndices: resolved,
               decisions: [...decisions.values()],
@@ -292,20 +325,58 @@ export default function StatementImport({
               />
             </label>
             <label>
-              {t("Account name")}
-              <input
+              {t("Bank account")}
+              <select
                 required
-                maxLength={100}
-                list="bank-accounts"
-                value={account}
-                onChange={(e) => setAccount(e.target.value)}
-              />
-              <datalist id="bank-accounts">
-                {accounts.map((name) => (
-                  <option key={name} value={name} />
+                value={selected}
+                onChange={(e) => setSelected(e.target.value)}
+              >
+                <option value="">{t("Select…")}</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {accountLabel(a)}
+                  </option>
                 ))}
-              </datalist>
+                <option value="add">{t("Add account")}</option>
+              </select>
             </label>
+            {adding && (
+              <label>
+                {t("Account name")}
+                <input
+                  required
+                  maxLength={100}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </label>
+            )}
+            {collisions.length > 0 && (
+              <div className="finance-stack">
+                <p role="alert">
+                  {t(
+                    "This account name is already in use. Select an existing account or enter a different name.",
+                  )}
+                </p>
+                {collisions.map((a) => (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    key={a.id}
+                    onClick={() => setSelected(a.id)}
+                  >
+                    {t("Use {account}", { account: accountLabel(a) })}
+                  </button>
+                ))}
+              </div>
+            )}
+            {[...names.values()].includes(null) && (
+              <p>
+                {t(
+                  "Similar legacy names remain separate. Check the account identifier before importing.",
+                )}
+              </p>
+            )}
           </div>
           {file && mapping && (
             <>
@@ -413,7 +484,27 @@ export default function StatementImport({
         {preview && (
           <>
             <div className="bank-detail">
-              <strong>{account}</strong>
+              <strong>
+                {account} · {adding ? t("Add account") : selected.slice(0, 8)} ·{" "}
+                {[...new Set(preview.rows.map((r) => r.currencyCode))].join(
+                  ", ",
+                )}
+              </strong>
+              {mapping && mapping.externalId < 0 && (
+                <span>{t("No ID column")}</span>
+              )}
+              <span>
+                {t("Disputed · {count}", {
+                  count: preview.possibleDuplicates.length,
+                })}
+              </span>
+              {!resolved && (
+                <span>
+                  {t("Duplicates skipped · {count}", {
+                    count: preview.skipped,
+                  })}
+                </span>
+              )}
               {resolved && (
                 <>
                   <span>
@@ -523,7 +614,7 @@ export default function StatementImport({
             {errorText(error || actions.error)}
           </p>
         )}
-        <div className="modal-footer">
+        <DrawerActions>
           {preview && (
             <button
               className="button small secondary"
@@ -544,7 +635,9 @@ export default function StatementImport({
           </button>
           <button
             className="button primary"
+            form="statement-form"
             disabled={
+              collisions.length > 0 ||
               !file ||
               !account.trim() ||
               actions.busy ||
@@ -553,7 +646,7 @@ export default function StatementImport({
           >
             {t(preview ? "Import transactions" : "Review transactions")}
           </button>
-        </div>
+        </DrawerActions>
       </form>
     </Dialog>
   );

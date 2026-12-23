@@ -12,7 +12,7 @@ import { parseInteractiveAmount } from "@/lib/bank";
 import { type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
 import { type Valuation, type Rates, rateSchema, euros } from "@/lib/exchange";
 import { useLanguage } from "./language-provider";
-import { Dialog, exitDrawer, type DrawerRef } from "./dialog";
+import { exitDrawer, type DrawerRef } from "./dialog";
 import { useNavigationGuard, useUnsavedChanges } from "./navigation";
 import type { Message } from "@/lib/i18n";
 import { undoConflict, type BankSaveResult } from "@/lib/ledger";
@@ -84,7 +84,6 @@ export function useFinance(
   refresh: () => Promise<void>,
   close: (saved?: BankSaveResult) => void,
 ) {
-  const { t } = useLanguage();
   const drawer = useRef<HTMLDialogElement>(null);
   const [pending, setPending] = useState<() => void>();
   const { hasChanges } = useNavigationGuard();
@@ -143,33 +142,13 @@ export function useFinance(
     clearError: () => setError(""),
     guard,
     dismiss,
-    discard: pending && (
-      <Dialog
-        title={t("Discard changes?")}
-        onClose={() => setPending(undefined)}
-      >
-        <div className="modal-footer">
-          <button
-            type="button"
-            className="button secondary"
-            data-initial-focus
-            onClick={() => setPending(undefined)}
-          >
-            {t("Keep editing")}
-          </button>
-          <button
-            type="button"
-            className="button danger"
-            onClick={() => {
-              setPending(undefined);
-              pending();
-            }}
-          >
-            {t("Discard changes")}
-          </button>
-        </div>
-      </Dialog>
-    ),
+    discard: pending && {
+      onKeep: () => setPending(undefined),
+      onDiscard: () => {
+        setPending(undefined);
+        pending();
+      },
+    },
     close() {
       dismiss(() => {
         setError("");

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { InvoicePayments } from "./invoice-payments";
+import { InvoiceAdjustments } from "./invoice-adjustments";
 import { Download, ArrowLeft } from "lucide-react";
 import { useLanguage } from "./language-provider";
 import type { DraftInvoice } from "@/lib/invoices";
@@ -76,11 +78,13 @@ export function InvoiceReview({
   context,
   onBack,
   onIssued,
+  onAdjusted,
 }: {
   invoice: DraftInvoice;
   context: ReviewContext;
   onBack: () => void;
   onIssued: (i: DraftInvoice) => void;
+  onAdjusted: (data: { invoice: DraftInvoice; context: ReviewContext }) => void;
 }) {
   const { locale, t, errorText, formatRate } = useLanguage();
   const issued = invoice.issued;
@@ -205,6 +209,31 @@ export function InvoiceReview({
                 : formatRate(invoice.totalMinor, invoice.currencyCode)}
             </strong>
           </div>
+          {issued && (
+            <InvoiceAdjustments
+              invoice={invoice}
+              context={context}
+              onAdjusted={onAdjusted}
+            />
+          )}
+          {issued && (
+            <p>
+              {t("Received amount")} ·{" "}
+              {formatRate(invoice.received ?? 0, invoice.currencyCode)} ·{" "}
+              {t("Outstanding")} ·{" "}
+              {formatRate(
+                invoice.outstanding ?? invoice.totalMinor!,
+                invoice.currencyCode,
+              )}
+            </p>
+          )}
+          {issued && context.finance && (
+            <InvoicePayments
+              data={context.finance}
+              invoice={invoice}
+              onChanged={onAdjusted}
+            />
+          )}
           {issued ? (
             <p>
               {t(

@@ -11,7 +11,7 @@ import {
   Upload,
   ListChecks,
 } from "lucide-react";
-import { BankRow } from "./bank-row";
+import { BankRow, type InvoicePayment } from "./bank-row";
 import { allocationIndex } from "./bank-split";
 import { currencyDigits } from "@/lib/billing";
 import { bankTotals } from "@/lib/bank";
@@ -40,11 +40,14 @@ export function Bank({
 }) {
   const { rows: transactions, ledger: b } = data;
   const { t, dateLocale, formatRate } = useLanguage();
+  const [receipt, setReceipt] =
+    useState<import("@/lib/ledger").BankSaveResult>();
   const [importing, setImporting] = useState(false);
   const { actions, dialog, feedback, openBank, startBatch } = useFinanceDialogs(
     data,
     refresh,
-    (saved) => {
+    (saved, result) => {
+      if (saved) setReceipt(result);
       if (saved && importing)
         change({ account: "", category: "", month: "", search: "" });
       setImporting(false);
@@ -60,10 +63,7 @@ export function Bank({
   const [sort, setSort] = useState("latest");
   const [expanded, setExpanded] = useState<string>();
   const [page, setPage] = useState(0);
-  const accounts = useMemo(
-    () => [...new Set(transactions?.map((row) => row.account))].sort(),
-    [transactions],
-  );
+  const accounts = data.accounts ?? [];
   const months = useMemo(
     () =>
       [...new Set(transactions?.map((row) => row.date.slice(0, 7)))]
@@ -113,12 +113,18 @@ export function Bank({
       b.matches.filter((m) => pending.has(m.paymentId)).map((m) => m.bankId),
     );
     const invoices = new Map(data.invoices.map((i) => [i.id, i]));
-    const salesByRow = new Map<string, Finance["invoices"][number]>();
+    const salesByRow = new Map<string, InvoicePayment[]>();
+    const payments = new Map(b.payments.map((p) => [p.id, p]));
     const feesByRow = new Map<string, Expense>();
     for (const match of b.matches) {
       const target = index.targets.get(match.paymentId)!;
       if (target.kind === "invoice") {
-        salesByRow.set(match.bankId, invoices.get(target.target)!);
+        const sales = salesByRow.get(match.bankId) ?? [];
+        sales.push({
+          invoice: invoices.get(target.target)!,
+          payment: payments.get(match.paymentId)!,
+        });
+        salesByRow.set(match.bankId, sales);
         const feeId = feeIds.get(match.paymentId);
         if (feeId) feesByRow.set(match.bankId, expenses.get(feeId)!);
       }
@@ -142,7 +148,7 @@ export function Bank({
           {
             label,
             direct: c,
-            invoice: salesByRow.get(row.id),
+            sales: salesByRow.get(row.id) ?? [],
             fee: feesByRow.get(row.id),
             links: linksByRow.get(row.id) ?? [],
             remaining,
@@ -182,7 +188,7 @@ export function Bank({
     return (transactions ?? [])
       .filter(
         (row) =>
-          (!filter.account || row.account === filter.account) &&
+          (!filter.account || row.accountId === filter.account) &&
           (!filter.category ||
             (filter.category === "missing"
               ? states.get(row.id)?.missing
@@ -214,8 +220,12 @@ export function Bank({
               row.counterparty ?? "",
               states.get(row.id)?.label ?? "",
               states.get(row.id)?.reference ?? "",
-              states.get(row.id)?.invoice?.number ?? "",
-              states.get(row.id)?.invoice?.client ?? "",
+              ...(states
+                .get(row.id)
+                ?.sales.flatMap(({ invoice }) => [
+                  invoice.number,
+                  invoice.client,
+                ]) ?? []),
               states.get(row.id)?.fee?.reference ?? "",
               states.get(row.id)?.fee?.supplier ?? "",
               ...states
@@ -244,6 +254,11 @@ export function Bank({
     () => rows.filter((row) => !states.get(row.id)?.amount).length,
     [rows, states],
   );
+  const [showTotals, toggleTotals] = useState(false);
+  const [showFilters, toggleFilters] = useState(false);
+  const active = [filter.account, filter.category, filter.month].filter(
+    Boolean,
+  ).length;
   const pageSize = 25;
   const currentPage = Math.min(
     page,
@@ -265,10 +280,19 @@ export function Bank({
   );
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading bank-heading">
         <h1>{t("Bank")}</h1>
         {!!transactions?.length && importButton}
       </div>
+      {receipt?.imported != null && (
+        <p role="status">
+          {t("Imported {added} · skipped {skipped} · disputed {disputed}", {
+            added: receipt.imported,
+            skipped: receipt.skipped!,
+            disputed: receipt.disputed!,
+          })}
+        </p>
+      )}
       <TaxNotice data={data} />
       {!transactions ? (
         <p role="status">{t("Loading…")}</p>
@@ -292,8 +316,30 @@ export function Bank({
           </small>
         </section>
       ) : (
-        <div className="bank-content">
-          <div className="bank-summary">
+        <div
+          className="bank-content bank-work"
+          data-filters={showFilters}
+          data-summary={showTotals}
+        >
+          <div className="bank-toggles">
+            <button
+              className="button secondary small"
+              aria-controls="bank-summary"
+              aria-expanded={showTotals}
+              onClick={() => toggleTotals(!showTotals)}
+            >
+              {t("Summary")}
+            </button>
+            <button
+              className="button secondary small"
+              aria-controls="bank-filters bank-order"
+              aria-expanded={showFilters}
+              onClick={() => toggleFilters(!showFilters)}
+            >
+              {t("Filters")} ({active})
+            </button>
+          </div>
+          <div id="bank-summary" className="bank-summary">
             {(["incoming", "outgoing"] as const).map((key) => {
               const Icon = key === "incoming" ? ArrowDownLeft : ArrowUpRight;
               return (
@@ -340,54 +386,58 @@ export function Bank({
                 value={filter.search}
                 onChange={(e) => change({ search: e.target.value })}
               />
-              <select
-                aria-label={t("Bank account")}
-                value={filter.account}
-                onChange={(e) => change({ account: e.target.value })}
-              >
-                <option value="">{t("All accounts")}</option>
-                {accounts.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-              <select
-                aria-label={t("Filter by category")}
-                value={filter.category}
-                onChange={(e) => change({ category: e.target.value })}
-              >
-                <option value="">{t("All categories")}</option>
-                <option value="review">{t("Awaiting tax review")}</option>
-                <option value="missing">{t("Missing evidence")}</option>
-                <option value="partial">{t("Partially allocated")}</option>
-                <option value="matched">{t("Fully matched")}</option>
-                <option value="unclassified">{t("Unclassified")}</option>
-                <option value="expense">{t("Business expense")}</option>
-                <option value="income">{t("Business income")}</option>
-                {values(directTypes).map((v) => (
-                  <option key={v} value={v}>
-                    {t(directTypes[v])}
-                  </option>
-                ))}
-              </select>
-              <select
-                aria-label={t("Booking month")}
-                value={filter.month}
-                onChange={(e) => change({ month: e.target.value })}
-              >
-                <option value="">{t("All months")}</option>
-                {months.map((month) => (
-                  <option value={month} key={month}>
-                    {new Date(month + "-01").toLocaleDateString(dateLocale, {
-                      timeZone: "UTC",
-                      month: "long",
-                      year: "numeric",
-                    })}
-                  </option>
-                ))}
-              </select>
+              <div id="bank-filters">
+                <select
+                  aria-label={t("Bank account")}
+                  value={filter.account}
+                  onChange={(e) => change({ account: e.target.value })}
+                >
+                  <option value="">{t("All accounts")}</option>
+                  {accounts.map(({ name, id }) => (
+                    <option key={id} value={id}>
+                      {name} · {id.slice(0, 8)}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("Filter by category")}
+                  value={filter.category}
+                  onChange={(e) => change({ category: e.target.value })}
+                >
+                  <option value="">{t("All categories")}</option>
+                  <option value="review">{t("Awaiting tax review")}</option>
+                  <option value="missing">{t("Missing evidence")}</option>
+                  <option value="partial">{t("Partially allocated")}</option>
+                  <option value="matched">{t("Fully matched")}</option>
+                  <option value="unclassified">{t("Unclassified")}</option>
+                  <option value="expense">{t("Business expense")}</option>
+                  <option value="income">{t("Business income")}</option>
+                  {values(directTypes).map((v) => (
+                    <option key={v} value={v}>
+                      {t(directTypes[v])}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t("Booking month")}
+                  value={filter.month}
+                  onChange={(e) => change({ month: e.target.value })}
+                >
+                  <option value="">{t("All months")}</option>
+                  {months.map((month) => (
+                    <option value={month} key={month}>
+                      {new Date(month + "-01").toLocaleDateString(dateLocale, {
+                        timeZone: "UTC",
+                        month: "long",
+                        year: "numeric",
+                      })}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="bank-tools finance-total">
-              <div className="finance-actions">
+              <div id="bank-order" className="finance-actions">
                 <select
                   aria-label={t("Sort by")}
                   value={sort}
@@ -419,7 +469,14 @@ export function Bank({
               {outstanding.length > 0 && (
                 <div className="finance-actions">
                   <small>
-                    {t("{count} outstanding", { count: outstanding.length })}
+                    {t(
+                      "{total} to finish · {open} unclassified, {partial} partial",
+                      {
+                        total: outstanding.length,
+                        open: unclassified,
+                        partial: outstanding.length - unclassified,
+                      },
+                    )}
                   </small>
                   <button
                     className="button small secondary"
@@ -523,6 +580,7 @@ export function Bank({
             actions={actions}
             transactions={transactions ?? []}
             accounts={accounts}
+            revision={b.revision}
           />
         </Suspense>
       )}

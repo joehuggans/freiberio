@@ -57,7 +57,7 @@ export async function readReceipt(file: Receipt) {
   return bytes;
 }
 export async function downloadReceipt(file: Receipt) {
-  const bytes=await readReceipt(file);
+  const bytes = await readReceipt(file);
   const a = document.createElement("a");
   const url = URL.createObjectURL(
     new Blob([bytes], { type: "application/octet-stream" }),
@@ -265,7 +265,13 @@ export async function workspaceRequest(
           );
         const restored = parseWorkspaceBackup(input.backup);
         const byId = new Map(restored.invoices.map((i) => [i.id, i]));
+        const adjustments = new Map(
+          restored.ledger?.adjustments?.map((a) => [a.id, a]),
+        );
         if (
+          original.backup.ledger?.adjustments?.some(
+            (a) => JSON.stringify(a) !== JSON.stringify(adjustments.get(a.id)),
+          ) ||
           original.backup.invoices.some(
             (i) =>
               i.issued && JSON.stringify(i) !== JSON.stringify(byId.get(i.id)),

@@ -79,3 +79,12 @@ The following cases are useful when extending [accounting tests](../tests/accoun
 Use distinctive fictional names, amounts, references, notes and files. In the isolated test environment verify that readable business content, filenames and documents stay out of server-bound payloads, logs, storage and diagnostic reports. Inventory required operational metadata separately. Check that the normal download path warns about readable files. Test account isolation with two fictional accounts using supported app interfaces.
 
 Save a workspace with attachments, lock it, reopen it and restore a portable encrypted backup into an empty disposable workspace. Compare normalised business records, relationships and original attachment bytes. Ignore randomised encryption output and export timestamps. Test wrong keys, damaged or missing files, cancelled restores, interrupted uploads and concurrent changes. Failures must leave the last valid workspace recoverable. Keep keys, traces and raw financial data out of reports.
+
+## Core accounting
+
+Run the following checks on the host against the local DDEV site.
+
+- `BANK_TEST_MATRIX=1 BANK_TEST_CORE=1 node --import tsx tests/bank-browser.ts` checks account name collisions and duplicate previews, unique and competing two-bill suggestions, partial and grouped receipts, selective unlink and Undo, invoice review from Taxes, and Back and Forward navigation. It tests correction dismissal and issuance, paid cancellation on desktop, replacement drafts on mobile, downloaded PDF text (requires Poppler’s `pdftotext`) and encrypted restore.
+- `BANK_TEST_MATRIX=1 BANK_TEST_SHORTCUTS=1 BANK_TEST_LAYOUT=1 node --import tsx tests/bank-browser.ts` measures the first complete mobile transaction in both languages and themes at normal and enlarged text sizes.
+
+Unit tests cover account upgrades, partial and grouped receipts, tax rounding, selective unlinking, stale changes, replacement drafts and encrypted backup round trips with receipts. The invoice tests check PDF generation and preservation of original content. They do not establish format compliance.

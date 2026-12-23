@@ -2,6 +2,7 @@
 import type { BankTransaction } from "@/lib/bank";
 import {
   indexLedger,
+  invoiceBalances,
   type Finance,
   type SalesInvoice,
   type Conversion,
@@ -146,16 +147,26 @@ export function PaymentChoice({
 }
 
 export function ReverseSale({
+  available,
   data,
   row,
   actions,
   invoice,
   conversion: c,
-}: Props & { invoice: SalesInvoice; conversion: Conversion }) {
-  const { t, formatDay, formatRate, dateLocale } = useLanguage();
+}: Props & {
+  invoice: SalesInvoice;
+  conversion: Conversion;
+  available: number;
+}) {
+  const { t, formatDay, formatRate, formatCurrency, dateLocale } =
+    useLanguage();
   const b = data.ledger;
   const payment = b.payments.find((p) => p.id === c.paymentId)!;
+  const released = b.matches.find(
+    (m) => m.bankId === row.id && m.paymentId === c.paymentId,
+  )!.bankAmount;
   const amount = formatRate(payment.amount, payment.currency);
+  const { cancelled } = invoiceBalances(b).balance(invoice.id, invoice.total);
   const related = new Set(
     b.classifications
       .filter((v) => v.conversionId === c.id)
@@ -164,7 +175,7 @@ export function ReverseSale({
   const cross = invoice.currency !== row.currencyCode;
   const income = c.valuations.find((v) => v.purpose === "income");
   const totals = settlement(
-    invoice.total,
+    payment.amount,
     invoice.currency,
     row.currencyCode,
     c.rate,
@@ -212,16 +223,35 @@ export function ReverseSale({
           </div>
         </>
       )}
-      <div className="finance-total">
-        <span>{t("Fee")}</span>
-        <strong>{formatRate(c.fee, c.feeCurrency)}</strong>
-      </div>
+      {c.fee > 0 && (
+        <div className="finance-total">
+          <span>{t("Fee")}</span>
+          <strong>{formatRate(c.fee, c.feeCurrency)}</strong>
+        </div>
+      )}
       <div>
-        {t(
-          "The issued invoice stays unchanged. {amount} becomes outstanding again. This releases the credit and removes the payment, its fee and related conversion links.",
-          { amount },
+        {cancelled
+          ? t(
+              "The invoice stays cancelled. The credit to resolve decreases by {amount}.",
+              { amount },
+            )
+          : t(
+              "The issued invoice stays unchanged. {amount} becomes outstanding again.",
+              { amount },
+            )}
+        {c.fee > 0 && <p>{t("The linked fee will also be removed.")}</p>}
+        {(cross || related.size > 0) && (
+          <p>
+            {t(
+              "This also removes the currency conversion and any related links.",
+            )}
+          </p>
         )}
       </div>
+      <strong role="status">
+        {t("Left after saving")} ·{" "}
+        {formatCurrency(available + released, row.currencyCode)}
+      </strong>
       {data.rows
         .filter((r) => related.has(r.id))
         .map((r) => (
@@ -238,12 +268,13 @@ export function ReverseSale({
           onClick={() =>
             actions.save({
               action: "reverse",
+              paymentId: c.paymentId,
               bankId: row.id,
               revision: b.revision,
             })
           }
         >
-          {t("Reverse payment and linked fee")}
+          {t(c.fee > 0 ? "Reverse payment and linked fee" : "Unlink payment")}
         </button>
       </DrawerActions>
     </section>

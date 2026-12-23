@@ -1,8 +1,8 @@
 import { ledgerSchema, emptyLedger } from "./ledger";
 import { finance, validateLedger } from "./ledger-validation";
-import { bankReference, bankTransactionSchema } from "./bank";
+import { accountSchema, bankReference, bankTransactionSchema } from "./bank";
 import { checkDocument, issuedSchema } from "./invoice-issue";
-import { numberingSchema, logoSchema } from "./invoice-number";
+import { invoiceNumber, numberingSchema, logoSchema } from "./invoice-number";
 import { z } from "zod";
 
 // This is a portable data format, not a database dump. Authentication records,
@@ -114,6 +114,7 @@ const invoiceSchema = z.strictObject({
   clientId: id,
   clientName: text(120),
   issued: issuedSchema.optional(),
+  replacementOf: id.optional(),
   title: text(200),
   currencyCode: currency,
   periodFrom: z.iso.date().nullable(),
@@ -130,7 +131,14 @@ const invoiceSchema = z.strictObject({
 
 export const workspaceBackupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(5)]),
+  version: z.union([
+    z.literal(1),
+    z.literal(2),
+    z.literal(5),
+    z.literal(6),
+    z.literal(7),
+  ]),
+  bankAccounts: z.array(accountSchema).max(100000).optional(),
   ledger: ledgerSchema.optional(),
   transactions: z.array(bankTransactionSchema).max(100_000).optional(),
   exportedAt: timestamp,
@@ -201,19 +209,35 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
   const clients = unique(data.clients);
   const projects = unique(data.projects);
   const entries = unique(data.entries);
-  unique(data.invoices);
+  const invoices = unique(data.invoices);
   requireValid(data.version >= 3 === !!data.transactions);
+  if (data.version === 5 && data.transactions) {
+    // Separate exact historic labels, including ambiguous spelling variants.
+    // Seed from the first row so reopening the same ciphertext is deterministic.
+    const ids = new Map<string, string>();
+    requireValid(!data.bankAccounts);
+    for (const row of data.transactions) {
+      requireValid(!row.accountId);
+      if (!ids.has(row.account)) ids.set(row.account, row.id);
+      row.accountId = ids.get(row.account);
+    }
+    data.bankAccounts = Array.from(ids, ([name, id]) => ({ name, id }));
+    data.version = 6;
+  }
+  requireValid(data.version >= 6 === !!data.bankAccounts);
+  const accounts = unique(data.bankAccounts ?? []);
   if (data.transactions) {
     unique(data.transactions);
     const refs = new Set<string>();
     for (const row of data.transactions) {
+      requireValid(row.accountId && accounts.has(row.accountId));
       if (!row.externalId) continue;
       const ref = bankReference(row);
       requireValid(!refs.has(ref));
       refs.add(ref);
     }
   }
-  requireValid((data.version === 5) === !!data.ledger);
+  requireValid(data.version >= 5 === !!data.ledger);
   if (data.ledger) validateLedger(finance(data));
   const lines = unique(data.invoices.flatMap((invoice) => invoice.lines));
   const numbering = data.businessProfile?.numbering;
@@ -242,6 +266,53 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
     numbers.add(doc.number);
     invoice.lines.forEach((l) => issuedLines.add(l.id));
   }
+  const adjustments = data.ledger?.adjustments;
+  requireValid((data.version === 7) === !!adjustments);
+  unique(adjustments ?? []);
+  const reversals = new Map<string, number>(),
+    addresses = new Map<string, string>();
+  for (const a of adjustments ?? []) {
+    const original = invoices.get(a.originalId);
+    const doc = original?.issued;
+    requireValid(
+      doc &&
+        original.version === a.version &&
+        a.originalNumber === doc.number &&
+        a.date >= doc.date &&
+        a.number === invoiceNumber(a.numbering, a.date) &&
+        numbering &&
+        a.numbering.next < numbering.next &&
+        a.numbering.next > doc.numbering.next &&
+        !numbers.has(a.number) &&
+        !sequences.has(a.numbering.next) &&
+        !reversals.has(a.originalId) &&
+        a.previous === (addresses.get(a.originalId) ?? doc.buyer.addressLine1),
+    );
+    if (a.kind === "details") {
+      requireValid(a.address && a.address !== a.previous);
+      addresses.set(a.originalId, a.address);
+    } else {
+      requireValid(!a.address);
+      reversals.set(a.originalId, a.kind === "replace" ? a.numbering.next : 0);
+    }
+    numbers.add(a.number);
+    sequences.add(a.numbering.next);
+  }
+  const replaced = new Set<string>();
+  for (const i of data.invoices)
+    if (i.replacementOf) {
+      const original = invoices.get(i.replacementOf);
+      const sequence = reversals.get(i.replacementOf);
+      requireValid(
+        sequence &&
+          original &&
+          i.clientId === original.clientId &&
+          i.currencyCode === original.currencyCode &&
+          !replaced.has(original.id) &&
+          (!i.issued || i.issued.numbering.next > sequence),
+      );
+      replaced.add(i.replacementOf);
+    }
   let running = 0;
   for (const project of projects.values())
     requireValid(clients.has(project.clientId));
@@ -304,6 +375,16 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
       new Set(invoice.lines.map((line) => line.position)).size ===
         invoice.lines.length,
     );
+    const reuse = invoice.replacementOf
+      ? new Map(
+          invoices
+            .get(invoice.replacementOf)!
+            .lines.flatMap((l) =>
+              l.sourceEntries.map((s) => [s.id, s] as const),
+            ),
+        )
+      : undefined;
+    const seen = new Set<string>();
     for (const line of invoice.lines) {
       requireValid(Number(line.quantity) > 0);
       if (line.sourceEntries.length) requireValid(line.unit === "HOUR");
@@ -317,6 +398,15 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
               ),
         );
       for (const source of line.sourceEntries) {
+        requireValid(!seen.has(source.id));
+        seen.add(source.id);
+        // Reused snapshots refer back to the original Billed reservation.
+        if (reuse?.has(source.id)) {
+          requireValid(
+            JSON.stringify(reuse.get(source.id)) === JSON.stringify(source),
+          );
+          continue;
+        }
         const entry = entries.get(source.id);
         const project = projects.get(source.projectId);
         requireValid(

@@ -46,3 +46,7 @@ The header on every unlocked page links to the encrypted download button. It pro
 New accounts require [workspace initialization](encryption.md#workspace-initialization) before restoration. Old database copies and logs can still contain pre-conversion plaintext.
 
 Format/crypto unit tests cover round trips, complete records, malformed links, wrong keys and tampering. Browser data/transport tests cover invoice rules and ciphertext-only saves. The local encryption integration suite covers mandatory new-account initialization, rejection of repeated setup, isolation, conflicting saves, recovery and closure of old plaintext endpoints. All fixtures are fictional and cleaned up. Independent security review is still required before release.
+
+## Accounts and invoice history
+
+On opening a version 5 ledger the browser upgrades to version 6. Each exact historic label gets a separate account seeded with its first transaction ID. Transaction IDs, original labels and links stay intact. Similar labels need review. New accounts use random IDs and reject names differing only in case or whitespace. Version 6 also supports multiple invoice allocations. Version 7 adds issued adjustment records and replacement references on first correction or cancellation. Restore checks the numbering sequence, original links and retained adjustments. The encrypted envelope stays at version 1. Keep original statements and PDF downloads.

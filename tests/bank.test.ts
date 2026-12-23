@@ -436,7 +436,7 @@ test("interactive amounts round-trip English and German pasted money without gue
 test("vault keeps transaction edits atomic, versioned and independent of invoice numbering", async () => {
   const empty = createEmptyWorkspace();
   const data = writeData(empty, "/api/bank", load([row])).backup;
-  assert.equal(data.version, 5);
+  assert.equal(data.version, 6);
   assert.equal(empty.transactions, undefined);
   assert.throws(() => writeData(data, "/api/bank", load([row])));
   const { id } = data.transactions![0];
@@ -508,7 +508,7 @@ test("vault keeps transaction edits atomic, versioned and independent of invoice
   const combined = writeData(v2, "/api/bank", load([row])).backup;
   assert.deepEqual(combined.invoices, v2.invoices);
   assert.deepEqual(combined.businessProfile, v2.businessProfile);
-  assert.equal(combined.version, 5);
+  assert.equal(combined.version, 6);
 });
 
 test("CSV fixtures preserve conversion facts and reject ambiguous original currency", () => {
@@ -551,4 +551,66 @@ test("CSV fixtures preserve conversion facts and reject ambiguous original curre
     ),
     [100000, -99500, -500],
   );
+});
+
+test("account IDs survive spelling changes and disambiguate legacy names", () => {
+  const debit = {
+    ...row,
+    account: "Studio EUR",
+    amountMinor: -14280,
+    externalId: "TEST-1023",
+  };
+  const data = writeData(
+    createEmptyWorkspace(),
+    "/api/bank",
+    load([debit]),
+  ).backup;
+  const alias = { ...debit, account: "studio  EUR" };
+  assert.equal(previewImport(data.transactions!, [alias]).skipped, 1);
+  assert.throws(() =>
+    writeData(data, "/api/bank", { ...load([alias]), addAccount: true }),
+  );
+  const accountId = data.bankAccounts![0].id;
+  data.bankAccounts![0].name = "Renamed";
+  assert.equal(
+    previewImport(data.transactions!, [
+      { ...debit, account: "Renamed", accountId },
+    ]).skipped,
+    1,
+  );
+  assert.throws(() =>
+    writeData(data, "/api/bank", {
+      ...load([{ ...debit, accountId }]),
+      addAccount: false,
+    }),
+  );
+  const second = writeData(data, "/api/bank", {
+    ...load([{ ...debit, account: "Other" }]),
+    addAccount: true,
+  }).backup;
+  const legacy = {
+    ...second,
+    version: 5,
+    bankAccounts: undefined,
+    transactions: second.transactions!.map(({ accountId, ...r }, i) => ({
+      ...r,
+      account: i ? alias.account : debit.account,
+    })),
+  };
+  const upgraded = parseWorkspaceBackup(legacy);
+  assert.equal(upgraded.bankAccounts?.length, 2);
+  assert.deepEqual(
+    upgraded.transactions?.map((r) => r.id),
+    second.transactions?.map((r) => r.id),
+  );
+  assert.throws(() => previewImport(upgraded.transactions!, [alias]));
+  assert.throws(() =>
+    writeData(second, "/api/bank", { ...load([row]), revision: 1 }),
+  );
+});
+test("duplicate candidate headers require an explicit mapping", () => {
+  const csv = readStatement(
+    "Date,Description,Amount,ID,Transaction ID\n2026-02-01,Sale,15,A,B",
+  );
+  assert.equal(suggestMapping(csv).externalId, -1);
 });

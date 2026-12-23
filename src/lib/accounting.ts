@@ -12,6 +12,7 @@ import {
   type Finance,
   type Item,
   type Classification,
+  invoiceBalances,
   type SalesInvoice,
   type Conversion,
   type Payment,
@@ -61,12 +62,12 @@ export function impact(i: Item, status: Expense["status"]) {
 // Both children are monotone, so even one-cent instalments cannot claw back
 // a cent already assigned. Item order breaks ties, independent of chunk size.
 type Impact = ReturnType<typeof impact>;
-export function cumulativeShares(items: Impact[], paid: number) {
+const part = (amount: number, weight: number, total: number) =>
+  total ? ratio(amount, weight, total) : 0;
+function distribute(items: { gross: number }[], paid: number) {
   const sums = [0];
   for (const i of items) sums.push(sums.at(-1)! + i.gross);
   const gross = Array<number>(items.length);
-  const part = (amount: number, weight: number, total: number) =>
-    total ? ratio(amount, weight, total) : 0;
   function split(start: number, end: number, amount: number) {
     if (end - start <= 1) {
       gross[start] = amount;
@@ -78,6 +79,10 @@ export function cumulativeShares(items: Impact[], paid: number) {
     split(mid, end, amount - left);
   }
   split(0, items.length, paid);
+  return gross;
+}
+export function cumulativeShares(items: Impact[], paid: number) {
+  const gross = distribute(items, paid);
   return items.map((item, k) => {
     const business = part(gross[k], item.business, item.gross);
     // Reverse charge tax is settled separately from the supplier payment.
@@ -512,6 +517,7 @@ export function invoicePreview(
   payment: Payment,
   conversion: Conversion,
   bankCurrency: BankTransaction["currencyCode"],
+  before = 0,
 ) {
   const entries: Field[] = [];
   const hold = (reason: Message) => ({ entries: [] as Field[], reason });
@@ -530,12 +536,19 @@ export function invoicePreview(
     return hold("Check advance payments separately.");
   if (
     invoice.currency !== payment.currency ||
-    payment.amount !== invoice.total ||
+    before < 0 ||
+    payment.amount <= 0 ||
+    before + payment.amount > invoice.total ||
+    (payment.currency !== "EUR" && payment.amount !== invoice.total) ||
     !invoice.lines.length ||
-    invoice.lines.reduce((a, l) => a + l.net + l.vat, 0) !== payment.amount
+    invoice.lines.reduce((a, l) => a + l.net + l.vat, 0) !== invoice.total
   )
     return hold(check);
-  for (const line of invoice.lines) {
+  // Difference of cumulative shares conserves every line and VAT cent.
+  const weights = invoice.lines.map((l) => ({ gross: l.net + l.vat }));
+  const start = distribute(weights, before),
+    end = distribute(weights, before + payment.amount);
+  for (const [k, line] of invoice.lines.entries()) {
     const kind =
       line.reason === "REVERSE_CHARGE_EU"
         ? "eu"
@@ -578,7 +591,17 @@ export function invoicePreview(
       invoice.status,
     );
     if (preview.reason) return hold(preview.reason);
-    entries.push(...preview.entries);
+    const gross = end[k] - start[k];
+    if (!gross) continue;
+    const tax =
+      ratio(end[k], line.vat, weights[k].gross) -
+      ratio(start[k], line.vat, weights[k].gross);
+    // directPreview validates the original line. Only the receipt share is posted.
+    for (const entry of preview.entries)
+      entries.push({
+        ...entry,
+        amount: entry.form === "EÜR" && entry.line === 17 ? tax : gross - tax,
+      });
   }
   return { entries, reason: null };
 }
@@ -717,6 +740,7 @@ export function summary(data: Finance, period: string) {
       ]);
     else include(p.entries, source);
   }
+  const balances = invoiceBalances(b);
   const invoices = new Map(data.invoices.map((i) => [i.id, i]));
   const conversions = new Map(b.conversions.map((c) => [c.paymentId, c]));
   const payments = new Map(b.payments.map((p) => [p.id, p]));
@@ -735,6 +759,7 @@ export function summary(data: Finance, period: string) {
       payment,
       conversion,
       rows.get(id)!.currencyCode,
+      balances.before(payment.id),
     );
     if (conversion.confirmed && !result.reason) include(result.entries, source);
     else

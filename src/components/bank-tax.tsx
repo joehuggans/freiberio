@@ -1,7 +1,9 @@
 "use client";
+import { billPairs, type BillShare } from "@/lib/bill-pairs";
 import { useState, useMemo, useId } from "react";
 import { directPreview, invoicePreview } from "@/lib/accounting";
 import {
+  invoiceBalances,
   directTypes,
   values,
   draftOf,
@@ -23,7 +25,7 @@ import {
 } from "@/lib/ledger";
 import { settlement, euros, type Valuation } from "@/lib/exchange";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
-import { type BankTransaction } from "@/lib/bank";
+import { parseInteractiveAmount, type BankTransaction } from "@/lib/bank";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
 import { ExpenseEditor } from "./expense-editor";
@@ -132,6 +134,7 @@ function RecordedSale({
       fxReviewed: reviewed,
     },
     row.currencyCode,
+    invoiceBalances(b).before(payment.id),
   );
   const changed =
     reviewed !== !!conversion.fxReviewed ||
@@ -172,7 +175,7 @@ function RecordedSale({
       }}
     >
       <strong>
-        {invoice.number} · {formatRate(invoice.total, invoice.currency)} ·{" "}
+        {invoice.number} · {formatRate(payment.amount, invoice.currency)} ·{" "}
         {t(conversion.confirmed && !changed ? "Confirmed" : "Needs review")}
       </strong>
       <div className="finance-grid">
@@ -339,15 +342,57 @@ function RecordedSale({
     </form>
   );
 }
-function Incoming({ data, row, actions }: Props) {
+function Incoming({
+  data,
+  row,
+  actions,
+  initialId,
+}: Props & { initialId?: string }) {
   const formId = useId();
-  const { t, formatRate } = useLanguage();
+  const { t, formatRate, formatDay, formatCurrency } = useLanguage();
   const b = data.ledger;
-  const invoices = data.invoices.filter(
-    (i) =>
-      !b.allocations.some((a) => a.kind === "invoice" && a.target === i.id),
+  const { balance } = invoiceBalances(b);
+  const invoices = data.invoices
+    .map((i) => ({ ...i, ...balance(i.id, i.total) }))
+    .filter((i) => i.outstanding > 0);
+  const available = row.amountMinor - (bankBalances(b).get(row.id) ?? 0);
+  const initial = invoices.find((i) => i.id === initialId);
+  const [inputs, setInputs] = useState<Map<string, string>>(() =>
+    initial
+      ? new Map([
+          [
+            initial.id,
+            (Math.min(initial.outstanding, available) / 100).toFixed(2),
+          ],
+        ])
+      : new Map(),
   );
-  const [id, select] = useState(""),
+  const parts = Array.from(inputs, ([invoiceId, value]) => ({
+    invoiceId,
+    amount: parseInteractiveAmount(value, "EUR") ?? 0,
+  }));
+  const left = available - parts.reduce((n, p) => n + p.amount, 0);
+  function add(key: string, reset = false) {
+    const next = reset ? new Map<string, string>() : new Map(inputs);
+    const due = invoices.find((i) => i.id === key)?.outstanding;
+    if (due)
+      next.set(
+        key,
+        (Math.min(due, reset ? available : Math.max(left, 0)) / 100).toFixed(2),
+      );
+    setInputs(next);
+  }
+  function label(i: (typeof invoices)[number]) {
+    return [
+      i.number,
+      i.client,
+      i.currency,
+      i.due && formatDay(i.due),
+      t("Outstanding"),
+      formatRate(i.outstanding, i.currency),
+    ].join(" · ");
+  }
+  const [id, select] = useState(initial?.id ?? ""),
     [date, setDate] = useState(row.date),
     [conversionDate, setDay] = useState(row.date);
   const [fee, setFee] = useState(row.fee?.amount ?? 0),
@@ -373,13 +418,29 @@ function Incoming({ data, row, actions }: Props) {
       );
     } catch {}
   const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
-  const canMatch =
-    !!invoice &&
-    !actions.busy &&
-    !!date &&
-    (same || (conversionDate >= date && !!source.trim())) &&
-    result?.net === row.amountMinor &&
-    !conflicting;
+  const simple = same && row.currencyCode === "EUR" && !adjust && !row.original;
+  const others = invoices.filter(
+    (i) => i.currency === "EUR" && !inputs.has(i.id),
+  );
+  const validParts =
+    left >= 0 &&
+    parts.length > 0 &&
+    parts.every(
+      (p) =>
+        p.amount > 0 &&
+        p.amount <=
+          (invoices.find((i) => i.id === p.invoiceId)?.outstanding ?? 0),
+    );
+  const canMatch = simple
+    ? !!date && !actions.busy && validParts
+    : !!invoice &&
+      invoice.received === 0 &&
+      available === row.amountMinor &&
+      !actions.busy &&
+      !!date &&
+      (same || (conversionDate >= date && !!source.trim())) &&
+      result?.net === row.amountMinor &&
+      !conflicting;
   return (
     <form
       id={formId}
@@ -387,6 +448,14 @@ function Incoming({ data, row, actions }: Props) {
       onSubmit={(ev) => {
         ev.preventDefault();
         if (!invoice || !canMatch) return;
+        if (simple)
+          return void actions.save({
+            action: "allocate",
+            bankId: row.id,
+            date,
+            revision: b.revision,
+            parts,
+          });
         void actions.save({
           action: "receipt",
           revision: b.revision,
@@ -409,6 +478,7 @@ function Incoming({ data, row, actions }: Props) {
           value={id}
           onChange={(ev) => {
             select(ev.target.value);
+            add(ev.target.value, true);
             setFee(row.fee?.amount ?? 0);
             setRate(row.rate ?? "");
             setSource(row.rate ? row.account : "");
@@ -424,7 +494,7 @@ function Incoming({ data, row, actions }: Props) {
           <option value="">{t("Choose an outstanding issued invoice.")}</option>
           {invoices.map((i) => (
             <option key={i.id} value={i.id}>
-              {i.number} · {i.client} · {formatRate(i.total, i.currency)}
+              {label(i)}
             </option>
           ))}
         </select>
@@ -445,21 +515,101 @@ function Incoming({ data, row, actions }: Props) {
                 {t("Invoice amount")}{" "}
                 <strong>{formatRate(invoice.total, invoice.currency)}</strong>
               </div>
+
               <div>
-                {t("Received amount")}{" "}
-                <strong>{formatRate(row.amountMinor, row.currencyCode)}</strong>
-              </div>
-              <div>
-                {t("Difference")}{" "}
+                {t(simple ? "Outstanding" : "Difference")}{" "}
                 <strong>
-                  {result
-                    ? formatRate(row.amountMinor - result.net, row.currencyCode)
-                    : "—"}
+                  {simple
+                    ? formatRate(invoice.outstanding, invoice.currency)
+                    : result
+                      ? formatRate(
+                          row.amountMinor - result.net,
+                          row.currencyCode,
+                        )
+                      : "—"}
                 </strong>
               </div>
             </div>
           </div>
-          {same && (
+          {simple && (
+            <>
+              {parts.map(({ invoiceId, amount }) => {
+                const bill = invoices.find((i) => i.id === invoiceId)!;
+                const availableForBill = Math.max(0, left + amount);
+                const maximum = Math.min(availableForBill, bill.outstanding);
+                const error = !amount
+                  ? t("Enter a positive amount.")
+                  : amount > maximum
+                    ? t(
+                        maximum === availableForBill
+                          ? "{excess} over the available amount. Maximum {maximum}."
+                          : "{excess} over the outstanding balance. Maximum {maximum}.",
+                        {
+                          excess: formatCurrency(amount - maximum, "EUR"),
+                          maximum: formatCurrency(maximum, "EUR"),
+                        },
+                      )
+                    : undefined;
+                const errorId = formId + "-" + invoiceId;
+                return (
+                  <div key={invoiceId} className="finance-item">
+                    <label>
+                      {label(bill)} · {t("Allocation")}
+                      <input
+                        required
+                        inputMode="decimal"
+                        value={inputs.get(invoiceId)}
+                        aria-invalid={!!error}
+                        aria-describedby={error ? errorId : undefined}
+                        onChange={(e) =>
+                          setInputs(
+                            new Map(inputs).set(invoiceId, e.target.value),
+                          )
+                        }
+                      />
+                    </label>
+                    {error && (
+                      <small id={errorId} role="alert">
+                        {error}
+                      </small>
+                    )}
+                    {invoiceId !== id && (
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => {
+                          const next = new Map(inputs);
+                          next.delete(invoiceId);
+                          setInputs(next);
+                        }}
+                      >
+                        {t("Remove")}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+              {others.length > 0 && (
+                <label>
+                  {t("Add another invoice")}
+                  <select value="" onChange={(e) => add(e.target.value)}>
+                    <option value="">{t("Select…")}</option>
+                    {others.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {label(i)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {validParts && (
+                <strong role="status">
+                  {t("Left after saving")} · {formatCurrency(left, "EUR")}
+                </strong>
+              )}
+            </>
+          )}
+          {same && parts.length <= 1 && (
             <label className="inline-check">
               <input
                 type="checkbox"
@@ -553,11 +703,14 @@ function Incoming({ data, row, actions }: Props) {
               {t("Enter the source and a conversion date on or after payment.")}
             </small>
           )}
-          {result?.net !== row.amountMinor && (
-            <small className="posting-warning">
-              {t("The net payment must equal the bank credit.")}
-            </small>
-          )}
+          {!simple &&
+            (result?.net !== row.amountMinor ||
+              invoice.received > 0 ||
+              available !== row.amountMinor) && (
+              <small className="posting-warning">
+                {t("The net payment must equal the bank credit.")}
+              </small>
+            )}
           {conflicting && (
             <small className="posting-warning">
               {t(
@@ -587,11 +740,13 @@ function ExpenseMatches({
   existing,
   row,
   propose,
+  suggestedPair,
   compact = false,
 }: {
   existing: Draft[];
   row: BankTransaction;
   propose: (draft: Draft, paymentId?: string) => void;
+  suggestedPair?: BillShare[];
   compact?: boolean;
 }) {
   const { t, formatDay, formatRate } = useLanguage();
@@ -624,6 +779,12 @@ function ExpenseMatches({
           .toLowerCase()
           .includes(search.toLowerCase()),
       );
+  const tied = candidates.filter((c) => c.score === candidates[0].score);
+  const explainedByPair =
+    tied.length === 2 &&
+    suggestedPair?.every((share) =>
+      tied.some((c) => c.d.expense.id === share.expenseId),
+    );
   const picker = (
     <>
       <input
@@ -639,7 +800,7 @@ function ExpenseMatches({
           "Suggestions use amount, date, supplier and reference. Check the payment before saving.",
         )}
       </small>
-      {candidates.length > 1 && candidates[0].score === candidates[1].score && (
+      {tied.length > 1 && !explainedByPair && (
         <strong className="posting-warning">
           {t(
             "Several expenses match equally well. Check the reference and select one.",
@@ -746,15 +907,14 @@ export type BankWorkflow =
         | "choose"
         | "create"
         | "link"
-        | "invoice"
         | "income"
-        | "sale"
-        | "reverse"
         | "remove"
         | "clear"
         | "reclassify"
         | "batch";
     }
+  | { mode: "sale" | "reverse"; paymentId?: string }
+  | { mode: "invoice"; invoiceId?: string }
   | { mode: "direct"; kind?: Classification["kind"] }
   | { mode: "edit"; expenseId: string }
   | { mode: "unlink"; matchId: string };
@@ -797,7 +957,9 @@ export function Classification({
         save: (request, files) =>
           original.save(
             "action" in request &&
-              (request.action === "expense" || request.action === "receipt")
+              (request.action === "expense" ||
+                request.action === "receipt" ||
+                request.action === "allocate")
               ? { ...request, replacePersonal: replacing.id }
               : request,
             files,
@@ -815,7 +977,9 @@ export function Classification({
         ? "create"
         : "invoice"
       : workflow.mode;
+  const [pair, pickPair] = useState<BillShare[]>();
   const [mode, show] = useState<
+    | "bills"
     | "choose"
     | "link"
     | "direct"
@@ -837,7 +1001,11 @@ export function Classification({
         : "choose",
   );
   const [selected, selectLink] = useState(
-    workflow.mode === "unlink" ? workflow.matchId : "",
+    workflow.mode === "unlink"
+      ? workflow.matchId
+      : workflow.mode === "sale" || workflow.mode === "reverse"
+        ? (workflow.paymentId ?? "")
+        : "",
   );
   const [draft, edit] = useState<Draft | undefined>(() => {
     if (initial === "create" && outgoing && remaining > 0) return create();
@@ -881,6 +1049,7 @@ export function Classification({
     validAmount && entry.amount > 0 && (!personal || entry.amount <= maximum);
   const preview = valid ? directPreview(entry, row, entry.status) : null;
   const preserved = !!c?.confirmed && !edited && valid;
+  const matching = mode === "invoice" || mode === "reverse" || mode === "bills";
   const money = (value: number) => formatCurrency(value, row.currencyCode);
   const personalEffect =
     c?.kind === "personal" && outgoing
@@ -970,6 +1139,62 @@ export function Classification({
     );
     edit({ ...d, payments: [...d.payments, attach(p, row, remaining)] });
   }
+  const pairs = useMemo(
+    () => (!outgoing || replacing ? [] : billPairs(existing, availableRow)),
+    [existing, availableRow, outgoing, replacing],
+  );
+  function breakdown(parts: BillShare[]) {
+    return parts.map((part) => {
+      const e = b.expenses.find((e) => e.id === part.expenseId)!;
+      return (
+        <div key={e.id}>
+          {e.supplier} · {e.reference} · {formatDay(e.date)} ·{" "}
+          {formatRate(part.amount, e.currency)} ·{" "}
+          {t(
+            part.paymentId
+              ? "Link to recorded payment"
+              : "Create payment from transaction",
+          )}
+        </div>
+      );
+    });
+  }
+  const isNewExpense =
+    draft && !b.expenses.some((e) => e.id === draft.expense.id);
+  const suggestedPair = pairs.length === 1 ? pairs[0] : undefined;
+  const suggestions = pairs.length > 0 && (
+    <div className="bank-suggestions">
+      {pairs.length === 1 ? (
+        <strong>
+          {t("These two bills add up to {amount}.", {
+            amount: money(remaining),
+          })}
+        </strong>
+      ) : (
+        <strong>
+          {t("Several pairs match. Check both references before saving.")}
+        </strong>
+      )}
+      {pairs.map((parts, k) => (
+        <div className="finance-stack" key={k}>
+          {breakdown(parts)}
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() =>
+              actions.guard(() => {
+                edit(undefined);
+                pickPair(parts);
+                show("bills");
+              })
+            }
+          >
+            {t("Review both bills")}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
   if (draft)
     return (
       <ExpenseEditor
@@ -979,12 +1204,16 @@ export function Classification({
         actions={actions}
         preferred={row}
         suggestions={
-          <ExpenseMatches
-            compact
-            existing={existing}
-            row={availableRow}
-            propose={propose}
-          />
+          <>
+            {isNewExpense ? suggestions : null}
+            <ExpenseMatches
+              compact
+              suggestedPair={isNewExpense ? suggestedPair : undefined}
+              existing={existing}
+              row={availableRow}
+              propose={propose}
+            />
+          </>
         }
       />
     );
@@ -1058,6 +1287,7 @@ export function Classification({
     </SplitSummary>
   );
   function title() {
+    if (mode === "bills") return t("Review both bills");
     if (mode === "remove") return t("Remove transaction");
     if (mode === "clear")
       return t(mixed ? "Remove personal allocation" : "Clear classification");
@@ -1112,7 +1342,10 @@ export function Classification({
             )}
           {mode !== "direct" &&
             !(mode === "choose" && invoices.length) &&
-            (remaining > 0 && (continuing || !!used) ? (
+            (!matching &&
+            mode !== "unlink" &&
+            remaining > 0 &&
+            (continuing || !!used) ? (
               <>
                 {!split && (
                   <small className="remainder-note">
@@ -1136,7 +1369,7 @@ export function Classification({
       }
     >
       <div className="bank-form finance-stack">
-        {split && mode !== "clear" ? (
+        {split && mode !== "clear" && !matching ? (
           mode !== "direct" && summary
         ) : (
           <div className="bank-detail finance-stack">
@@ -1149,11 +1382,17 @@ export function Classification({
                 .filter(Boolean)
                 .join(" · ")}
             </span>
-            {remaining > 0 && (
+            {matching ? (
               <span>
-                {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
-                {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+                {t("Available before this match")} · {money(remaining)}
               </span>
+            ) : (
+              remaining > 0 && (
+                <span>
+                  {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
+                  {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+                </span>
+              )
             )}
             {row.original && (
               <span>
@@ -1170,6 +1409,36 @@ export function Classification({
         )}
         {replacing && (
           <small>{t("Saving will replace the personal classification.")}</small>
+        )}
+        {(mode === "choose" || mode === "link") && suggestions}
+        {mode === "bills" && pair && (
+          <>
+            {breakdown(pair)}
+            <strong role="status">
+              {t("Left after saving")} ·{" "}
+              {money(
+                remaining -
+                  pair.reduce((total, share) => total + share.amount, 0),
+              )}
+            </strong>
+            <DrawerActions>
+              <button
+                type="button"
+                className="button primary"
+                disabled={actions.busy}
+                onClick={() =>
+                  actions.save({
+                    action: "bills",
+                    revision: b.revision,
+                    bankId: row.id,
+                    parts: pair,
+                  })
+                }
+              >
+                {t("Link both bills")}
+              </button>
+            </DrawerActions>
+          </>
         )}
         {mode === "choose" && (
           <>
@@ -1211,26 +1480,49 @@ export function Classification({
                   </button>
                 </div>
               ))}
-            {invoices.map((a) => {
-              const conversion = b.conversions.find(
-                (x) => x.paymentId === a.paymentId,
-              )!;
-              const i = data.invoices.find((i) => i.id === a.target)!;
-              return (
-                <RecordedSale
-                  key={a.id}
-                  invoice={i}
-                  data={data}
-                  row={row}
-                  actions={actions}
-                  conversion={conversion}
-                  unlink={() => {
-                    actions.guard(() => show("reverse"));
+            {invoices.length > 1 && (
+              <label>
+                {t("Select a payment")}
+                <select
+                  value={selected || invoices[0].paymentId}
+                  onChange={(e) => {
+                    const key = e.target.value;
+                    actions.guard(() => selectLink(key));
                   }}
-                  edit={(d) => actions.guard(() => edit(d))}
-                />
-              );
-            })}
+                >
+                  {invoices.map((a) => (
+                    <option key={a.paymentId} value={a.paymentId}>
+                      {data.invoices.find((i) => i.id === a.target)?.number} ·{" "}
+                      {formatCurrency(a.amount, row.currencyCode)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoices
+              .filter(
+                (a) => a.paymentId === (selected || invoices[0].paymentId),
+              )
+              .map((a) => {
+                const conversion = b.conversions.find(
+                  (x) => x.paymentId === a.paymentId,
+                )!;
+                const i = data.invoices.find((i) => i.id === a.target)!;
+                return (
+                  <RecordedSale
+                    key={a.id}
+                    invoice={i}
+                    data={data}
+                    row={row}
+                    actions={actions}
+                    conversion={conversion}
+                    unlink={() => {
+                      actions.guard(() => show("reverse"));
+                    }}
+                    edit={(d) => actions.guard(() => edit(d))}
+                  />
+                );
+              })}
             {outgoing && remaining > 0 && (
               <div className="finance-grid">
                 <button
@@ -1328,14 +1620,27 @@ export function Classification({
           </>
         )}
         {mode === "invoice" && (
-          <Incoming data={data} row={row} actions={actions} />
+          <Incoming
+            data={data}
+            row={row}
+            actions={actions}
+            initialId={
+              workflow.mode === "invoice" ? workflow.invoiceId : undefined
+            }
+          />
         )}
         {mode === "link" && (
-          <ExpenseMatches
-            existing={existing}
-            row={availableRow}
-            propose={propose}
-          />
+          <>
+            {pairs.length > 0 && (
+              <strong>{t("Or choose an individual bill")}</strong>
+            )}
+            <ExpenseMatches
+              suggestedPair={suggestedPair}
+              existing={existing}
+              row={availableRow}
+              propose={propose}
+            />
+          </>
         )}
         {mode === "direct" &&
           !used &&
@@ -1628,19 +1933,43 @@ export function Classification({
             matchId={selected}
           />
         )}
-        {mode === "reverse" &&
-          invoices.map((a) => (
-            <ReverseSale
-              key={a.id}
-              data={data}
-              row={row}
-              actions={actions}
-              invoice={data.invoices.find((i) => i.id === a.target)!}
-              conversion={b.conversions.find(
-                (x) => x.paymentId === a.paymentId,
-              )!}
-            />
-          ))}
+        {mode === "reverse" && (
+          <>
+            {invoices.length > 1 && (
+              <label>
+                {t("Select a payment")}
+                <select
+                  value={selected || invoices[0].paymentId}
+                  onChange={(e) => selectLink(e.target.value)}
+                >
+                  {invoices.map((a) => (
+                    <option key={a.paymentId} value={a.paymentId}>
+                      {data.invoices.find((i) => i.id === a.target)?.number} ·{" "}
+                      {formatCurrency(a.amount, row.currencyCode)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            {invoices
+              .filter(
+                (a) => a.paymentId === (selected || invoices[0].paymentId),
+              )
+              .map((a) => (
+                <ReverseSale
+                  key={a.id}
+                  available={remaining}
+                  data={data}
+                  row={row}
+                  actions={actions}
+                  invoice={data.invoices.find((i) => i.id === a.target)!}
+                  conversion={b.conversions.find(
+                    (x) => x.paymentId === a.paymentId,
+                  )!}
+                />
+              ))}
+          </>
+        )}
         {actions.error && (
           <p role="alert" className="error-message">
             {errorText(actions.error)}
