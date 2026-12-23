@@ -280,14 +280,14 @@ export async function checkCategorisation(
     .filter({ hasText: t("Domain registrations") });
   await domain.getByText(money(2380), { exact: false }).waitFor();
   await screenshot("split");
-  for (const keep of [true, false]) {
-    await press(button("Unlink expense", domain));
+  for (const remove of [false, true]) {
+    await press(button("Undo classification", domain));
     await modal
       .locator(".unlink-choice")
       .getByText("domain-123", { exact: false })
       .waitFor();
     await screenshot("unlink");
-    await save(keep ? "Keep expense as paid" : "Remove recorded payment");
+    await save(remove ? "Undo classification and delete expense" : "Undo match and keep expense");
     await status("Wolkenpost", left);
     await debit
       .locator(".bank-share")
@@ -297,20 +297,20 @@ export async function checkCategorisation(
     const b = await snapshot();
     const l = b.ledger!;
     const bill = l.expenses.find((e) => e.reference === "domain-123")!;
-    const state = progress(draftOf(l, bill).payments, bill.total);
-    assert.equal(state.paid, keep ? 2380 : 0);
-    assert.equal(state.open, state.paid);
-    assert.equal(bill.confirmed, keep);
+    assert.equal(!!bill, !remove);
+    if (bill) {
+      assert.equal(progress(draftOf(l, bill).payments, bill.total).paid, 0);
+      assert.equal(bill.confirmed, false);
+    }
     assert.equal(bankBalances(l).get(b.transactions![0].id), 7140);
-    if (keep) assert.deepEqual(await totals(), original);
-    else assert.equal((await totals()).find(([n]) => n === 66)![1], 2850);
+    assert.equal((await totals()).find(([n]) => n === 66)![1], 2850);
     await undo();
     await status("Wolkenpost", split);
     assert.deepEqual(await totals(), original);
     if (!(await domain.isVisible())) await debit.locator(".bank-party").click();
   }
-  await press(button("Unlink expense", domain));
-  await save("Remove recorded payment");
+  await press(button("Undo classification", domain));
+  await save("Undo match and keep expense");
   await status("Wolkenpost", left);
   await debit.locator(".bank-party").click();
   assert.equal(await debit.locator(".bank-expanded").count(), 0);
@@ -330,26 +330,22 @@ export async function checkCategorisation(
     .locator(".finance-picker .finance-info")
     .filter({ hasText: "domain-123" });
   await button("Create payment from transaction", suggestion).click();
-  await save("Confirm for tax preview");
+  await save("Complete tax review");
   await status("Wolkenpost", split);
   assert.deepEqual(await totals(), original);
-  await action("First debit", "Unlink expense");
-  assert.ok(await button("Remove recorded payment").isDisabled());
-  await modal.getByText("Second debit", { exact: false }).waitFor();
-  await save("Keep expense as paid");
+  if (!(await domain.isVisible())) await debit.locator(".bank-party").click();
+  await press(button("Undo match", domain));
+  await save("Undo match");
+  await status("Wolkenpost", left);
+  const existing = (await snapshot()).ledger!;
+  assert.ok(existing.expenses.some((e) => e.reference === "domain-123"));
+  await undo();
+  await action("First debit", "Undo match");
+  assert.equal(await button("Undo classification and delete expense").count(), 0);
+  await save("Undo match");
   await status("First debit", untouched);
   await status("Second debit", t("Server hosting"));
   await undo();
-  for (const choice of [
-    "Remove recorded payment",
-    "Keep expense as paid",
-  ] as const) {
-    await action("Office bill", "Unlink expense");
-    await save(choice);
-    await status("Office bill", untouched);
-    await undo();
-    await status("Office bill", t("Office supplies"));
-  }
   await action("Office bill", "Edit expense");
   assert.equal(
     await modal.getByLabel(t("Supplier"), { exact: true }).inputValue(),
@@ -357,7 +353,7 @@ export async function checkCategorisation(
   );
   await screenshot("edit");
   assert.ok(await button("Done").isEnabled());
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   await modal.locator(".expense-notes summary").click();
   await modal.locator(".expense-notes textarea").fill("Updated filing note");
   await save("Save changes");
@@ -380,14 +376,14 @@ export async function checkCategorisation(
   await modal.getByLabel(t("Document reference")).fill("DEMO-2026-003");
   await modal.getByLabel(t("VAT reporting date")).fill("2026-12-10");
   await vat.fill("90.25");
-  assert.ok(await button("Confirm for tax preview").isEnabled());
+  assert.ok(await button("Complete tax review").isEnabled());
   await vat.selectText();
   await page.keyboard.insertText("90,25.00");
   await vat.blur();
   assert.equal(await vat.inputValue(), "90,25.00");
   assert.equal(await vat.getAttribute("aria-invalid"), "true");
   assert.ok(await button("Save for review").isDisabled());
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   await vat.press("Enter");
   assert.equal(await sale(), undefined);
   await screenshot("invalid-vat");
@@ -403,7 +399,7 @@ export async function checkCategorisation(
   assert.equal(await vat.inputValue(), locale === "de" ? "0,00" : "0.00");
   await vat.fill("90,25.00");
   await vat.fill("90,25");
-  await save("Confirm for tax preview");
+  await save("Complete tax review");
   assert.equal((await sale())!.vatMinor, 9025);
   assert.equal((await sale())!.confirmed, true);
   await reopen();
@@ -622,7 +618,7 @@ export async function checkCategorisation(
   await screenshot("suggestions");
   await press(button("Server hosting", supplierChoices));
   await page.locator(".category-trigger:focus").waitFor();
-  assert.equal(await button("Confirm for tax preview").count(), 0);
+  assert.equal(await button("Complete tax review").count(), 0);
   failSave();
   await button("Save and next").click();
   await modal

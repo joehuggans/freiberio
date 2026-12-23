@@ -31,6 +31,7 @@ import {
 import { type Actions } from "./finance-controls";
 import { useFinanceDialogs } from "./finance-dialogs";
 import { TaxNotice } from "./taxes";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 
 const Profiles = lazy(() =>
@@ -419,6 +420,7 @@ export function Bank({
               <h2>
                 <Landmark size={19} aria-hidden />
                 {t("Transactions")} ({rows.length})
+                <TermHelp term="transaction" />
               </h2>
               <small>{t("Totals reflect the current filters.")}</small>
             </header>

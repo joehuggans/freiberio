@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  categoryChange,
+  rentEuerYear,
   assetOptions,
   cumulativeShares,
   assetSchedule,
@@ -14,6 +16,7 @@ import {
   newItem,
   bankBalances,
   expenseAllocations,
+  evidence,
   personalLimit,
   draftOf,
   progress,
@@ -124,6 +127,134 @@ test("2026 category coverage, mixed rates and professional share", () => {
   );
   assert.equal(impact(d.expense.items[0], "SMALL_BUSINESS").input, 0);
 });
+test("home office rent preserves the gross payment and posts only the entered share", () => {
+  const d = example();
+  d.expense.external = false;
+  d.expense.reference = "";
+  const i = d.expense.items[0];
+  Object.assign(i, { amount: 10000, inclusive: false });
+  Object.assign(i, categoryChange(i, "homeRent", d.expense.status));
+  assert.equal(i.amount, 11900);
+  assert.equal(i.vat, "exempt");
+  assert.equal(i.business, 10000);
+  assert.equal(expensePreview(d).items[0].deductible, i.amount);
+  i.business = 0;
+  assert.ok(expensePreview(d).reasons.includes("Enter the business-use percentage of your rent."));
+  i.business = 1250;
+  d.payments = [payment(5950), payment(5950)];
+  const saved = writeData(start(), "/api/bank", save(d)).backup;
+  const stored = parseWorkspaceBackup(saved).ledger!;
+  assert.equal(stored.expenses[0].confirmed, true);
+  const preview = expensePreview(draftOf(stored, stored.expenses[0]));
+  assert.deepEqual(preview.reasons, []);
+  assert.equal(preview.paid, 11900);
+  assert.equal(preview.items[0].private, 10412);
+  assert.deepEqual(preview.entries.map(({ form, line, field, amount }) => [form, line, field, amount]),
+    [["EÜR", 66, 172, 744], ["EÜR", 66, 172, 744]]);
+  assert.deepEqual(categoryChange(i, "homeRent", d.expense.status), {});
+  assert.equal(categoryChange(i, "rent", d.expense.status).vat, "pending");
+  i.vat = "standard";
+  assert.throws(() => writeData(start(), "/api/bank", save(d)));
+});
+
+test("only input VAT and reverse charge activate expense VAT dates", () => {
+  const d = example();
+  const e = d.expense;
+  e.vatDate = "2025-12-31";
+  e.invoiceChecked = false;
+  e.items[0].vat = "exempt";
+  assert.deepEqual(expensePreview(d).vatDates, []);
+  assert.deepEqual(expensePreview(d).reasons, []);
+  e.items.push({ ...newItem(1190), vat: "standard", category: "office" });
+  e.total += 1190;
+  assert.ok(expensePreview(d).reasons.includes("No verified rules for this tax year."));
+  e.items[1].input = 0;
+  assert.deepEqual(expensePreview(d).vatDates, []);
+  e.items[1].vat = "eu";
+  assert.deepEqual(expensePreview(d).vatDates, [e.serviceDate, e.received, e.vatDate]);
+});
+
+test("monthly rent uses both inclusive year-end cutoffs for the due date and the payment", () => {
+  const item = { ...newItem(100000), category: "homeRent", vat: "exempt" } as const;
+  for (const [paid, period, due, year] of [
+    ["2026-01-01", "2026-01", "2026-01-03", 2026],
+    ["2026-01-10", "2025-12", "2025-12-22", 2025],
+    ["2026-01-10", "2025-12", "2025-12-21", 2026],
+    ["2026-01-11", "2025-12", "2026-01-10", 2026],
+    ["2026-12-22", "2027-01", "2027-01-10", 2027],
+    ["2026-12-21", "2027-01", "2027-01-10", 2026],
+    ["2026-12-22", "2027-01", "2027-01-11", 2026],
+    ["2026-01-01", "2025-12", "2026-12-31", 2026],
+    ["2026-01-01", "2024-12", "2026-01-01", 2026],
+  ] as const) {
+    assert.equal(rentEuerYear({ ...item, rentPeriod: period, rentDueDate: due }, paid), year);
+  }
+  assert.equal(rentEuerYear(item, "2026-01-01"), null);
+});
+
+test("year-end rent review persists through confirmation, editing and backup restore", () => {
+  const d = example();
+  const i = d.expense.items[0];
+  Object.assign(i, { category: "homeRent", vat: "exempt", business: 5000 });
+  d.expense.date = "2026-01-01";
+  d.expense.external = false;
+  d.expense.reference = "";
+  d.payments[0].date = d.expense.date;
+  const needsRent = "Enter the rent period and due date to determine the EÜR year.";
+  assert.deepEqual(expensePreview(d).reasons, [needsRent]);
+  i.rentPeriod = "2026-01";
+  assert.deepEqual(expensePreview(d).reasons, [needsRent]);
+  i.rentDueDate = "2026-01-03";
+  const saved = parseWorkspaceBackup(writeData(start(), "/api/bank", save(d)).backup);
+  const reopened = draftOf(saved.ledger!, saved.ledger!.expenses[0]);
+  assert.equal(reopened.expense.confirmed, true);
+  assert.equal(reopened.expense.items[0].rentPeriod, "2026-01");
+  assert.equal(reopened.expense.items[0].rentDueDate, "2026-01-03");
+  assert.deepEqual(expensePreview(reopened).entries.map((x) => [x.field, x.amount]), [[172, 5950]]);
+  const edited = structuredClone(reopened);
+  edited.expense.items[0].rentPeriod = "2025-12";
+  const pending = writeData(saved, "/api/bank", { ...save(edited, saved.ledger!.revision), confirm: "keep" }).backup;
+  assert.equal(pending.ledger!.expenses[0].confirmed, false);
+  assert.ok(summary(finance(pending), "").pending.find((x) => x.id === d.expense.id)?.years.includes(2025));
+  const confirmed = writeData(pending, "/api/bank", save(edited, pending.ledger!.revision)).backup;
+  assert.equal(confirmed.ledger!.expenses[0].confirmed, true);
+  assert.ok(taxOverview(finance(confirmed), "").years.includes(2025));
+  assert.deepEqual(summary(finance(confirmed), "").fields, []);
+  // Separate instalments of the same rent can fall in different EÜR years.
+  i.rentPeriod = "2026-12";
+  i.rentDueDate = "2027-01-04";
+  d.payments = ["2027-01-10", "2027-01-11"].map((date) => ({ ...payment(5950), date }));
+  d.expense.date = "2026-12-30";
+  const split = expensePreview(d);
+  assert.deepEqual(split.reasons, []);
+  assert.deepEqual(split.rentYears, [2026, 2027]);
+  assert.deepEqual(split.entries.map((x) => [x.field, x.date, x.amount]), [[172, "2027-01-10", 2975]]);
+  d.payments[1].date = "2026-12-20";
+  assert.deepEqual(expensePreview(d).reasons, []);
+  assert.equal(expensePreview(d).entries.reduce((sum, x) => sum + x.amount, 0), 5950);
+  assert.equal(d.payments[0].date, "2027-01-10");
+  d.expense.items.push({ ...newItem(100), category: "office", vat: "exempt" });
+  assert.ok(expensePreview(d).reasons.includes("Review the year-end allocation for recurring payments."));
+});
+
+test("only rent-only expenses can omit proof, and optional evidence remains visible", () => {
+  const d = example();
+  d.expense.external = false;
+  d.expense.reference = "";
+  const rent = { ...newItem(5950), category: "homeRent", vat: "exempt" } as const;
+  d.expense.items = [rent, { ...rent, id: uuid() }];
+  assert.equal(evidence(d.expense), "Receipt optional");
+  assert.deepEqual(expensePreview(d).reasons, []);
+  d.expense.items[1].category = "rent";
+  assert.ok(expensePreview(d).reasons.includes("Missing evidence"));
+  d.expense.items[1].category = "homeRent";
+  d.expense.external = true;
+  d.expense.reference = "Lease";
+  assert.equal(evidence(d.expense), "Evidence stored externally");
+  d.expense.documents = [uuid()];
+  assert.equal(evidence(d.expense), "Receipt uploaded");
+});
+
 test("unpaid VAT reporting, partial cash timing and reverse charge", () => {
   const d = example();
   d.payments = [];
@@ -905,6 +1036,91 @@ test("Wolkenpost split keeps each bill, releases only the selected share and und
     );
     assert.equal(newer.ledger!.expenses[1].notes, "Newer edit");
   }
+});
+
+test("only the creating bank match can delete its expense; undo restores the exact allocation", () => {
+  const b = start();
+  const bankId = b.transactions![0].id;
+  const d = example();
+  d.payments = [payment(11900, bankId)];
+  const created = bankWrite(b, { ...save(d), bankId }).backup;
+  const restored = parseWorkspaceBackup(structuredClone(created));
+  const match = restored.ledger!.matches[0];
+  assert.equal(match.created, "expense");
+  const undo = { action: "unlink", bankId, matchId: match.id, revision: 2, payment: "deleteExpense" };
+  const deleted = bankWrite(restored, undo);
+  assert.deepEqual(deleted.backup.transactions, b.transactions);
+  for (const key of ["expenses", "matches", "payments", "allocations"] as const)
+    assert.equal(deleted.backup.ledger![key].length, 0);
+  assert.deepEqual(bankWrite(deleted.backup, deleted.result.undo!).backup.ledger!.matches, [match]);
+  assert.throws(() => bankWrite(deleted.backup, undo));
+
+  // An old link has no reliable evidence of origin.
+  const legacy = structuredClone(restored);
+  delete legacy.ledger!.matches[0].created;
+  assert.throws(() => bankWrite(legacy, undo));
+  const legacyResult = bankWrite(legacy, { ...undo, payment: "undoMatch" }).backup.ledger!;
+  assert.equal(legacyResult.expenses.length, 1);
+  assert.equal(legacyResult.payments.length, 1);
+
+  const revised = draftOf(restored.ledger!, restored.ledger!.expenses[0]);
+  revised.expense.total += 2500;
+  revised.expense.items[0].amount += 2500;
+  revised.payments.push(payment(2500));
+  const shared = bankWrite(restored, { ...save(revised, 2), confirm: "review" }).backup;
+  assert.equal(shared.ledger!.matches[0].created, "expense");
+  assert.throws(() => bankWrite(shared, { ...undo, revision: 3 }));
+  const kept = bankWrite(shared, { ...undo, revision: 3, payment: "undoMatch" }).backup.ledger!;
+  assert.deepEqual(kept.payments.map((p) => p.amount), [2500]);
+  assert.equal(kept.expenses.length, 1);
+});
+
+test("undoing a match restores an existing bill's previous paid or unpaid status", () => {
+  for (const alreadyPaid of [false, true]) {
+    const b = start();
+    const bankId = b.transactions![0].id;
+    const d = example();
+    const p = payment(11900, bankId);
+    d.payments = alreadyPaid ? [{ ...p, links: [] }] : [];
+    const stored = bankWrite(b, { ...save(d), confirm: "review" }).backup;
+    p.links[0].created = "expense"; // The editor cannot grant deletion rights.
+    const linked = bankWrite(stored, { ...save({ ...d, payments: [p] }, 2), bankId }).backup;
+    const m = linked.ledger!.matches[0];
+    assert.equal(m.created, alreadyPaid ? undefined : "payment");
+    const undo = { action: "unlink", revision: 3, bankId, matchId: m.id };
+    assert.throws(() => bankWrite(linked, { ...undo, payment: "deleteExpense" }));
+    const result = bankWrite(linked, { ...undo, payment: "undoMatch" }).backup.ledger!;
+    assert.equal(result.expenses.length, 1);
+    assert.deepEqual(result.payments, stored.ledger!.payments);
+    assert.equal(result.matches.length, 0);
+    assert.equal(result.expenses[0].confirmed, alreadyPaid);
+  }
+});
+
+test("deleting an older expense releases its share, preserves the other bill and can be undone", () => {
+  const b = start();
+  const bankId = b.transactions![0].id;
+  function bill(amount: number) {
+    const d = example();
+    d.expense.total = d.expense.items[0].amount = amount;
+    d.payments = [payment(amount, bankId)];
+    return d;
+  }
+  const first = bill(7000);
+  const a = bankWrite(b, save(first)).backup;
+  const second = bill(4900);
+  const both = bankWrite(a, save(second, 2)).backup;
+  const req = { action: "deleteExpense", revision: 3, id: first.expense.id };
+  const removed = bankWrite(both, req);
+  const l = removed.backup.ledger!;
+  assert.deepEqual(removed.backup.transactions, both.transactions);
+  assert.deepEqual(l.expenses, [both.ledger!.expenses[1]]);
+  assert.deepEqual(draftOf(l, l.expenses[0]), draftOf(both.ledger!, l.expenses[0]));
+  assert.equal(bankBalances(l).get(bankId), 4900);
+  assert.throws(() => bankWrite(removed.backup, req));
+  const undone = bankWrite(removed.backup, removed.result.undo!).backup.ledger!;
+  for (const k of ["expenses", "matches", "payments", "allocations", "assets"] as const)
+    assert.deepEqual(undone[k], both.ledger![k]);
 });
 
 test("one payment spanning two debits cannot be removed through either editor", () => {

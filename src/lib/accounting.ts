@@ -57,6 +57,23 @@ export function impact(i: Item, status: Expense["status"]) {
     disallowed: cost - deductible,
   };
 }
+export function categoryChange(item: Item, category: Item["category"], status: Expense["status"]): Partial<Item> {
+  if (category === item.category) return {};
+  if (category === "homeRent") {
+    return {
+      category,
+      amount: impact(item, status).gross,
+      inclusive: true,
+      vat: "exempt",
+      foreignRate: 0,
+      business: 10000,
+    };
+  }
+  return item.category === "homeRent"
+    ? { category, vat: "pending", rentPeriod: undefined, rentDueDate: undefined }
+    : { category };
+}
+
 // Split each cumulative payment across a balanced tree of item totals. Each
 // split rounds one child half-up and assigns the exact remainder to the other.
 // Both children are monotone, so even one-cent instalments cannot claw back
@@ -137,6 +154,22 @@ export function assetSchedule(asset: Asset, cost: number) {
 function nearBoundary(day: string) {
   return day.slice(5) <= "01-10" || day.slice(5) >= "12-22";
 }
+// Both payment and contractual due date must fall in the same year-end window.
+export function rentEuerYear(item: Item, paidOn: string): number | null {
+  if (!paidOn) return null;
+  const paidYear = Number(paidOn.slice(0, 4));
+  if (!nearBoundary(paidOn)) return paidYear;
+  if (!item.rentPeriod || !item.rentDueDate) return null;
+  const januaryYear = paidOn.slice(5, 7) === "01" ? paidYear : paidYear + 1;
+  const rentYear = Number(item.rentPeriod.slice(0, 4));
+  if (
+    (rentYear === januaryYear || rentYear === januaryYear - 1) &&
+    item.rentDueDate >= `${januaryYear - 1}-12-22` &&
+    item.rentDueDate <= `${januaryYear}-01-10`
+  ) return rentYear;
+  return paidYear;
+}
+
 export type Field = {
   form: "EÜR" | "UStVA" | "USt 2 A";
   line: number;
@@ -207,6 +240,9 @@ export function conversionFees({ ledger, rows }: Finance) {
 export function expensePreview(d: Draft, feeValue?: number) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
+  const vatDates = items.some((v, k) => isReverse(e.items[k].vat) || v.input > 0)
+    ? [e.serviceDate, e.received, e.vatDate]
+    : [];
   const total = items.reduce(
     (t, v) => ({
       gross: t.gross + v.gross,
@@ -218,13 +254,18 @@ export function expensePreview(d: Draft, feeValue?: number) {
   const { entries, vat, euer } = collector();
   const reasons = new Set<Message>();
   const add = (m: Message) => reasons.add(m);
-  if (
-    !supported(e.date) ||
-    (e.vatDate && !supported(e.vatDate)) ||
-    payments.some((p) => !supported(p.date)) ||
-    [e.serviceDate, e.received].some((v) => v && !supported(v))
-  )
-    add(unknown);
+  const rentYears = new Set<number>();
+  const rentOnly = e.items.every((i) => i.category === "homeRent");
+  // A monthly rent bill in scope can have instalments in either year. Confirm
+  // their allocation together, then post only the shares belonging to 2026.
+  const inRentScope = rentOnly && payments.length > 0 && (
+    payments.some((p) => supported(p.date)) ||
+    e.items.some((i) => i.rentPeriod?.slice(0, 4) === String(rules.year))
+  );
+  if (!inRentScope && (
+    !supported(e.date) || payments.some((p) => !supported(p.date)) ||
+    vatDates.some((v) => v && !supported(v))
+  )) add(unknown);
   if (!e.supplier.trim() || total.gross !== e.total || !e.total)
     add("Check the supplier and item total.");
   if (evidence(e) === "Missing evidence") add("Missing evidence");
@@ -252,7 +293,7 @@ export function expensePreview(d: Draft, feeValue?: number) {
     add(
       "Only wholly business, exempt GBP fees dated on conversion are supported. Verify the fee statement first.",
     );
-  if (payments.some((p) => nearBoundary(p.date))) add(yearEnd);
+  if (!rentOnly && payments.some((p) => nearBoundary(p.date))) add(yearEnd);
   const paid = progress(payments, e.total).paid;
   if (paid > e.total) add("Payment exceeds the remaining balance.");
   for (const [index, i] of e.items.entries()) {
@@ -266,7 +307,16 @@ export function expensePreview(d: Draft, feeValue?: number) {
       add(
         "Import, foreign VAT and domestic reverse charge purchases require separate reporting.",
       );
-    if (i.deduction !== 10000 || !i.business || line === "review")
+    if (i.category === "homeRent") {
+      for (const payment of payments) {
+        const year = rentEuerYear(i, payment.date);
+        if (year === null) add("Enter the rent period and due date to determine the EÜR year.");
+        else rentYears.add(year);
+      }
+    }
+    if (i.category === "homeRent" && !i.business)
+      add("Enter the business-use percentage of your rent.");
+    if (i.deduction !== 10000 || (!i.business && i.category !== "homeRent") || line === "review")
       add(
         "Check the category and business share. Restricted deductions and review categories require separate reporting.",
       );
@@ -353,7 +403,11 @@ export function expensePreview(d: Draft, feeValue?: number) {
       cumulative += p.amount;
       const next = cumulativeShares(items, cumulative);
       next.forEach((value, k) => {
-        const line = category2026[e.items[k].category];
+        const item = e.items[k];
+        // Only the 2026 worksheet has verified field mappings. Keep the actual
+        // payment date on its contribution even when it falls in an adjacent year.
+        if (item.category === "homeRent" && rentEuerYear(item, p.date) !== rules.year) return;
+        const line = category2026[item.category];
         if (typeof line === "number")
           euer(line, value.deductible - previous[k].deductible, p.date);
         euer(58, value.input - previous[k].input, p.date);
@@ -364,6 +418,8 @@ export function expensePreview(d: Draft, feeValue?: number) {
   return {
     items,
     total,
+    vatDates,
+    rentYears: [...rentYears],
     entries: reasons.size ? [] : entries,
     reasons: [...reasons],
     paid,
@@ -639,6 +695,7 @@ export function summary(data: Finance, period: string) {
   const b = data.ledger;
   const fields = new Map<string, Field & { contributions: Contribution[] }>();
   const pending = new Map<string, TaxReview>();
+  const rentYears = new Set<number>();
   // One row can need both allocation and confirmation. Keep every reason
   // together and surface cross-year records in each affected year's review.
   function review(
@@ -683,6 +740,7 @@ export function summary(data: Finance, period: string) {
   for (const e of b.expenses) {
     const d = index.draft(e);
     const p = expensePreview(d, fees.get(e.id));
+    for (const year of p.rentYears) rentYears.add(year);
     const source = {
       kind: "expense",
       id: e.id,
@@ -701,11 +759,10 @@ export function summary(data: Finance, period: string) {
             ],
         e.date,
         [
-          e.serviceDate,
-          e.received,
-          e.vatDate,
+          ...p.vatDates,
           ...d.payments.map((p) => p.date),
           ...d.assets.map((a) => a.date),
+          ...p.rentYears.map(String),
         ],
       );
   }
@@ -782,5 +839,6 @@ export function summary(data: Finance, period: string) {
   return {
     fields: [...fields.values()].sort((a, b) => a.line - b.line),
     pending: [...pending.values()],
+    rentYears: [...rentYears],
   };
 }

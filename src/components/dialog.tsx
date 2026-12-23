@@ -10,6 +10,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { TermHelp, type BookkeepingTerm } from "./term-help";
 const ActionsTarget = createContext<HTMLElement | null>(null);
 
 export type DrawerRef = React.RefObject<HTMLDialogElement | null>;
@@ -53,12 +54,14 @@ export function Dialog({
   onKeyDown,
   wide = false,
   drawer = false,
+  titleHelp,
   toolbar,
   footer,
 }: {
   title: string;
   wide?: boolean;
   drawer?: DrawerRef | false;
+  titleHelp?: BookkeepingTerm;
   toolbar?: React.ReactNode;
   footer?: React.ReactNode;
   children: React.ReactNode;
@@ -138,7 +141,14 @@ export function Dialog({
       aria-labelledby={titleId}
     >
       <header>
-        <h2 id={titleId}>{title}</h2>
+        {titleHelp ? (
+          <div className="dialog-heading">
+            <h2 id={titleId}>{title}</h2>
+            <TermHelp term={titleHelp} />
+          </div>
+        ) : (
+          <h2 id={titleId}>{title}</h2>
+        )}
         <button
           className="icon-button"
           type="button"

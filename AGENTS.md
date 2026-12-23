@@ -32,6 +32,10 @@ Read [account authentication](docs/authentication.md) before changing sign-in. E
 
 New registrations must verify mailbox ownership before account/session creation, passkey enrollment or workspace setup. Preserve the email-link-first flow described in [account authentication](docs/authentication.md); do not introduce an unverified registration shortcut.
 
+## Contextual form fields
+
+Show fields, checks and guidance only when they affect the current task. Use the same applicability rules for display, validation and calculations. Hide empty sections and keep irrelevant values from blocking a save or review. Preserve existing user input when a field becomes temporarily irrelevant. Check that changing the selection brings required fields back, including on mixed-item records.
+
 ## English and German
 
 English and German are the only supported languages; no additional languages are planned. All future work must support both from the start, including visible text, accessible labels, validation messages, exports and generated documents. Use the typed catalogue and locale-aware formatting described in [the translation guide](docs/translations.md). Do not hard-code new English UI text or translate user-entered content. Keep language switching independent of currencies, tax rules, stored invoice snapshots and workspace URLs.

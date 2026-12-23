@@ -108,7 +108,8 @@ export async function checkSplits(
   const revision = await check(7140, [open]);
   await menu("Edit expense");
   await button("Done").waitFor();
-  assert.equal(await dialog.locator(".expense-payments[open]").count(), 0);
+  await dialog.locator(".expense-payments[open]").waitFor();
+  assert.equal(await button("Change payment").count(), 0);
   await dialog
     .locator(".split-balance")
     .getByText(amount(2380), { exact: true })
@@ -255,7 +256,7 @@ export async function checkSplits(
     .filter({ hasText: "domain-123" })
     .getByRole("button", { name: t("Create payment from transaction") })
     .click();
-  await button("Confirm for tax preview").click();
+  await button("Complete tax review").click();
   await close();
   await check(9520, [], 0, 95190);
   await undo();

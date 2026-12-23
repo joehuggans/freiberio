@@ -89,7 +89,7 @@ export async function captureUX(
   async function checkDrawer() {
     const initial = await page.evaluate(() => window.scrollY);
     const drawer = page.locator("dialog.drawer");
-    await drawer.locator(".expense-payments summary").click();
+    await drawer.getByRole("button", { name: t("Change payment"), exact: true }).click();
     await drawer.locator(".bank-allocation").waitFor();
     await drawer.locator(".finance-advanced:not([open]) summary").click();
     await drawer.locator(".finance-advanced input").last().focus();
@@ -159,7 +159,7 @@ export async function captureUX(
   await shot("paid", ".drawer-body");
   assert.equal(await dialog.locator(".purchase-item").count(), 1);
   assert.match(
-    await dialog.locator(".expense-payments summary").innerText(),
+    await dialog.locator(".matched-payment").innerText(),
     /Studio EUR/,
   );
   await checkDrawer();

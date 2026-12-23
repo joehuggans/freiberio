@@ -3440,12 +3440,64 @@ html {
   min-width: 0;
   width: 100%;
 }
-.encryption-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.encryption-gate:has(.unlock-card) {
+  max-width: 480px;
 }
-
+.unlock-card h1 {
+  font-size: clamp(1.5rem, 5vw, 2rem);
+}
+.unlock-card #data-unlock-help {
+  margin: -8px 0 0;
+}
+.unlock-link,
+.unlock-help a {
+  color: var(--accent-text);
+  font: inherit;
+  font-weight: 500;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+button.unlock-link {
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.unlock-method {
+  align-self: center;
+  text-align: center;
+}
+.unlock-help {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.unlock-help summary {
+  cursor: pointer;
+  font-weight: 550;
+  padding-block: 4px;
+}
+.unlock-help-items {
+  display: grid;
+  gap: 16px;
+  padding-top: 12px;
+}
+.unlock-help-items p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+@media (max-width: 480px) {
+  .encryption-gate header {
+    gap: 8px;
+  }
+  .encryption-gate header .language-switcher {
+    width: 6.5rem;
+  }
+  .encryption-gate header .hw-select__single-value .language-option svg {
+    display: none;
+  }
+}
 .encryption-setup-help {
   padding: 16px;
   border: 1px solid var(--line);
@@ -4198,6 +4250,85 @@ html:has(.drawer[open]) {
   }
 }
 
+.term-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  vertical-align: middle;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  background: transparent;
+  color: var(--muted);
+  border: 0;
+  border-radius: 50%;
+}
+.term-help:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+.term-definition {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  width: 320px;
+  padding: 14px 16px;
+  border: 1px solid var(--card-line);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 26px light-dark(#22170924, #0007);
+  color: var(--label);
+  background: var(--panel);
+  font-size: .88rem;
+  font-weight: 400;
+  font-style: normal;
+  letter-spacing: normal;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.term-definition:empty { visibility: hidden; }
+.term-definition .term-title {
+  color: var(--text);
+  display: block;
+  font-size: .95rem;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.dialog-heading, .upload-with-help, .new-expense-action, .method-label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 4px;
+}
+.dialog-heading .term-help {
+  width: 44px;
+  height: 44px;
+}
+.dialog-heading .term-help svg { width: 17px; height: 17px; }
+.new-expense-action { flex-wrap: wrap; }
+.review-guide .term-help { margin-block: -4px; }
+.upload-with-help label { min-width: 0; }
+.drawer .upload-with-help .expense-upload { white-space: normal; }
+.payment-section { position: relative; }
+.payment-section > .term-help {
+  position: absolute;
+  right: 0;
+  top: 8px;
+}
+.payment-section > .expense-payments > summary { padding-right: 32px; }
+@media (pointer: coarse) {
+  .term-help { width: 32px; height: 32px; }
+  .payment-section > .term-help { top: 5px; }
+}
+@media (max-width: 480px) {
+  .drawer .proof-actions { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .upload-with-help label { flex: 1; }
+}
+
 .action-menu {
   position: fixed;
   inset: var(--top, 0) auto auto var(--left, 0);
@@ -4340,7 +4471,51 @@ html:has(.drawer[open]) {
 .proof-actions:has(details[open]) {
   grid-template-columns: minmax(0, 1fr);
 }
-.expense-editor fieldset > details {
+.payment-choice {
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+.payment-choice legend {
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+.payment-choice .inline-check {
+  min-height: 40px;
+  cursor: pointer;
+}
+.payment-choice input[type="radio"] {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.payment-choice .modal-footer {
+  margin-top: 0;
+  padding-top: 14px;
+}
+.matched-payment {
+  display: grid;
+  gap: 4px;
+  padding-block: 12px 8px;
+  font-size: 0.88rem;
+  border-top: 1px solid var(--line);
+}
+.matched-payment .payment-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--positive);
+}
+.matched-payment small {
+  font-size: 0.82rem;
+}
+.matched-payment .expense-link {
+  min-height: 36px;
+  font-size: 0.84rem;
+}
+.expense-editor fieldset > details,
+.payment-section {
   border-top: 1px solid var(--line);
 }
 .expense-editor summary {
@@ -5088,6 +5263,11 @@ html:has(.drawer[open]) {
   background: var(--raised);
   border-radius: 0 0 8px 8px;
   border: none;
+}
+.drawer-footer .review-guide {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
 }
 .drawer-footer .preview-note {
   flex: 1 0 100%;

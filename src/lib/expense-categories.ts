@@ -160,6 +160,11 @@ export const expenseCategories = {
     label: "Premises maintenance",
     description: "Check separate maintenance disclosure",
   },
+  homeRent: {
+    group: "Premises",
+    label: "Rent (home office as main workplace)",
+    description: "Residential rent for a qualifying home office. Enter the full rent and its business-use percentage.",
+  },
   home: {
     group: "Premises",
     label: "Home office",

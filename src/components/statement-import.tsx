@@ -435,6 +435,7 @@ export default function StatementImport({
     <Dialog
       wide
       title={t(review ? "Review transactions" : "Import bank statement")}
+      titleHelp={review ? "transaction" : undefined}
       onClose={actions.close}
     >
       <div className="import-body bank-form finance-stack" ref={body}>

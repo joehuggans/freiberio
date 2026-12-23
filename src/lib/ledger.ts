@@ -52,6 +52,8 @@ export const values = <T extends object>(o: T) =>
 export const itemSchema = z.strictObject({
   id,
   category: z.enum(categoryIds),
+  rentPeriod: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/).optional(),
+  rentDueDate: date.optional(),
   amount: positive,
   inclusive: z.boolean(),
   vat: z.enum(values(purchaseVat)),
@@ -59,6 +61,9 @@ export const itemSchema = z.strictObject({
   business: percent,
   deduction: percent,
   input: percent,
+}).refine((item) => item.category !== "homeRent" || item.vat === "exempt", {
+  path: ["vat"],
+  message: "No VAT charged",
 });
 export type Item = z.infer<typeof itemSchema>;
 export const assetSchema = z.strictObject({
@@ -116,6 +121,7 @@ const allocationSchema = z.strictObject({
 });
 export const matchSchema = z.strictObject({
   id,
+  created: z.enum(["expense", "payment"]).optional(),
   paymentId: id,
   bankId: id,
   amount: positive,
@@ -341,14 +347,23 @@ export function indexLedger(b: Ledger) {
 export function draftOf(b: Ledger, e: Expense) {
   return indexLedger(b).draft(e);
 }
+// Only the original match may remove records created by the bank workflow.
+export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankMatch) {
+  const removePayment = !!match.created && payment.links.length === 1 && match.amount === payment.amount;
+  const deleteExpense = removePayment && match.created === "expense" && d.payments.length === 1;
+  return { removePayment, deleteExpense };
+}
+
+export function receiptOptional(e: Expense) {
+  return e.items.length > 0 && e.items.every((item) => item.category === "homeRent");
+}
+
 export function evidence(
   e: Expense,
-): "Receipt uploaded" | "Evidence stored externally" | "Missing evidence" {
-  return e.documents.length
-    ? "Receipt uploaded"
-    : e.external && e.reference.trim()
-      ? "Evidence stored externally"
-      : "Missing evidence";
+): "Receipt uploaded" | "Evidence stored externally" | "Receipt optional" | "Missing evidence" {
+  if (e.documents.length) return "Receipt uploaded";
+  if (e.external && e.reference.trim()) return "Evidence stored externally";
+  return receiptOptional(e) ? "Receipt optional" : "Missing evidence";
 }
 export function progress(payments: ExpensePayment[], total: number) {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
@@ -390,7 +405,11 @@ export function expenseAllocations(
   { expense, payments }: Draft,
 ) {
   const used = bankBalances(data.ledger);
-  for (const p of draftOf(data.ledger, expense).payments)
+  const savedPayments = draftOf(data.ledger, expense).payments;
+  const sharedPayments = new Set(
+    savedPayments.filter((p) => p.links.length > 1).map((p) => p.id),
+  );
+  for (const p of savedPayments)
     for (const l of p.links)
       used.set(l.bankId, (used.get(l.bankId) ?? 0) - l.bankAmount);
   const allocated = new Map<string, number>();
@@ -471,6 +490,7 @@ export function expenseAllocations(
     balance,
     paymentIssues,
     linkIssues,
+    sharedPayments,
     invalid: !!(paymentIssues.size || linkIssues.size),
   };
 }
