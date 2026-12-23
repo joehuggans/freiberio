@@ -63,20 +63,21 @@ export async function checkCore(
   };
   const account = initial.bankAccounts![0];
   await button("Import CSV").click();
-  const picker = drawer.getByRole("combobox", {
+  const importer = page.locator("dialog.modal-wide");
+  const picker = importer.getByRole("combobox", {
     name: t("Bank account"),
     exact: true,
   });
   await picker.selectOption("add");
-  await drawer.getByLabel(t("Account name")).fill("Studio  EUR");
-  await drawer.locator('input[type="file"]').setInputFiles({
+  await importer.getByLabel(t("Account name")).fill("Studio  EUR");
+  await importer.locator('input[type="file"]').setInputFiles({
     name: "example.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(
       "Buchungstag;Text;Betrag;Währung;ID\n10.12.2026;Services;-15,00;EUR;2",
     ),
   });
-  await drawer
+  await importer
     .getByRole("combobox", { name: t("Description"), exact: true })
     .selectOption("1");
   assert.equal(await picker.inputValue(), "add");
@@ -91,12 +92,12 @@ export async function checkCore(
     .click();
   assert.equal(await picker.inputValue(), account.id);
   await button("Review transactions").click();
-  await drawer
+  await importer
     .getByText(t("Duplicates skipped · {count}", { count: 1 }))
     .waitFor();
   assert.ok(await button("Import transactions").isDisabled());
   await button("Cancel").click();
-  await drawer.waitFor({ state: "detached" });
+  await importer.waitFor({ state: "detached" });
   assert.deepEqual(await snapshot(), initial);
   const reviewBills = () =>
     action("WP-4310 WP-4311", "Link to an existing expense");

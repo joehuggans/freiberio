@@ -1,3 +1,5 @@
+import { importReceiptSchema } from "./import-history";
+import { importProfileSchema } from "./import-profiles";
 import { adjustmentSchema } from "./invoice-adjustment";
 import { z } from "zod";
 import { maxBankAmount, type BankTransaction } from "./bank";
@@ -215,6 +217,8 @@ const historySchema = z.strictObject({
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(100000);
 export const ledgerSchema = z.strictObject({
   adjustments: list(adjustmentSchema).optional(),
+  imports: list(importReceiptSchema).optional(),
+  profiles: list(importProfileSchema).optional(),
   revision: z.int().nonnegative(),
   expenses: list(expenseSchema),
   assets: list(assetSchema),

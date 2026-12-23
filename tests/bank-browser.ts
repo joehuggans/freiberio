@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { chromium } from "playwright-core";
 import { switchLanguage } from "./language-browser";
 import { categorisationWorkspace } from "./fixtures/bank-categorisation";
+import { checkImports } from "./imports-browser";
 import { checkSplits } from "./split-browser";
 import { checkDrawers } from "./drawer-browser";
 import { checkCategorisation } from "./bank-categorisation-browser";
@@ -62,7 +63,7 @@ async function main() {
       process.env.BANK_TEST_DRAWERS ||
       process.env.BANK_TEST_SPLITS
         ? [true]
-        : process.env.BANK_TEST_WORKFLOWS
+        : process.env.BANK_TEST_WORKFLOWS || process.env.BANK_TEST_IMPORTS
           ? [false]
           : [false, true];
     for (const [locale, narrow, shortcuts] of runs
@@ -201,6 +202,19 @@ async function main() {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         );
+      if (process.env.BANK_TEST_IMPORTS) {
+        await checkImports(page, locale, secret, () =>
+          decryptWorkspace(key, stored),
+        );
+        assert.deepEqual(pageErrors, []);
+        console.log(
+          "CSV imports passed",
+          locale,
+          narrow ? "mobile" : "desktop",
+        );
+        await context.close();
+        continue;
+      }
       if (ux && shortcuts) {
         await captureUX(
           page,
@@ -320,6 +334,10 @@ async function main() {
             "Buchungstag;Text;Betrag;Währung;ID\n02.12.2026;Studio;1750,50;GBP;1\n03.12.2026;Software;-119,00;EUR;2",
           ),
         });
+        const picker = page
+          .locator("dialog.modal-wide")
+          .getByRole("combobox", { name: t("Bank account"), exact: true });
+        if (!(await picker.inputValue())) await picker.selectOption("add");
         if (await page.getByLabel(t("Account name")).count())
           await page.getByLabel(t("Account name")).fill("Business");
         await page

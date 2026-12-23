@@ -197,7 +197,7 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
         lines: base.lines.map((l) => ({ ...l, id: crypto.randomUUID() })),
       });
     }
-    data.version = 7;
+    if (data.version < 7) data.version = 7;
     data.bankAccounts ??= [];
     data.transactions ??= [];
     history.push(doc);
