@@ -1,0 +1,4 @@
+ID,Status,Direction,Created on,Finished on,Source fee amount,Source fee currency,Source name,Source amount (after fees),Source currency,Target name,Target amount (after fees),Target currency,Exchange rate,Reference,Category
+demo-convert,COMPLETED,NEUTRAL,2026-03-01 09:00:00,2026-03-02 10:00:00,0.10,GBP,Studio A,66.00,GBP,Studio A,77.61,EUR,1.1759090909090909,,Conversion
+demo-out,COMPLETED,OUT,2026-03-04 10:00:00,2026-03-04 10:10:00,0.00,GBP,Studio A,4.00,GBP,Supplier,4.00,GBP,1.0000000000000000,Order A,Tools
+demo-cancel,CANCELLED,IN,2026-03-07 08:00:00,,0.00,EUR,Shop,9.00,EUR,Studio A,9.00,EUR,1.0000000000000000,,Refund

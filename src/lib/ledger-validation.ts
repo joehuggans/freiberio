@@ -1,3 +1,4 @@
+import { bankTotals } from "./bank";
 import type { WorkspaceBackup } from "./workspace-backup";
 import {
   bankBalances,
@@ -72,6 +73,47 @@ export function validateLedger(data: Finance) {
     expenses = byId(b.expenses),
     invoices = byId(data.invoices),
     documents = byId(b.documents);
+  if (b.imports) {
+    byId(b.imports);
+    const accounts = new Set(data.accounts?.map((a) => a.id));
+    const seen = new Set<string>();
+    const removed = new Set(
+      b.history.filter((h) => h.action === "remove").map((h) => h.record),
+    );
+    for (const batch of b.imports) {
+      const size = batch.rowIds.length + batch.skipped;
+      requireValid(
+        accounts.has(batch.accountId) &&
+          batch.first <= batch.last &&
+          size + batch.excluded <= 10000 &&
+          batch.disputed <= size,
+      );
+      requireValid(
+        new Set(batch.currencies).size === batch.currencies.length &&
+          batch.totals.every((t) => batch.currencies.includes(t.currencyCode)),
+      );
+      const active = [];
+      for (const id of batch.rowIds) {
+        requireValid(!seen.has(id));
+        seen.add(id);
+        const row = transactions.get(id);
+        if (batch.undoneAt) requireValid(!row);
+        else if (!row) requireValid(removed.has(id));
+        else {
+          requireValid(
+            row.accountId === batch.accountId &&
+              row.date >= batch.first &&
+              row.date <= batch.last,
+          );
+          active.push(row);
+        }
+      }
+      if (active.length === batch.rowIds.length)
+        requireValid(
+          JSON.stringify(bankTotals(active)) === JSON.stringify(batch.totals),
+        );
+    }
+  }
   byId(b.allocations);
   byId(b.matches);
   byId(b.classifications);

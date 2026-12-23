@@ -1,6 +1,9 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useMemo, useEffect, useRef, useState } from "react";
 import {
+  detectFormat,
+  conversionExample,
+  statementBalances,
   columnLabels,
   mapStatement,
   readStatement,
@@ -19,10 +22,19 @@ import {
   type ImportDecision,
   type StatementRow,
 } from "@/lib/bank";
-import { currencyCodes } from "@/lib/billing";
+import {
+  applyProfile,
+  profileChoices,
+  profileFromMapping,
+  formats,
+  type ImportProfile,
+} from "@/lib/import-profiles";
+import { MappingFields } from "./import-profiles";
+import { ImportSummary } from "./import-summary";
+import { summarizeImport } from "@/lib/import-history";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
-import { Dialog, DrawerActions } from "./dialog";
+import { Dialog } from "./dialog";
 import type { BankActions } from "./bank";
 
 type Preview = ReturnType<typeof previewImport> & {
@@ -170,103 +182,222 @@ export default function StatementImport({
   transactions,
   accounts,
   revision,
+  profiles,
 }: {
   actions: BankActions;
   transactions: BankTransaction[];
   accounts: BankAccount[];
   revision: number;
+  profiles: ImportProfile[];
 }) {
   const { t, errorText, dateLocale, formatRate } = useLanguage();
+  const [openedAt] = useState(revision);
+  const stale = openedAt !== revision;
+  const [generation, advance] = useState(0);
+  const [file, setFile] = useState<Statement & { filename: string }>();
+  const [mapping, setMapping] = useState<Mapping>();
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [review, setReview] = useState(false);
   const [selected, setSelected] = useState(
-    accounts.length === 1 ? accounts[0].id : accounts.length ? "" : "add",
+    accounts.length === 1 ? accounts[0].id : "",
   );
   const [name, setName] = useState("");
+  const [profileId, chooseProfile] = useState("");
+  const [saveAs, setSaveAs] = useState<"new" | "update" | "">("");
+  const [profileName, setProfileName] = useState("");
+  const [issues, setIssues] = useState<Column[]>([]);
+  const [decisions, setDecisions] = useState(new Map<number, ImportDecision>());
+  const [page, setPage] = useState(0);
+  const body = useRef<HTMLDivElement>(null);
+  const format = file ? detectFormat(file.headers) : "statement";
+  const history = format === "history";
+  const profile = profiles.find((p) => p.id === profileId);
   const adding = selected === "add";
   const account = adding
     ? name.trim()
     : (accounts.find((a) => a.id === selected)?.name ?? "");
-  const names = accountLookup(accounts);
   const collisions = adding
     ? accounts.filter((a) => accountKey(a.name) === accountKey(account))
     : [];
-  const currencies = new Map<string, Set<string>>();
-  for (const row of transactions) {
-    const codes = currencies.get(row.accountId!) ?? new Set<string>();
-    codes.add(row.currencyCode);
-    currencies.set(row.accountId!, codes);
-  }
+  const currencies = useMemo(() => {
+    const result = new Map<string, Set<string>>();
+    for (const row of transactions) {
+      const codes = result.get(row.accountId!) ?? new Set<string>();
+      codes.add(row.currencyCode);
+      result.set(row.accountId!, codes);
+    }
+    return result;
+  }, [transactions]);
   const accountLabel = ({ id, name }: BankAccount) =>
     [name, id.slice(0, 8), ...(currencies.get(id) ?? [])].join(" · ");
-  const [file, setFile] = useState<Statement>();
-  const [mapping, setMapping] = useState<Mapping>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [badRow, setBadRow] = useState<{
-    invalid: number;
-    field: import("@/lib/i18n").Message;
-  }>();
-  const [preview, setPreview] = useState<Preview>();
-  const [decisions, setDecisions] = useState(new Map<number, ImportDecision>());
-  const resolved = preview && resolvedImport(preview, [...decisions.values()]);
-  const indices = resolved ?? preview?.freshIndices ?? [];
-  const [page, setPage] = useState(0);
-  useUnsavedChanges(
-    !!file && resolved?.length !== 0 && !actions.busy,
-    t("Discard unsaved changes?"),
+  const compatible = useMemo(
+    () => (file ? profileChoices(profiles, file.headers, format).options : []),
+    [file, format, profiles],
   );
-  async function load(input?: File) {
+  const balances = useMemo(
+    () => (file && mapping && history ? statementBalances(file, mapping) : []),
+    [file, history, mapping],
+  );
+  function resetReview() {
+    advance((n) => n + 1);
     setError("");
-    setBadRow(undefined);
+    setDecisions(new Map());
+    setPage(0);
+  }
+  function apply(statement: Statement, p?: ImportProfile) {
+    resetReview();
+    setSaveAs("");
+    setProfileName("");
+    chooseProfile(p?.id ?? "");
+    const match = p ? applyProfile(p, statement.headers) : undefined;
+    setMapping(match?.mapping ?? suggestMapping(statement));
+    setIssues(match?.issues ?? []);
+    if (p) setSelected(p.accountId);
+    setReview(
+      match
+        ? !match.issues.length
+        : detectFormat(statement.headers) !== "statement",
+    );
+  }
+  async function load(input?: File) {
+    resetReview();
     setFile(undefined);
     setMapping(undefined);
+    setReview(false);
     if (!input) return;
     setLoading(true);
     try {
       if (input.size > 5 * 1024 * 1024)
         throw new Error("Choose a CSV file up to 5 MB.");
       const statement = readStatement(await input.text());
-      setFile(statement);
-      setMapping(suggestMapping(statement));
+      setFile({ ...statement, filename: input.name });
+      const type = detectFormat(statement.headers);
+      apply(
+        statement,
+        profileChoices(profiles, statement.headers, type).suggested,
+      );
     } catch (e) {
       setError(e instanceof Error ? e.message : "Unable to read the file.");
     } finally {
       setLoading(false);
     }
   }
-  function review() {
-    if (!file || !mapping || collisions.length) return;
-    setBadRow(undefined);
-    setError("");
+  const result = useMemo((): {
+    preview?: Preview;
+    error?: string;
+    badRow?: { invalid: number; field: import("@/lib/i18n").Message };
+  } => {
+    if (
+      !review ||
+      !file ||
+      !mapping ||
+      !account ||
+      collisions.length ||
+      (history && !mapping.balance)
+    )
+      return {};
     try {
       const result = mapStatement(file, mapping, account);
-      if (!result.rows) {
-        setBadRow(result);
-        return;
-      }
-      setPage(0);
-      setDecisions(new Map());
+      if (!result.rows) return { badRow: result };
       if (!adding) for (const row of result.rows) row.accountId = selected;
-      setPreview({
-        revision,
-        rows: result.rows,
-        saved: new Map(transactions.map((r) => [r.id, r])),
-        ...previewImport(transactions, result.rows),
-      });
+      return {
+        preview: {
+          revision,
+          rows: result.rows,
+          saved: new Map(transactions.map((r) => [r.id, r])),
+          ...previewImport(transactions, result.rows),
+        },
+      };
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Unable to read the file.");
+      return {
+        error: e instanceof Error ? e.message : "Unable to read the file.",
+      };
+    }
+  }, [
+    review,
+    file,
+    mapping,
+    account,
+    collisions.length,
+    history,
+    adding,
+    selected,
+    revision,
+    transactions,
+  ]);
+  // Decisions belong to the exact ledger that supplied the duplicate pairs.
+  const { preview, badRow } = stale ? {} : result;
+  const resolved = preview && resolvedImport(preview, [...decisions.values()]);
+  const indices = resolved ?? [
+    ...(preview?.freshIndices ?? []),
+    ...[...decisions.values()]
+      .filter((d) => d.choice === "import")
+      .map((d) => d.index),
+  ];
+  const fresh = preview ? indices.map((i) => preview.rows[i]) : [];
+  const conversion =
+    preview && file && conversionExample(file, preview.rows, indices);
+  const savingOnly = !!resolved && !resolved.length && !!saveAs;
+  useUnsavedChanges(
+    !!file && (resolved?.length !== 0 || !!saveAs) && !actions.busy,
+    t("Discard unsaved changes?"),
+  );
+  function confirm() {
+    if (!file || !mapping || !preview || !resolved || actions.busy || stale)
+      return;
+    try {
+      const change = saveAs
+        ? {
+            id: saveAs === "update" ? profile?.id : undefined,
+            settings: profileFromMapping(
+              file.headers,
+              mapping,
+              format,
+              saveAs === "update" ? profile!.name : profileName,
+            ),
+          }
+        : undefined;
+      if (savingOnly)
+        void actions.save({
+          action: "profile",
+          profile: change,
+          accountId: selected,
+          revision: preview.revision,
+        });
+      else if (resolved.length)
+        void actions.save({
+          action: "import",
+          filename: file.filename,
+          profile: change,
+          revision: preview.revision,
+          addAccount: adding,
+          rows: preview.rows,
+          expectedIndices: resolved,
+          decisions: [...decisions.values()],
+          excluded: file.rows.length - preview.rows.length,
+        });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Unable to save.");
     }
   }
   function column(key: Column) {
     if (!file || !mapping) return null;
     return (
-      <label>
+      <label key={key}>
         {t(columnLabels[key])}
         <select
-          value={mapping[key]}
-          onChange={(e) =>
-            setMapping({ ...mapping, [key]: Number(e.target.value) })
-          }
+          value={issues.includes(key) ? -2 : mapping[key]}
+          onChange={(e) => {
+            setMapping({ ...mapping, [key]: Number(e.target.value) });
+            setIssues(issues.filter((k) => k !== key));
+          }}
         >
+          {issues.includes(key) && (
+            <option disabled value={-2}>
+              {t("Check columns")}
+            </option>
+          )}
           <option value={-1}>
             {t(
               key === "currency"
@@ -276,252 +407,311 @@ export default function StatementImport({
                   : "Select…",
             )}
           </option>
-          {file.headers.map((name, index) => (
-            <option value={index} key={index}>
-              {index + 1} · {name} — {file.rows[0][index].slice(0, 50)}
+          {file.headers.map((h, i) => (
+            <option value={i} key={i}>
+              {i + 1} · {h} —{" "}
+              {file.rows.find((row) => row[i].trim())?.[i].slice(0, 50)}
             </option>
           ))}
         </select>
+        {issues.includes(key) && (
+          <span aria-hidden="true" className="error-message">
+            {t("Missing or repeated column · {header}", {
+              header: profile?.headers[key] ?? "",
+            })}
+          </span>
+        )}
       </label>
     );
   }
+  const problem = error || result.error || actions.error;
+  useEffect(() => {
+    if (problem)
+      body.current
+        ?.querySelector(".error-message[role=alert]")
+        ?.scrollIntoView({ block: "nearest" });
+  }, [problem]);
   return (
     <Dialog
-      drawer={actions.drawer}
-      title={t(preview ? "Review transactions" : "Import bank statement")}
+      wide
+      title={t(review ? "Review transactions" : "Import bank statement")}
       onClose={actions.close}
     >
-      <form
-        id="statement-form"
-        className="bank-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (!preview) review();
-          else if (resolved?.length)
-            void actions.save({
-              action: "import",
-              revision: preview.revision,
-              addAccount: adding,
-              rows: preview.rows,
-              expectedIndices: resolved,
-              decisions: [...decisions.values()],
-            });
-        }}
-      >
-        <div hidden={!!preview} className="bank-mapping">
-          <p>
+      <div className="import-body bank-form finance-stack" ref={body}>
+        <div className="form-two">
+          <label>
+            {t("CSV file")}
+            <input
+              type="file"
+              accept=".csv,.tsv,text/csv,text/tab-separated-values"
+              disabled={loading}
+              onChange={(e) => void load(e.target.files?.[0])}
+            />
+          </label>
+          <label>
+            {t("Bank account")}
+            <select
+              value={selected}
+              onChange={(e) => {
+                resetReview();
+                setSelected(e.target.value);
+              }}
+            >
+              <option value="">{t("Select…")}</option>
+              {accounts.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+              <option value="add">{t("Add account")}</option>
+            </select>
+          </label>
+          {adding && (
+            <label>
+              {t("Account name")}
+              <input
+                maxLength={100}
+                value={name}
+                onChange={(e) => {
+                  resetReview();
+                  setName(e.target.value);
+                }}
+              />
+            </label>
+          )}
+          {collisions.length > 0 && (
+            <div className="finance-stack">
+              <p role="alert">
+                {t(
+                  "This account name is already in use. Select an existing account or enter a different name.",
+                )}
+              </p>
+              {collisions.map((a) => (
+                <button
+                  type="button"
+                  className="button secondary"
+                  key={a.id}
+                  onClick={() => {
+                    resetReview();
+                    setSelected(a.id);
+                  }}
+                >
+                  {t("Use {account}", { account: accountLabel(a) })}
+                </button>
+              ))}
+            </div>
+          )}
+          {[...accountLookup(accounts).values()].includes(null) && (
+            <p>
+              {t(
+                "Similar legacy names remain separate. Check the account identifier before importing.",
+              )}
+            </p>
+          )}
+          {file && compatible.length > 0 && (
+            <label>
+              {t("Import profile")}
+              <select
+                value={profileId}
+                onChange={(e) =>
+                  apply(
+                    file,
+                    profiles.find((p) => p.id === e.target.value),
+                  )
+                }
+              >
+                <option value="">{t("Use column suggestions")}</option>
+                {compatible.map(({ p, issues }) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ·{" "}
+                    {t(issues.length ? "Check columns" : "Matching headers")}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+        {!file && (
+          <p className="field-note">
             {t(
               "Use a UTF-8 CSV with column headings. Commas, semicolons and tabs are supported.",
             )}
           </p>
-          <div className="form-two">
-            <label>
-              {t("CSV file")}
-              <input
-                type="file"
-                accept=".csv,.tsv,text/csv,text/tab-separated-values"
-                disabled={loading}
-                onChange={(e) => void load(e.target.files?.[0])}
-              />
-            </label>
-            <label>
-              {t("Bank account")}
-              <select
-                required
-                value={selected}
-                onChange={(e) => setSelected(e.target.value)}
-              >
-                <option value="">{t("Select…")}</option>
-                {accounts.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {accountLabel(a)}
-                  </option>
-                ))}
-                <option value="add">{t("Add account")}</option>
-              </select>
-            </label>
-            {adding && (
-              <label>
-                {t("Account name")}
-                <input
-                  required
-                  maxLength={100}
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                />
-              </label>
-            )}
-            {collisions.length > 0 && (
-              <div className="finance-stack">
-                <p role="alert">
-                  {t(
-                    "This account name is already in use. Select an existing account or enter a different name.",
-                  )}
-                </p>
-                {collisions.map((a) => (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    key={a.id}
-                    onClick={() => setSelected(a.id)}
-                  >
-                    {t("Use {account}", { account: accountLabel(a) })}
-                  </button>
-                ))}
-              </div>
-            )}
-            {[...names.values()].includes(null) && (
-              <p>
-                {t(
-                  "Similar legacy names remain separate. Check the account identifier before importing.",
-                )}
-              </p>
-            )}
-          </div>
-          {file && mapping && (
-            <>
-              <h3>{t("Match columns")}</h3>
-              <div className="form-two">
-                {column("date")}
-                <label>
-                  {t("Date format")}
-                  <select
-                    value={mapping.monthFirst ? "mdy" : "dmy"}
-                    onChange={(e) =>
-                      setMapping({
-                        ...mapping,
-                        monthFirst: e.target.value === "mdy",
-                      })
-                    }
-                  >
-                    <option value="dmy">
-                      {t("Day first or ISO (31/12/2026 or 2026-12-31)")}
-                    </option>
-                    <option value="mdy">{t("Month first (12/31/2026)")}</option>
-                  </select>
-                </label>
-                {column("description")}
-                {column("externalId")}
-                <details>
-                  <summary>{t("Optional transaction details")}</summary>
-                  {column("counterparty")}
-                  {column("reference")}
-                  {column("original")}
-                  {column("originalCurrency")}
-                  {column("rate")}
-                  {column("fee")}
-                  {column("feeCurrency")}
-                </details>
-                <label>
-                  {t("Amount columns")}
-                  <select
-                    value={mapping.split ? "split" : "signed"}
-                    onChange={(e) =>
-                      setMapping({
-                        ...mapping,
-                        split: e.target.value === "split",
-                      })
-                    }
-                  >
-                    <option value="signed">{t("One signed amount")}</option>
-                    <option value="split">
-                      {t("Separate credit and debit")}
-                    </option>
-                  </select>
-                </label>
-                <label>
-                  {t("Decimal separator")}
-                  <select
-                    value={mapping.decimal}
-                    onChange={(e) =>
-                      setMapping({
-                        ...mapping,
-                        decimal: e.target.value === "," ? "," : ".",
-                      })
-                    }
-                  >
-                    <option value=".">{t("Point (1,234.56)")}</option>
-                    <option value=",">{t("Comma (1.234,56)")}</option>
-                  </select>
-                </label>
-                {mapping.split ? (
-                  <>
-                    {column("credit")}
-                    {column("debit")}
-                  </>
-                ) : (
-                  column("amount")
-                )}
-                {column("currency")}
-                {mapping.currency < 0 && (
+        )}
+        {file && mapping && (
+          <>
+            <section className="bank-detail finance-stack">
+              <strong>
+                {t(formats[format])} · {file.filename}
+              </strong>
+              {history && (
+                <>
+                  <p>
+                    {t(
+                      "A conversion has two amounts. Choose one balance to import its credits and debits into the selected bank account. Other balances and unfinished activity are excluded.",
+                    )}
+                  </p>
+                  <details>
+                    <summary>{t("How to get a balance statement")}</summary>
+                    <p>
+                      {t(
+                        "In Wise, open Statements and reports → Statements → Create a statement. Choose one currency, a date range and CSV.",
+                      )}
+                    </p>
+                  </details>
                   <label>
-                    {t("Currency")}
+                    {t("Balance currency")}
                     <select
-                      value={mapping.currencyCode}
-                      onChange={(e) =>
+                      value={mapping.balance ?? ""}
+                      onChange={(e) => {
+                        resetReview();
                         setMapping({
                           ...mapping,
-                          currencyCode: e.target
-                            .value as Mapping["currencyCode"],
-                        })
-                      }
+                          balance: (e.target.value ||
+                            null) as Mapping["balance"],
+                        });
+                      }}
                     >
-                      {currencyCodes.map((code) => (
-                        <option key={code}>{code}</option>
+                      <option value="">{t("Select…")}</option>
+                      {balances.map((c) => (
+                        <option key={c}>{c}</option>
                       ))}
                     </select>
                   </label>
-                )}
-              </div>
-            </>
-          )}
-          <p className="field-note">
-            {t(
-              "Use the same account name and ID mapping for overlapping statements. Without IDs, only identical entries are skipped automatically.",
-            )}
-          </p>
-        </div>
-        {preview && (
-          <>
-            <div className="bank-detail">
-              <strong>
-                {account} · {adding ? t("Add account") : selected.slice(0, 8)} ·{" "}
-                {[...new Set(preview.rows.map((r) => r.currencyCode))].join(
-                  ", ",
-                )}
-              </strong>
-              {mapping && mapping.externalId < 0 && (
-                <span>{t("No ID column")}</span>
-              )}
-              <span>
-                {t("Disputed · {count}", {
-                  count: preview.possibleDuplicates.length,
-                })}
-              </span>
-              {!resolved && (
-                <span>
-                  {t("Duplicates skipped · {count}", {
-                    count: preview.skipped,
-                  })}
-                </span>
-              )}
-              {resolved && (
-                <>
-                  <span>
-                    {t("New transactions · {count}", {
-                      count: indices.length,
-                    })}
-                  </span>
-                  <span>
-                    {t("Duplicates skipped · {count}", {
-                      count: preview.rows.length - indices.length,
-                    })}
-                  </span>
                 </>
+              )}
+              {review && !account && (
+                <p role="status">
+                  {t(
+                    "Choose a destination bank account or select Add account.",
+                  )}
+                </p>
+              )}
+            </section>
+            {!review && (
+              <>
+                <h3>{t("Match columns")}</h3>
+                {!!issues.length && (
+                  <p role="alert">
+                    {t("Check missing or repeated headers for {fields}.", {
+                      fields: issues.map((k) => t(columnLabels[k])).join(", "),
+                    })}
+                  </p>
+                )}
+                <MappingFields
+                  history={history}
+                  options={mapping}
+                  fixed={mapping.currency < 0}
+                  column={column}
+                  showDetails={!!issues.length}
+                  change={(patch) => {
+                    if (patch.split !== undefined)
+                      setIssues(
+                        issues.filter((k) =>
+                          patch.split
+                            ? k !== "amount"
+                            : k !== "credit" && k !== "debit",
+                        ),
+                      );
+                    setMapping({ ...mapping, ...patch });
+                  }}
+                />
+                <p className="field-note">
+                  {t(
+                    "Use the same account name and ID mapping for overlapping statements. Without IDs, only identical entries are skipped automatically.",
+                  )}
+                </p>
+              </>
+            )}
+          </>
+        )}
+        {preview && file && mapping && (
+          <>
+            <ImportSummary
+              summary={summarizeImport(preview.rows, fresh)}
+              account={
+                account +
+                " · " +
+                (adding ? t("Add account") : selected.slice(0, 8))
+              }
+              added={indices.length}
+              skipped={
+                resolved
+                  ? preview.rows.length - indices.length
+                  : preview.skipped +
+                    [...decisions.values()].filter((d) => d.choice === "skip")
+                      .length
+              }
+              disputed={preview.possibleDuplicates.length}
+              excluded={file.rows.length - preview.rows.length}
+            />
+            {mapping.externalId < 0 && <span>{t("No ID column")}</span>}
+            {conversion && (
+              <p className="import-example">
+                {t(
+                  conversion.row.amountMinor > 0
+                    ? "{from} to {to} · {amount} credited"
+                    : "{from} to {to} · {amount} debited",
+                  {
+                    from: conversion.from,
+                    to: conversion.to,
+                    amount: formatRate(
+                      Math.abs(conversion.row.amountMinor),
+                      conversion.row.currencyCode,
+                    ),
+                  },
+                )}
+              </p>
+            )}
+            <div className="import-options">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={saveAs === "new"}
+                  onChange={(e) => {
+                    setError("");
+                    setSaveAs(e.target.checked ? "new" : "");
+                  }}
+                />
+                {t("Save as import profile")}
+              </label>
+              {profile && (
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={saveAs === "update"}
+                    onChange={(e) => {
+                      setError("");
+                      setSaveAs(e.target.checked ? "update" : "");
+                    }}
+                  />
+                  {t("Update profile")} · {profile.name}
+                </label>
+              )}
+              {saveAs === "new" && (
+                <label>
+                  {t("Profile name")}
+                  <input
+                    maxLength={100}
+                    value={profileName}
+                    onChange={(e) => {
+                      setError("");
+                      setProfileName(e.target.value);
+                    }}
+                  />
+                </label>
+              )}
+              {saveAs && (
+                <p className="field-note">
+                  {t(
+                    "Only column names, formats, balance and destination are saved in the profile.",
+                  )}
+                </p>
               )}
             </div>
             {preview.possibleDuplicates.length > 0 && (
               <DuplicateReview
+                key={generation}
                 preview={preview}
                 decisions={decisions}
                 set={(next) => {
@@ -609,45 +799,73 @@ export default function StatementImport({
             })}
           </p>
         )}
-        {(error || actions.error) && (
+        {problem && (
           <p className="error-message" role="alert">
-            {errorText(error || actions.error)}
+            {errorText(problem)}
           </p>
         )}
-        <DrawerActions>
-          {preview && (
-            <button
-              className="button small secondary"
-              disabled={actions.busy}
-              type="button"
-              onClick={() => setPreview(undefined)}
-            >
-              {t("Edit mapping")}
-            </button>
-          )}
+      </div>
+      {stale && (
+        <p role="alert">
+          {t("This transaction changed. Reopen it and try again.")}
+        </p>
+      )}
+      <footer className="modal-footer">
+        {review && (
           <button
-            className="button secondary"
-            type="button"
+            className="button small secondary"
             disabled={actions.busy}
-            onClick={actions.close}
+            type="button"
+            onClick={() => {
+              resetReview();
+              setReview(false);
+              body.current?.scrollTo(0, 0);
+            }}
           >
-            {t("Cancel")}
+            {t("Edit mapping")}
           </button>
-          <button
-            className="button primary"
-            form="statement-form"
-            disabled={
-              collisions.length > 0 ||
-              !file ||
-              !account.trim() ||
-              actions.busy ||
-              (!!preview && !resolved?.length)
+        )}
+        <button
+          className="button secondary"
+          type="button"
+          disabled={actions.busy}
+          onClick={actions.close}
+        >
+          {t("Cancel")}
+        </button>
+        <button
+          className="button primary"
+          type="button"
+          disabled={
+            stale ||
+            issues.length > 0 ||
+            !!collisions.length ||
+            !file ||
+            !account ||
+            actions.busy ||
+            (history && !mapping?.balance) ||
+            (review &&
+              ((!resolved?.length && !savingOnly) ||
+                (saveAs === "new" && !profileName.trim())))
+          }
+          onClick={() => {
+            if (review) confirm();
+            else {
+              resetReview();
+              setReview(true);
+              body.current?.scrollTo(0, 0);
             }
-          >
-            {t(preview ? "Import transactions" : "Review transactions")}
-          </button>
-        </DrawerActions>
-      </form>
+          }}
+        >
+          {t(
+            review
+              ? savingOnly
+                ? "Save profile"
+                : "Import transactions"
+              : "Review transactions",
+          )}
+        </button>
+      </footer>
     </Dialog>
   );
 }

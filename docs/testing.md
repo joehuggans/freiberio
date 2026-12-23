@@ -41,6 +41,7 @@ The CSV regressions in [bank.test.ts](../tests/bank.test.ts) map the [first stat
 Run the following from the repository root with the existing local DDEV site running. Browser tests use isolated Brave contexts, disposable fictional accounts and intercepted encrypted vault responses. The integration suites separately exercise local HTTP and database persistence with disposable fixtures.
 
 ```sh
+BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/bank-browser.ts

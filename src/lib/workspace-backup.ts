@@ -137,6 +137,7 @@ export const workspaceBackupSchema = z.strictObject({
     z.literal(5),
     z.literal(6),
     z.literal(7),
+    z.literal(8),
   ]),
   bankAccounts: z.array(accountSchema).max(100000).optional(),
   ledger: ledgerSchema.optional(),
@@ -267,7 +268,18 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
     invoice.lines.forEach((l) => issuedLines.add(l.id));
   }
   const adjustments = data.ledger?.adjustments;
-  requireValid((data.version === 7) === !!adjustments);
+  requireValid(data.version >= 7 === !!adjustments);
+  requireValid((data.version === 8) === !!data.ledger?.profiles);
+  requireValid((data.version === 8) === !!data.ledger?.imports);
+  if (data.ledger?.profiles) {
+    const profiles = data.ledger.profiles;
+    unique(profiles);
+    requireValid(profiles.every((p) => accounts.has(p.accountId)));
+    requireValid(
+      new Set(profiles.map((p) => p.name.toLowerCase())).size ===
+        profiles.length,
+    );
+  }
   unique(adjustments ?? []);
   const reversals = new Map<string, number>(),
     addresses = new Map<string, string>();

@@ -28,6 +28,10 @@ import { useFinanceDialogs } from "./finance-dialogs";
 import { TaxNotice } from "./taxes";
 import { useLanguage } from "./language-provider";
 
+const Profiles = lazy(() =>
+  import("./import-profiles").then((m) => ({ default: m.Profiles })),
+);
+const ImportHistory = lazy(() => import("./import-history"));
 const StatementImport = lazy(() => import("./statement-import"));
 
 export type BankActions = Actions;
@@ -42,15 +46,15 @@ export function Bank({
   const { t, dateLocale, formatRate } = useLanguage();
   const [receipt, setReceipt] =
     useState<import("@/lib/ledger").BankSaveResult>();
-  const [importing, setImporting] = useState(false);
+  const [importing, setImporting] = useState<"csv" | "profiles" | "history">();
   const { actions, dialog, feedback, openBank, startBatch } = useFinanceDialogs(
     data,
     refresh,
     (saved, result) => {
       if (saved) setReceipt(result);
-      if (saved && importing)
+      if (saved && importing === "csv")
         change({ account: "", category: "", month: "", search: "" });
-      setImporting(false);
+      setImporting(undefined);
     },
   );
   const { busy } = actions;
@@ -269,14 +273,30 @@ export function Bank({
     setFilter({ ...filter, ...values });
   }
   const importButton = (
-    <button
-      className="button primary"
-      disabled={!transactions || busy}
-      onClick={() => setImporting(true)}
-    >
-      <Upload size={17} aria-hidden />
-      {t("Import CSV")}
-    </button>
+    <div className="finance-actions bank-import-actions">
+      <button
+        className="button secondary small"
+        disabled={busy}
+        onClick={() => setImporting("history")}
+      >
+        {t("Import history")}
+      </button>
+      <button
+        className="button secondary small"
+        disabled={busy}
+        onClick={() => setImporting("profiles")}
+      >
+        {t("Manage import profiles")}
+      </button>
+      <button
+        className="button primary"
+        disabled={!transactions || busy}
+        onClick={() => setImporting("csv")}
+      >
+        <Upload size={17} aria-hidden />
+        {t("Import CSV")}
+      </button>
+    </div>
   );
   return (
     <>
@@ -576,12 +596,24 @@ export function Bank({
       )}
       {importing && (
         <Suspense fallback={<p role="status">{t("Loading…")}</p>}>
-          <StatementImport
-            actions={actions}
-            transactions={transactions ?? []}
-            accounts={accounts}
-            revision={b.revision}
-          />
+          {importing === "history" ? (
+            <ImportHistory actions={actions} data={data} />
+          ) : importing === "profiles" ? (
+            <Profiles
+              actions={actions}
+              accounts={accounts}
+              profiles={b.profiles ?? []}
+              revision={b.revision}
+            />
+          ) : (
+            <StatementImport
+              profiles={b.profiles ?? []}
+              actions={actions}
+              transactions={transactions ?? []}
+              accounts={accounts}
+              revision={b.revision}
+            />
+          )}
         </Suspense>
       )}
       {dialog}

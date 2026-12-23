@@ -1,3 +1,9 @@
+import {
+  previewUndo,
+  summarizeImport,
+  importReceiptSchema,
+} from "../import-history";
+import { profileChange, type ImportProfile } from "../import-profiles";
 import { billPairs } from "../bill-pairs";
 import { z } from "zod";
 import {
@@ -47,7 +53,22 @@ const revision = z.int().nonnegative(),
   id = z.uuid();
 const schema = z.discriminatedUnion("action", [
   z.strictObject({
+    action: z.literal("profile"),
+    revision,
+    accountId: id,
+    profile: profileChange,
+  }),
+  z.strictObject({ action: z.literal("deleteProfile"), revision, id }),
+  z.strictObject({
+    action: z.literal("undoImport"),
+    id,
+    revision,
+  }),
+  z.strictObject({
     action: z.literal("import"),
+    filename: importReceiptSchema.shape.filename.optional(),
+    excluded: importReceiptSchema.shape.excluded.default(0),
+    profile: profileChange.optional(),
     revision: revision.optional(),
     addAccount: z.boolean().optional(),
     rows: z.array(statementRowSchema).min(1).max(10000),
@@ -248,6 +269,9 @@ export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   result.revision = b.revision;
   if (
     req.action === "import" ||
+    req.action === "undoImport" ||
+    req.action === "profile" ||
+    req.action === "deleteProfile" ||
     req.action === "remove" ||
     req.action === "confirm"
   )
@@ -307,7 +331,68 @@ function applyChange(
     archive(b, old.bankId, "reclassify", old);
     b.classifications = b.classifications.filter((c) => c !== old);
   }
+  function enableImports() {
+    data.version = 8;
+    b.adjustments ??= [];
+    b.imports ??= [];
+    b.profiles ??= [];
+  }
+  function saveProfile(
+    change: z.infer<typeof profileChange>,
+    accountId: string,
+  ) {
+    enableImports();
+    const profiles = b.profiles!;
+    if (!accounts.some((a) => a.id === accountId))
+      invalid("Choose the exact bank account.");
+    const index = profiles.findIndex((p) => p.id === change.id);
+    if (change.id && index < 0)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    if (
+      profiles.some(
+        (p) =>
+          p.id !== change.id &&
+          p.name.toLowerCase() === change.settings.name.toLowerCase(),
+      )
+    )
+      invalid("This profile name is already in use.");
+    const profile: ImportProfile = {
+      ...change.settings,
+      id: change.id ?? uuid(),
+      accountId,
+    };
+    if (index < 0) profiles.push(profile);
+    else profiles[index] = profile;
+  }
+  if (req.action === "profile") {
+    saveProfile(req.profile, req.accountId);
+    return { ok: true };
+  }
+  if (req.action === "deleteProfile") {
+    const index = b.profiles?.findIndex((p) => p.id === req.id) ?? -1;
+    if (index < 0)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    b.profiles!.splice(index, 1);
+    return { ok: true };
+  }
+  if (req.action === "undoImport") {
+    const batch = b.imports?.find((item) => item.id === req.id);
+    if (!batch || batch.undoneAt)
+      invalid("This transaction changed. Reopen it and try again.", 409);
+    const preview = previewUndo(batch, rows, b);
+    if (preview.blocked) invalid("Remove links and classifications first.");
+    const ids = new Set(batch.rowIds);
+    data.transactions = rows.filter((row) => !ids.has(row.id));
+    batch.undoneAt = new Date().toISOString();
+    archive(b, batch.id, "undoImport", batch.rowIds);
+    return { ok: true };
+  }
   if (req.action === "import") {
+    if (
+      req.filename &&
+      (req.addAccount === undefined || req.revision === undefined)
+    )
+      invalid("Choose the exact bank account.");
     const names = accountLookup(accounts);
     const byId = new Map(accounts.map((a) => [a.id, a.name]));
     const first = req.rows[0];
@@ -355,8 +440,27 @@ function applyChange(
       invalid(
         "This import would exceed the limit of 100,000 bank transactions.",
       );
-    for (const i of freshIndices)
-      rows.push({ ...req.rows[i], id: uuid(), version: 1 });
+    if (req.profile) saveProfile(req.profile, first.accountId!);
+    const added = freshIndices.map((i) => ({
+      ...req.rows[i],
+      id: uuid(),
+      version: 1,
+    }));
+    rows.push(...added);
+    if (req.filename) {
+      enableImports();
+      b.imports!.push({
+        id: uuid(),
+        at: new Date().toISOString(),
+        filename: req.filename,
+        accountId: first.accountId!,
+        ...summarizeImport(req.rows, added),
+        rowIds: added.map((r) => r.id),
+        skipped: req.rows.length - added.length,
+        disputed: req.decisions.length,
+        excluded: req.excluded,
+      });
+    }
     return {
       imported: freshIndices.length,
       skipped: req.rows.length - freshIndices.length,
