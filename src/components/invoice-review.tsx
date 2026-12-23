@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { InvoicePayments } from "./invoice-payments";
 import { InvoiceAdjustments } from "./invoice-adjustments";
 import { Download, ArrowLeft } from "lucide-react";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import type { DraftInvoice } from "@/lib/invoices";
 import {
@@ -218,7 +219,7 @@ export function InvoiceReview({
           )}
           {issued && (
             <p>
-              {t("Received amount")} ·{" "}
+              {t("Received amount")}<TermHelp term="received" /> ·{" "}
               {formatRate(invoice.received ?? 0, invoice.currencyCode)} ·{" "}
               {t("Outstanding")} ·{" "}
               {formatRate(

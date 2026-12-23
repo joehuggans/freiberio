@@ -15,6 +15,7 @@ import {
   values,
 } from "@/lib/ledger";
 import { settlement, euros } from "@/lib/exchange";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { Dialog, DrawerActions } from "./dialog";
 import type { Actions } from "./finance-controls";
@@ -145,6 +146,7 @@ export function PaymentChoice({
   return (
     <Dialog
       title={t("Unlink bank transaction")}
+      titleHelp="transaction"
       onClose={onCancel}
       onKeyDown={(event) => {
         // Enter on a radio must not submit the expense form behind the dialog.
@@ -178,7 +180,7 @@ export function PaymentChoice({
               <div>{t("Save the expense before removing this previously shared payment.")}</div>
             ) : (
               <fieldset>
-                <legend>{t("What happens to the expense?")}</legend>
+                <legend>{t("What happens to the expense?")}<TermHelp term="expense" /></legend>
                 <label className="inline-check">
                   <input
                     type="radio"
@@ -204,9 +206,13 @@ export function PaymentChoice({
             )}
             {keep ? (
               <div className="finance-grid">
-                <label>
-                  {t("Payment method")}
+                <div>
+                  <div className="method-label">
+                    <label htmlFor={group + "-method"}>{t("Payment method")}</label>
+                    <TermHelp term="payment" />
+                  </div>
                   <select
+                    id={group + "-method"}
                     value={method}
                     onChange={(ev) => setMethod(ev.target.value as PaymentMethod)}
                   >
@@ -214,7 +220,7 @@ export function PaymentChoice({
                       <option key={key} value={key}>{t(methods[key])}</option>
                     ))}
                   </select>
-                </label>
+                </div>
               </div>
             ) : null}
             <small role="status">

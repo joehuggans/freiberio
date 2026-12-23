@@ -32,6 +32,7 @@ import {
   progress,
   type Finance,
 } from "@/lib/ledger";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 
 import { CategoryPicker } from "./category-picker";
@@ -187,23 +188,26 @@ export function Expenses({
     <>
       <div className="page-heading expenses-heading">
         <h1>{t("Bookkeeping")}</h1>
-        <button
-          type="button"
-          className="button primary"
-          onClick={() =>
-            edit({
-              data,
-              draft: {
-                expense: newExpense(data.status, berlinDay()),
-                assets: [],
-                payments: [],
-              },
-            })
-          }
-        >
-          <Plus size={16} />
-          {t("New expense")}
-        </button>
+        <div className="new-expense-action">
+          <button
+            type="button"
+            className="button primary"
+            onClick={() =>
+              edit({
+                data,
+                draft: {
+                  expense: newExpense(data.status, berlinDay()),
+                  assets: [],
+                  payments: [],
+                },
+              })
+            }
+          >
+            <Plus size={16} />
+            {t("New expense")}
+          </button>
+          <TermHelp term="expense" />
+        </div>
       </div>
       <BookkeepingTabs current={assets ? assetRegisterPath : workspacePaths.expenses} expenses={records.length} assets={b.assets.length} />
       <div className="bank-content expenses-page">
@@ -393,6 +397,7 @@ export function Expenses({
                               ? "Total expenses"
                               : "Outstanding payments",
                           )}
+                          <TermHelp term={key === "bill" ? "expense" : "payment"} />
                         </span>
                         {[...totals].map(([currency, value]) => (
                           <strong key={currency}>
@@ -564,14 +569,17 @@ export function Expenses({
                                     t("{amount} unmatched", {
                                       amount: formatRate(p.open, e.currency),
                                     })}
+                                <TermHelp term="payment" />
                               </span>
                               <span>
                                 {t("Matching status")} · {t(p.matching)}
+                                <TermHelp term="matching" />
                               </span>
-                              <span>{t(proof)}</span>
+                              <span>{t(proof)}<TermHelp term="receipt" /></span>
                               <span>
                                 {t("Tax review")} ·{" "}
                                 {t(e.confirmed ? "Confirmed" : "Needs review")}
+                                <TermHelp term="review" />
                               </span>
                               {preview.reasons.map((reason) => (
                                 <span className="posting-warning" key={reason}>

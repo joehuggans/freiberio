@@ -46,6 +46,7 @@ import {
   Valuations,
   type Actions,
 } from "./finance-controls";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
 
@@ -480,7 +481,7 @@ export function ExpenseEditor({
         section === "receipt"
           ? "input[type=file]"
           : section === "payment"
-            ? ".expense-payments summary, .matched-payment button"
+            ? ".expense-payments summary, .matched-payment .expense-link"
             : ".expense-checks button",
       ) ?? form?.querySelector<HTMLElement>(".tax-dates summary, .tax-impact summary");
     if (target) revealField(target);
@@ -643,6 +644,7 @@ export function ExpenseEditor({
         </>
       }
       title={t(created ? "New expense" : "Edit expense")}
+      titleHelp="expense"
       onClose={actions.close}
       onKeyDown={saveWithoutConfirming}
     >
@@ -1067,37 +1069,40 @@ export function ExpenseEditor({
                 />
               ))}
               <div className="proof-actions">
-                <label>
-                  <span
-                    className={
-                      "button secondary expense-upload" +
-                      (dragging ? " dragging" : "")
-                    }
-                    onDragOver={(ev) => {
-                      ev.preventDefault();
-                      setDragging(true);
-                    }}
-                    onDragLeave={() => setDragging(false)}
-                    onDrop={(ev) => {
-                      ev.preventDefault();
-                      setDragging(false);
-                      void choose(Array.from(ev.dataTransfer.files));
-                    }}
-                  >
-                    <Paperclip size={16} aria-hidden />
-                    {t(uploadLabel)}
-                    <input
-                      type="file"
-                      aria-label={t(uploadLabel)}
-                      multiple
-                      accept=".pdf,.jpg,.jpeg,.png,.xml"
-                      onChange={(ev) => {
-                        void choose(Array.from(ev.target.files ?? []));
-                        ev.target.value = "";
+                <div className="upload-with-help">
+                  <label>
+                    <span
+                      className={
+                        "button secondary expense-upload" +
+                        (dragging ? " dragging" : "")
+                      }
+                      onDragOver={(ev) => {
+                        ev.preventDefault();
+                        setDragging(true);
                       }}
-                    />
-                  </span>
-                </label>
+                      onDragLeave={() => setDragging(false)}
+                      onDrop={(ev) => {
+                        ev.preventDefault();
+                        setDragging(false);
+                        void choose(Array.from(ev.dataTransfer.files));
+                      }}
+                    >
+                      <Paperclip size={16} aria-hidden />
+                      {t(uploadLabel)}
+                      <input
+                        type="file"
+                        aria-label={t(uploadLabel)}
+                        multiple
+                        accept=".pdf,.jpg,.jpeg,.png,.xml"
+                        onChange={(ev) => {
+                          void choose(Array.from(ev.target.files ?? []));
+                          ev.target.value = "";
+                        }}
+                      />
+                    </span>
+                  </label>
+                  <TermHelp term="receipt" />
+                </div>
                 <details className="receipt-options">
                   <summary>
                     {t("Receipt options")}

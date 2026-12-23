@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from "react";
 import { importRecoveryKey } from "@/lib/vault/crypto";
 import { bundle, bundleLimit, type Objects } from "@/lib/vault/receipts";
 import { Download, Upload, HardDriveDownload } from "lucide-react";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import {
   WorkspaceLink,
@@ -473,11 +474,11 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
                 <dd>{counts.invoices}</dd>
               </div>
               <div>
-                <dt>{t("Bank transactions")}</dt>
+                <dt>{t("Bank transactions")}<TermHelp term="transaction" /></dt>
                 <dd>{counts.transactions}</dd>
-                <dt>{t("Expenses")}</dt>
+                <dt>{t("Expenses")}<TermHelp term="expense" /></dt>
                 <dd>{backup?.ledger?.expenses.length ?? 0}</dd>
-                <dt>{t("Supporting documents")}</dt>
+                <dt>{t("Supporting documents")}<TermHelp term="receipt" /></dt>
                 <dd>{backup?.ledger?.documents.length ?? 0}</dd>
               </div>
               <div>

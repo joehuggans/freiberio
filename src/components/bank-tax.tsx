@@ -26,6 +26,7 @@ import {
 import { settlement, euros, type Valuation } from "@/lib/exchange";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
 import { parseInteractiveAmount, statementParty, type BankTransaction } from "@/lib/bank";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { useUnsavedChanges } from "./navigation";
 import { ExpenseEditor } from "./expense-editor";
@@ -1322,6 +1323,12 @@ export function Classification({
     <Dialog
       drawer={mode !== "remove" && mode !== "clear" && actions.drawer}
       title={title()}
+      titleHelp={
+        mode === "link" ? "expense" :
+        mode === "invoice" || initial === "sale" || mode === "reverse" ? "received" :
+        split && mode === "choose" ? "allocation" :
+        mode === "choose" || mode === "remove" ? "transaction" : undefined
+      }
       onKeyDown={
         mode === "direct" || (mode === "choose" && invoices.length > 0)
           ? saveWithoutConfirming
@@ -1408,6 +1415,7 @@ export function Classification({
                 <span>
                   {t("Allocated")} {formatRate(used, row.currencyCode)} ·{" "}
                   {t("Remaining")} {formatRate(remaining, row.currencyCode)}
+                  <TermHelp term="allocation" />
                 </span>
               )
             )}

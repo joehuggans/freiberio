@@ -1,6 +1,7 @@
 "use client";
 import { useState, type KeyboardEvent } from "react";
 import { Dialog } from "./dialog";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import type { Actions } from "./finance-controls";
 
@@ -125,7 +126,7 @@ export function PreviewActions({
             </span>
           </span>
           <span>
-            <strong>{t("Complete tax review")}</strong> —{" "}
+            <strong>{t("Complete tax review")}</strong><TermHelp term="review" /> —{" "}
             <span id={form + "-complete"}>
               {t("Save the classification and include eligible amounts in your tax calculations.")}
             </span>

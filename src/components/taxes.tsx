@@ -35,6 +35,7 @@ import type { Finance } from "@/lib/ledger";
 import type { Message } from "@/lib/i18n";
 import { useFinanceDialogs } from "./finance-dialogs";
 import { reviewMessage } from "./finance-controls";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { WorkspaceTabs } from "./workspace-tabs";
 import { WorkspaceLink } from "./navigation";
@@ -553,6 +554,7 @@ function ReviewList({
         <h2>
           <ClipboardList size={20} aria-hidden />
           {t("Tax review")} ({items.length})
+          <TermHelp term="review" />
         </h2>
       </header>
       {!!invoices && (

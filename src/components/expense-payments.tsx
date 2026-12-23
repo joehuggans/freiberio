@@ -12,6 +12,7 @@ import {
   type Finance,
 } from "@/lib/ledger";
 import type { BankTransaction } from "@/lib/bank";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { PaymentChoice } from "./bank-links";
 import { Money } from "./finance-controls";
@@ -177,7 +178,8 @@ export function Payments({
         <div className="finance-total">
           <strong className="payment-status">
             <CircleCheck size={16} aria-hidden />
-            {t("Paid")}
+            <span>{t("Paid")}</span>
+            <TermHelp term="payment" />
           </strong>
           <strong>{formatCurrency(payment.amount, payment.currency)}</strong>
         </div>
@@ -202,7 +204,7 @@ export function Payments({
     );
   }
   const amounts = data.rows.filter((row) => allocated.has(row.id));
-  return (
+  const editor = (
     <details
       className="expense-payments"
       ref={panel}
@@ -249,11 +251,11 @@ export function Payments({
               aria-live="polite"
             >
               <div className="finance-total">
-                <span>{t("Bank transaction")}</span>
+                <span>{t("Bank transaction")}<TermHelp term="transaction" /></span>
                 <strong>{money(-row.amountMinor)}</strong>
               </div>
               <div className="finance-total">
-                <span>{t("Allocated to this expense")}</span>
+                <span>{t("Allocated to this expense")}<TermHelp term="allocation" /></span>
                 <strong>{money(allocated.get(row.id)!)}</strong>
               </div>
               {balance(row) !== 0 && (
@@ -522,5 +524,11 @@ export function Payments({
         )}
       </div>
     </details>
+  );
+  return (
+    <div className="payment-section">
+      <TermHelp term="payment" />
+      {editor}
+    </div>
   );
 }

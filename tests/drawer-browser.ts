@@ -21,6 +21,26 @@ export async function checkDrawers(
   const button = (label: Message) =>
     page.getByRole("button", { name: t(label), exact: true });
   await trigger.waitFor();
+  const definition = page.locator(".term-definition:popover-open");
+  async function explain(scope: string, term: Message, keyboard = false) {
+    const control = page.locator(scope).getByRole("button", {
+      name: t("Explain {term}", { term: t(term) }), exact: true,
+    });
+    if (keyboard) await control.press("Enter");
+    else await control.click();
+    await definition.getByText(t(term), { exact: true }).waitFor({ timeout: 5000 });
+    assert.ok(await definition.evaluate((panel) => {
+      const box = panel.getBoundingClientRect();
+      return panel === document.activeElement && panel.scrollWidth <= panel.clientWidth &&
+        box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth;
+    }));
+    if (process.env.BANK_TEST_SCREENSHOTS && (term === "Bank transaction" || term === "Expense"))
+      await page.screenshot({ path: "/tmp/freiberio-term-" + term + "-" + locale + ".png" });
+    await page.keyboard.press("Escape");
+    await definition.waitFor({ state: "detached" });
+    assert.ok(await control.evaluate((el) => el === document.activeElement));
+  }
+  await explain(".bank-list > header", "Bank transaction", true);
   // Only count transitions that finish while the native dialog is still open.
   const events = await page.evaluateHandle(() => {
     const log: string[] = [];
@@ -133,6 +153,13 @@ export async function checkDrawers(
   assert.match(breakdown, /125/);
   assert.match(breakdown, /875/);
   await supplier.fill("Unsaved supplier");
+  await explain("dialog.drawer > header", "Expense", true);
+  await explain(".purchase-proof", "Supplier invoice or receipt");
+  await explain(".payment-section", "Payment");
+  await drawer.locator(".expense-payments[open]").waitFor();
+  await explain(".bank-allocation", "Bank transaction");
+  await explain(".bank-allocation", "Allocated amount");
+  assert.equal(await supplier.inputValue(), "Unsaved supplier");
   await button("Cancel").click();
   await button("Keep editing").click();
   assert.equal(await supplier.inputValue(), "Unsaved supplier");
@@ -160,6 +187,7 @@ export async function checkDrawers(
   assert.ok((await paid.innerText()).includes("Demo"));
   assert.ok(await paid.evaluate((el) => el.scrollWidth <= el.clientWidth));
   assert.equal(await drawer.getByLabel(t("Payment date"), { exact: true }).count(), 0);
+  await explain(".matched-payment", "Payment");
   await button("Change payment").click();
   await drawer.locator(".expense-payments[open] summary:focus").waitFor();
   await drawer.getByRole("button", { name: t("Unlink"), exact: true }).waitFor();
@@ -178,6 +206,7 @@ export async function checkDrawers(
   await due.fill("2026-01-03");
   await drawer.locator(".rent-period-fields p").filter({hasText: "2026"}).waitFor();
   await guide.waitFor();
+  await explain(".review-guide", "Tax review");
   assert.deepEqual(await guide.locator("strong").allTextContents(), [
     t("Save for later"),
     t("Complete tax review"),
@@ -188,6 +217,11 @@ export async function checkDrawers(
 
   // Reopen the saved expense from Bookkeeping and verify cancellation, deletion and undo.
   await goToSection(page, "/expenses");
+  await page.locator(".new-expense-action .term-help").click();
+  await definition.waitFor();
+  await page.locator(".expenses-heading h1").click();
+  await definition.waitFor({ state: "detached" });
+  assert.equal(await drawer.count(), 0);
   const bill = page.locator(".expense-row").filter({ hasText: "Cloud hosting" }).first();
   const choice = page.getByRole("dialog", { name: t("Unlink bank transaction"), exact: true });
   const method = choice.getByRole("combobox", { name: t("Payment method"), exact: true });
@@ -207,6 +241,9 @@ export async function checkDrawers(
       })).waitFor();
       await keep.check();
       await method.selectOption("cash");
+      await explain(".payment-choice", "Expense");
+      await explain(".payment-choice", "Payment");
+      assert.equal(await method.inputValue(), "cash");
       await choice.getByRole("button", { name: t("Cancel"), exact: true }).click();
       await button("Unlink").click();
     }
@@ -280,6 +317,7 @@ export async function checkDrawers(
   await confirmation.getByRole("button", { name: t("Cancel") }).click();
   await drawer.getByRole("button", { name: t("Close dialog") }).click();
   await bill.locator(".expense-toggle").click();
+  await explain(".expense-issues", "Matching status");
   await bill.getByRole("button", { name: t("Delete expense") }).click();
   await confirmation.getByRole("button", { name: t("Delete expense"), exact: true }).click();
   await bill.waitFor({ state: "detached" });

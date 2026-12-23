@@ -29,6 +29,7 @@ import { statementParty, type BankTransaction } from "@/lib/bank";
 import { invoicePath, taxViewPath } from "@/lib/routes";
 import { ReceiptFile } from "./receipt-file";
 import { WorkspaceLink } from "./navigation";
+import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import type { Actions } from "./finance-controls";
 import type { BankWorkflow } from "./bank-tax";
@@ -539,7 +540,7 @@ export function BankRow({
                 {amount > 0 && (
                   <div className="finance-total">
                     <strong>
-                      {t("Allocated")} · {money(amount)}
+                      {t("Allocated")} · {money(amount)}<TermHelp term="allocation" />
                     </strong>
                     {remaining > 0 && (
                       <strong>
@@ -671,6 +672,7 @@ export function BankRow({
                           ? "Awaiting tax review"
                           : "Confirmed",
                     )}
+                    <TermHelp term="review" />
                   </span>
                   {direct && state.missing && (
                     <span className="finance-badge review">
