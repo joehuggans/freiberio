@@ -3294,7 +3294,6 @@ label,
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  margin-top: 8px;
 }
 .backup-preview dl {
   display: grid;
@@ -3358,11 +3357,16 @@ label,
   cursor: pointer;
   font-weight: 550;
 }
-.workspace-backups .backup-section:not([open]) {
+.workspace-backups .backup-section {
   display: block;
 }
-.workspace-backups .backup-section[open] > summary {
-  margin-bottom: 10px;
+.workspace-backups .backup-section[open] > * + * {
+  margin-block-start: 16px;
+}
+.workspace-backups .backup-section > p + p,
+.workspace-backups .backup-section > .backup-check + .backup-check,
+.workspace-backups details > summary + p {
+  margin-block-start: 8px;
 }
 html {
   scroll-padding-top: 72px;
