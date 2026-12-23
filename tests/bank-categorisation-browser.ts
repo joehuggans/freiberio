@@ -427,7 +427,7 @@ export async function checkCategorisation(
   // while the paid one has an existing unmatched payment to reuse.
   const cloud = "Cloud hosting";
   await search.fill(cloud);
-  await button("Save and next", page).click();
+  await button("Start classifying", page).click();
   const possible = modal.locator(".bank-suggestions");
   const heading = possible.locator("summary");
   await heading
@@ -606,7 +606,7 @@ export async function checkCategorisation(
   await page.getByLabel(t("Filter by category")).selectOption("unclassified");
   await page.getByLabel(t("Sort by"), { exact: true }).selectOption("oldest");
   assert.equal(await page.locator(".bank-row").count(), 4);
-  await button("Save and next", page).click();
+  await button("Start classifying", page).click();
   const position = (current: number, total = 4) =>
     modal
       .getByText(t("Transaction {current} of {total}", { current, total }))
@@ -624,7 +624,7 @@ export async function checkCategorisation(
   await page.locator(".category-trigger:focus").waitFor();
   assert.equal(await button("Confirm for tax preview").count(), 0);
   failSave();
-  await button("Save for review").click();
+  await button("Save and next").click();
   await modal
     .locator('[role="alert"]:focus')
     .filter({ hasText: t("Unable to save.") })

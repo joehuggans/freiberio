@@ -533,6 +533,7 @@ export function ExpenseEditor({
             eligible={!preview.reasons.length}
             confirmed={stillConfirmed}
             unchanged={unchanged}
+            advancesBatch={!!actions.skip && !!preferred && allocations.balance(preferred) === 0}
             cancel={
               partial && actions.skip
                 ? undefined
@@ -952,10 +953,10 @@ export function ExpenseEditor({
                     }}
                   >
                     <Paperclip size={16} aria-hidden />
-                    {t("Add receipt")}
+                    {t("Add invoice or receipt")}
                     <input
                       type="file"
-                      aria-label={t("Add receipt")}
+                      aria-label={t("Add invoice or receipt")}
                       multiple
                       accept=".pdf,.jpg,.jpeg,.png,.xml"
                       onChange={(ev) => {

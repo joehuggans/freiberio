@@ -180,16 +180,8 @@ export async function checkSplits(
   await close();
   assert.equal(await check(9520, [review]), pending);
 
-  await routeTo("/taxes");
-  const group = page.locator("#review-confirm");
-  await group.waitFor();
-  if (!(await group.evaluate((el) => el.hasAttribute("open"))))
-    await group.locator("summary").click();
-  await group
-    .locator(".tax-review-row")
-    .filter({ hasText: "Wolkenpost" })
-    .filter({ hasText: t("Open transaction") })
-    .click();
+  await row.getByRole("link", { name: t("Awaiting tax review") }).click();
+  await page.waitForURL("**/taxes/review?year=2026#transaction-" + id);
   await input.waitFor();
   await confirm(2380).click();
   await close();

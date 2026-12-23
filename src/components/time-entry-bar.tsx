@@ -210,6 +210,8 @@ export function TimeEntryBar({
               value={projectId}
               required
               searchable
+              singleLine
+              maxMenuWidth={360}
               placeholder={t("Project")}
               disabled={busy || !projects.length}
               onChange={(projectId) => {
@@ -230,6 +232,8 @@ export function TimeEntryBar({
         </div>
         <SelectField
           className={`entry-bar-billing ${billingStatus !== "NON_BILLABLE" ? "selected" : ""}`}
+          singleLine
+          maxMenuWidth={360}
           aria-label={t("Billing status for time entry")}
           value={billingStatus}
           disabled={busy}

@@ -336,7 +336,7 @@ export async function checkCore(
   await routeTo("/taxes");
   const period = page.getByLabel(t("VAT period"), { exact: true });
   await period.selectOption("Q2");
-  const warning = page.locator("#review a.invoice-check");
+  const warning = page.locator(".tax-caption a").filter({ hasText: t("View invoices") });
   await warning.scrollIntoViewIfNeeded();
   const y = await page.evaluate(() => scrollY);
   await warning.click();

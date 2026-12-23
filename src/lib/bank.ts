@@ -40,6 +40,16 @@ export const bankTransactionSchema = statementRowSchema.extend({
 });
 export type BankTransaction = z.infer<typeof bankTransactionSchema>;
 
+// Extract a display name only from recognised statement wording. The raw facts
+// remain available for details, duplicate checks and exports.
+export function statementParty(description: string, counterparty?: string) {
+  const name = counterparty?.trim() || description;
+  const card = /^(?:Kartentransaktion über [\d.,]+ [A-Z]{3} bei |Card transaction of [\d.,]+ [A-Z]{3} (?:issued by|at) )(.+)$/u;
+  const transfer = /^(?:Einzahlung von (.+?) mit Referenz(?: .*|$)|Received money from (.+?) with reference(?: .*|$))$/u;
+  const deposit = name.match(transfer);
+  return (name.match(card)?.[1] || deposit?.[1] || deposit?.[2] || name).trim();
+}
+
 export const accountKey = (name: string) =>
   name.trim().replace(/\s+/gu, " ").toLowerCase();
 export const accountSchema = z.strictObject({

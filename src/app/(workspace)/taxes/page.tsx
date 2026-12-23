@@ -1,5 +1,5 @@
-import { WorkspacePage } from "@/components/workspace-page";
+import { TaxWorkspacePage } from "@/components/workspace-page";
 export const dynamic = "force-dynamic";
-export default function Page() {
-  return <WorkspacePage section="taxes" />;
+export default function Page({ searchParams }: PageProps<"/taxes">) {
+  return <TaxWorkspacePage searchParams={searchParams} />;
 }

@@ -22,6 +22,8 @@
   --accent-text: light-dark(#8f4016, var(--accent));
   accent-color: var(--accent);
   --positive: light-dark(#087354, #e9bdef);
+  --attention: light-dark(#784300, #ffda9d);
+  --attention-bg: light-dark(#fff5e3, #392e22);
   --danger: light-dark(#aa403b, #ff9a9e);
   --radius: 12px;
 }
@@ -214,6 +216,12 @@ select {
   position: absolute;
   right: 10px;
   top: 9px;
+}
+.select-single-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .hw-select__menu-notice {
   padding: 12px;
@@ -2289,6 +2297,12 @@ label,
   margin-top: 32px;
 }
 
+.home-dashboard,
+.main-content:has(> .entry-composer) > * {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+}
 .home-dashboard {
   display: flex;
   flex-direction: column;
@@ -2300,12 +2314,6 @@ label,
   justify-content: space-between;
   gap: 24px;
   padding: 5px 0 7px;
-}
-.home-eyebrow {
-  color: var(--accent-text);
-  font-size: 0.72rem;
-  font-weight: 650;
-  letter-spacing: 1.8px;
 }
 .home-welcome h1 {
   font-size: clamp(1.7rem, 2.3vw, 2.2rem);
@@ -2360,7 +2368,7 @@ label,
   font-weight: 600;
 }
 .home-card h2 > svg {
-  color: var(--accent-text);
+  color: var(--label);
   flex-shrink: 0;
 }
 .home-period-switch {
@@ -2556,8 +2564,7 @@ label,
   border-top: 1px solid var(--line);
 }
 .home-tax-list time {
-  grid-row: 1 / span 3;
-  color: var(--accent-text);
+  color: var(--text);
   font-size: 0.82rem;
   font-weight: 600;
 }
@@ -2603,7 +2610,6 @@ label,
     grid-template-columns: minmax(0, 1fr);
   }
   .home-tax-list time {
-    grid-row: auto;
     margin-bottom: 3px;
   }
   .home-draft-list a {
@@ -2641,7 +2647,7 @@ label,
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--muted);
-  border-radius: 7px;
+  border-radius: 0 7px 7px 0;
 }
 .profile-tabs a:hover {
   color: var(--text);
@@ -3331,15 +3337,15 @@ label,
   border-radius: 999px;
 }
 .backup-reminder.due {
-  color: var(--accent-text);
-  background: var(--accent-soft);
+  color: var(--attention);
+  background: var(--attention-bg);
 }
 .backup-reminder.due::before {
   content: "";
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--accent);
+  background: currentColor;
 }
 .backup-reminder:hover {
   box-shadow: inset 0 0 0 1px currentColor;
@@ -3704,13 +3710,38 @@ html {
   padding-block: 8px;
   font-size: .87rem;
 }
+.workspace-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.workspace-tabs a {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  min-height: 44px;
+  padding: 8px 14px;
+  color: var(--muted);
+  border-bottom: 3px solid transparent;
+}
+.workspace-tabs a[aria-current] {
+  color: var(--text);
+  border-color: var(--accent);
+  font-weight: 600;
+}
+.workspace-tabs a:hover { background: var(--raised); }
+.tax-transaction { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.tax-transaction strong { overflow-wrap: anywhere; }
+.tax-transaction p { color: var(--muted); font-size: .88rem; }
 .tax-notice {
   display:flex;
   align-items:center;
   gap:10px;
   font-size:.875rem;
-  color:light-dark(#784300,#ffda9d);
-  background:light-dark(#fff5e3,#392e22);
+  color:var(--attention);
+  background:var(--attention-bg);
   border:1px solid light-dark(#ecd4a7,#705331);
   border-radius:9px;
   padding:12px 16px;
@@ -4395,27 +4426,11 @@ html:has(.drawer[open]) {
 .expenses-page .bank-list {
   gap: 12px;
 }
-.expense-tabs,
 .expense-counts {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 16px;
-}
-.expense-tabs {
-  border-bottom: 1px solid var(--line);
-}
-.expense-tabs button {
-  font-weight: 550;
-  padding: 8px 0;
-  color: var(--muted);
-  background: none;
-  border: none;
-  border-bottom: 2px solid transparent;
-}
-.expense-tabs button[aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--text);
 }
 .expense-counts .expense-link,
 .expense-state .expense-link {
@@ -4698,6 +4713,50 @@ html:has(.drawer[open]) {
 .home-dashboard {
   gap: 16px;
 }
+.home-dashboard .home-earnings { background: var(--panel); }
+.home-period-switch button[aria-pressed="true"] {
+  background: var(--raised);
+  color: var(--text);
+  font-weight: 600;
+}
+.home-tasks {
+  display: grid;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+.home-tasks a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 16px;
+  color: var(--text);
+  font-size: .9rem;
+  font-weight: 550;
+}
+.home-tasks a + a { border-top: 1px solid var(--line); }
+.home-tasks svg { color: var(--label); }
+.home-tasks a:is(:hover, :focus-visible) { text-decoration: underline; }
+.home-tax-date { display: flex; flex-wrap: wrap; align-content: start; align-items: center; gap: 4px 8px; }
+.home-due {
+  color: var(--attention);
+  background: var(--attention-bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: .75rem;
+  font-weight: 600;
+}
+.bank-review-link {
+  display: block;
+  width: fit-content;
+  margin-top: 2px;
+  font-size: .78rem;
+  color: var(--attention);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .home-overview-grid,
 .home-detail-grid {
   gap: 16px;
@@ -4717,17 +4776,6 @@ html:has(.drawer[open]) {
 }
 .home-guidance p {
   margin-block: 8px;
-}
-.home-deadline {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.home-deadline time {
-  font-variant-numeric: tabular-nums;
-  color: var(--accent-text);
 }
 @media (max-width: 850px) {
   .home-dashboard .home-overview-grid,
@@ -4922,9 +4970,6 @@ html:has(.drawer[open]) {
   }
   .home-dashboard .home-welcome {
     gap: 8px;
-  }
-  .home-welcome .home-eyebrow {
-    display: none;
   }
   .home-welcome h1 {
     font-size: 1.38rem;
@@ -5186,6 +5231,25 @@ html:has(.drawer[open]) {
 .bank-form .import-options label:has(input:not([type])) {flex:1 1 230px;display:grid;}
 .modal:has(> .import-body) > .modal-footer {flex-wrap:wrap;flex-shrink:0;margin-top:16px;padding-top:16px;}
 .bank-import-actions {justify-content:flex-end;}
+.bank-import-actions .bank-import-more {display:none;}
+@media (max-width: 820px) {
+  .bank-import-actions > .secondary {display:none;}
+  .bank-import-actions .bank-import-more {display:inline-flex;}
+}
+@media (max-width: 760px) {
+  .home-dashboard .home-no-drafts {padding:0;}
+  .home-no-drafts .home-card-heading, .home-no-drafts .home-muted {display:none;}
+  .home-dashboard .home-no-drafts .home-new-draft {
+    width:100%;
+    justify-content:flex-start;
+    min-height:44px;
+    margin:0;
+    padding-inline:14px;
+    background:var(--panel);
+    border:0;
+  }
+  .home-no-drafts .home-new-draft:hover {text-decoration:underline;}
+}
 .bank-empty .bank-import-actions {justify-content:center;}
 @media (max-width: 720px) {
   .modal[open]:has(> .import-body) {padding:16px;max-width:calc(100vw - 16px);}

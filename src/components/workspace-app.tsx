@@ -21,7 +21,6 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Clock3,
-  BarChart3,
   FolderKanban,
   Users,
   Plus,
@@ -42,14 +41,13 @@ import {
   Menu,
   SlidersHorizontal,
   CalendarDays,
-  Building2,
+  Settings,
+  type LucideIcon,
   Landmark,
   Calculator,
-  Wallet,
   ReceiptText,
   Bug,
   House,
-  HardDriveDownload,
 } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import {
@@ -72,6 +70,8 @@ import { Dialog } from "./dialog";
 import { ClientForm, ProjectForm, EntryForm } from "./forms";
 import { BusinessProfileForm } from "./business-profile";
 import { Expenses } from "./expenses";
+import { WorkspaceTabs } from "./workspace-tabs";
+import type { Message } from "@/lib/i18n";
 import { Bank } from "./bank";
 import { Taxes } from "./taxes";
 import { Invoices } from "./invoices";
@@ -91,19 +91,16 @@ type Modal =
       item: Client | Project;
     }
   | { kind: "delete"; item: Entry };
-const nav = [
-  { id: "home" as const, label: "Home", Icon: House },
-  { id: "tracker" as const, label: "Time tracker", Icon: Clock3 },
-  { id: "reports" as const, label: "Reports", Icon: BarChart3 },
-  { id: "invoices" as const, label: "Invoices", Icon: ReceiptText },
-  { id: "expenses" as const, label: "Expenses", Icon: Wallet },
-  { id: "bank" as const, label: "Bank", Icon: Landmark },
-  { id: "taxes" as const, label: "Taxes", Icon: Calculator },
-  { id: "projects" as const, label: "Projects", Icon: FolderKanban },
-  { id: "clients" as const, label: "Clients", Icon: Users },
-  { id: "business" as const, label: "Business profile", Icon: Building2 },
-  { id: "backups" as const, label: "Backups", Icon: HardDriveDownload },
-] as const;
+type NavGroup = { label: Message; Icon: LucideIcon; pages: [Tab, ...Tab[]] };
+const primaryGroups: NavGroup[] = [
+  { label: "Home", Icon: House, pages: ["home"] },
+  { label: "Time", Icon: Clock3, pages: ["tracker", "reports"] },
+  { label: "Clients & Projects", Icon: Users, pages: ["clients", "projects"] },
+  { label: "Invoices", Icon: ReceiptText, pages: ["invoices"] },
+  { label: "Bookkeeping", Icon: Landmark, pages: ["bank", "expenses"] },
+  { label: "Taxes", Icon: Calculator, pages: ["taxes"] },
+];
+const settings: NavGroup = { label: "Settings", Icon: Settings, pages: ["business", "backups"] };
 const titles = {
   home: "Home",
   tracker: "Time tracker",
@@ -132,12 +129,14 @@ export function WorkspaceApp({
   children,
   invoiceId,
   newInvoice = false,
+  taxReview = false,
 }: {
   user: { name: string; email: string };
   section: WorkspaceSection;
   children?: React.ReactNode;
   invoiceId?: string;
   newInvoice?: boolean;
+  taxReview?: boolean;
 }) {
   const { t, errorText, dateLocale, formatRate, hours } = useLanguage();
   const router = useRouter();
@@ -267,8 +266,8 @@ export function WorkspaceApp({
   useEffect(() => {
     document.title = running
       ? `${formatDuration(runningSeconds)} · Freiberio`
-      : `Freiberio · ${t(titles[tab])}`;
-  }, [running, runningSeconds, tab, t]);
+      : `Freiberio · ${t(taxReview ? "Tax review" : titles[tab])}`;
+  }, [running, runningSeconds, tab, taxReview, t]);
   const open = (m: Modal) => {
     setError("");
     setModal(m);
@@ -655,28 +654,37 @@ export function WorkspaceApp({
         </div>
       </div>
     ) : null;
+  const group = primaryGroups.find((item) => item.pages.includes(tab)) ?? settings;
+  function sidebarLink(item: NavGroup) {
+    const { Icon, pages, label } = item;
+    const href = workspacePaths[pages[0]];
+    const selected = item === group;
+    return (
+      <WorkspaceLink
+        key={href}
+        href={href}
+        aria-current={selected ? "location" : undefined}
+        className={`nav-item ${selected ? "active" : ""} ${pages[0] === "invoices" ? "nav-divider" : ""}`}
+        onClick={() => {
+          if (href === window.location.pathname + window.location.search) setMobile(false);
+        }}
+        onNavigate={() => setMobile(false)}
+      >
+        <Icon size={19} aria-hidden />
+        <span>{t(label)}</span>
+        {pages[0] === "tracker" && running && <span className="running-dot" />}
+      </WorkspaceLink>
+    );
+  }
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobile ? "mobile-open" : ""}`}>
         <Brand />
         <nav>
-          {nav.map(({ id, label, Icon }) => (
-            <WorkspaceLink
-              key={id}
-              href={workspacePaths[id]}
-              aria-current={tab === id ? "page" : undefined}
-              className={`nav-item ${tab === id ? "active" : ""} ${id === "invoices" ? "nav-divider" : ""}`}
-              onNavigate={() => setMobile(false)}
-            >
-              <Icon size={19} />
-              <span>{t(label)}</span>
-              {id === "tracker" && running && <span className="running-dot" />}
-              {id === "projects" && <small>{activeProjects.length}</small>}
-              {id === "clients" && <small>{activeClients.length}</small>}
-            </WorkspaceLink>
-          ))}
+          {primaryGroups.map(sidebarLink)}
         </nav>
         <div className="sidebar-bottom">
+          {sidebarLink(settings)}
           <WorkspaceLink className="nav-item" href="/account">
             {t("Account access")}
           </WorkspaceLink>
@@ -791,7 +799,7 @@ export function WorkspaceApp({
                   : "page-heading"
               }
             >
-              <h1>{t(titles[tab])}</h1>
+              <h1>{t(group.label)}</h1>
               {tab === "tracker" ||
               tab === "backups" ||
               tab === "business" ||
@@ -836,6 +844,17 @@ export function WorkspaceApp({
               )}
             </div>
           )}
+          {!financePage && group.pages.length > 1 && (
+            <WorkspaceTabs
+              label={t(group.label)}
+              current={workspacePaths[tab]}
+              links={group.pages.map((id) => ({
+                label: titles[id],
+                href: workspacePaths[id],
+                count: id === "clients" ? activeClients.length : id === "projects" ? activeProjects.length : undefined,
+              }))}
+            />
+          )}
           {error && !modal && (
             <div className="error-message workspace-error" role="alert">
               {errorText(error)}
@@ -859,7 +878,7 @@ export function WorkspaceApp({
             ) : tab === "bank" ? (
               <Bank data={data.finance} refresh={refresh} />
             ) : tab === "taxes" ? (
-              <Taxes data={data.finance} refresh={refresh} />
+              <Taxes data={data.finance} refresh={refresh} review={taxReview} />
             ) : (
               <Expenses data={data.finance} refresh={refresh} />
             ))}

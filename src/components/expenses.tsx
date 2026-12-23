@@ -1,4 +1,7 @@
 "use client";
+import { useSearchParams } from "next/navigation";
+import { workspacePaths } from "@/lib/routes";
+import { BookkeepingTabs, assetRegisterPath } from "./workspace-tabs";
 import { useState, useMemo } from "react";
 import {
   Plus,
@@ -10,6 +13,7 @@ import {
   ArrowDown,
 } from "lucide-react";
 import type { CurrencyCode } from "@/lib/billing";
+import { statementParty } from "@/lib/bank";
 import { berlinDay } from "@/lib/invoice-number";
 import { expenseCategories } from "@/lib/expense-categories";
 import {
@@ -77,8 +81,8 @@ export function Expenses({
 }) {
   const { t, formatDay: date, formatRate } = useLanguage();
   const [expanded, expand] = useState<string>();
-  const [assets, tab] = useState(false),
-    [filter, setFilter] = useState(initial);
+  const assets = useSearchParams().get("view") === "assets";
+  const [filter, setFilter] = useState(initial);
   const [filtersOpen, showFilters] = useState(false);
   const filterCount = Object.entries(filter).filter(
     ([k, v]) => k !== "q" && v,
@@ -95,12 +99,22 @@ export function Expenses({
   const b = data.ledger;
   const indexLedgerData = useMemo(() => indexLedger(b), [b]);
   const fees = useMemo(() => conversionFees(data), [data]);
+  const statements = useMemo(() => new Map(data.rows.map((row) => [row.id, row])), [data.rows]);
   const records = useMemo(
     () =>
       b.expenses.map((e) => {
         const d = indexLedgerData.draft(e);
         const p = progress(d.payments, e.total);
+        const linked = d.payments.flatMap((payment) => payment.links)
+          .map((match) => statements.get(match.bankId))
+          .filter((row) => row !== undefined);
+        const original = linked.find((row) =>
+          e.supplier === (row.counterparty || row.description).slice(0, 250),
+        );
+        const supplier = original ? statementParty(original.description, original.counterparty) : e.supplier;
         return {
+          supplier,
+          descriptions: [...new Set(linked.map((row) => row.description))],
           e: { ...e, confirmed: currentConfirmation(d) },
           d,
           p,
@@ -113,7 +127,7 @@ export function Expenses({
           ].join(", "),
         };
       }),
-    [b, t, indexLedgerData, fees],
+    [b, t, indexLedgerData, fees, statements],
   );
   function change(p: Partial<typeof initial>) {
     setFilter({ ...filter, ...p });
@@ -122,13 +136,13 @@ export function Expenses({
   }
   const rows = records
     .filter(
-      ({ e, p, proof, labels }) =>
+      ({ e, p, proof, labels, supplier, descriptions }) =>
         (!filter.q ||
-          [labels, e.supplier, e.reference, e.notes]
+          [labels, supplier, e.supplier, e.reference, e.notes, ...descriptions]
             .join(" ")
             .toLowerCase()
             .includes(filter.q.toLowerCase())) &&
-        (!filter.supplier || filter.supplier === e.supplier) &&
+        (!filter.supplier || filter.supplier === supplier) &&
         (!filter.start || e.date >= filter.start) &&
         (!filter.end || e.date <= filter.end) &&
         (!filter.category ||
@@ -150,7 +164,7 @@ export function Expenses({
         (sort === "amount"
           ? a.e.currency.localeCompare(b.e.currency) || a.e.total - b.e.total
           : sort === "supplier"
-            ? a.e.supplier.localeCompare(b.e.supplier)
+            ? a.supplier.localeCompare(b.supplier)
             : a.e.date.localeCompare(b.e.date)),
     );
   const totals = new Map<CurrencyCode, { bill: number; due: number }>();
@@ -170,7 +184,7 @@ export function Expenses({
   return (
     <>
       <div className="page-heading expenses-heading">
-        <h1>{t("Expenses")}</h1>
+        <h1>{t("Bookkeeping")}</h1>
         <button
           type="button"
           className="button primary"
@@ -189,15 +203,8 @@ export function Expenses({
           {t("New expense")}
         </button>
       </div>
+      <BookkeepingTabs current={assets ? assetRegisterPath : workspacePaths.expenses} expenses={records.length} assets={b.assets.length} />
       <div className="bank-content expenses-page">
-        <div className="expense-tabs">
-          <button aria-pressed={!assets} onClick={() => tab(false)}>
-            {t("Expenses")} ({records.length})
-          </button>
-          <button aria-pressed={assets} onClick={() => tab(true)}>
-            {t("Assets")} ({b.assets.length})
-          </button>
-        </div>
         {assets ? (
           <section className="home-card bank-list">
             <h2>{t("Asset register")}</h2>
@@ -327,7 +334,7 @@ export function Expenses({
                     onChange={(ev) => change({ supplier: ev.target.value })}
                   >
                     <option value="">{t("All suppliers")}</option>
-                    {[...new Set(records.map((r) => r.e.supplier))]
+                    {[...new Set(records.map((r) => r.supplier))]
                       .sort()
                       .map((s) => (
                         <option key={s}>{s}</option>
@@ -469,7 +476,7 @@ export function Expenses({
                   </div>
                   {rows
                     .slice(index * 25, index * 25 + 25)
-                    .map(({ e, d, p, labels, proof, preview }) => {
+                    .map(({ e, d, p, labels, proof, preview, supplier, descriptions }) => {
                       const section =
                         proof === "Missing evidence"
                           ? "receipt"
@@ -486,7 +493,7 @@ export function Expenses({
                               <input
                                 type="checkbox"
                                 checked={ids.includes(e.id)}
-                                aria-label={e.supplier}
+                                aria-label={supplier}
                                 onChange={(ev) =>
                                   select(
                                     ev.target.checked
@@ -499,7 +506,7 @@ export function Expenses({
                             <button
                               className="expense-toggle"
                               aria-label={t("Details for {name}", {
-                                name: e.supplier,
+                                name: supplier,
                               })}
                               aria-expanded={details}
                               onClick={() => expand(details ? undefined : e.id)}
@@ -511,7 +518,7 @@ export function Expenses({
                                 className="expense-link"
                                 onClick={() => edit({ data, draft: d })}
                               >
-                                {e.supplier}
+                                {supplier}
                               </button>
                               <small>{labels}</small>
                             </div>
@@ -534,7 +541,7 @@ export function Expenses({
                               >
                                 {t(
                                   section === "receipt"
-                                    ? "Add receipt"
+                                    ? "Add invoice or receipt"
                                     : section === "payment"
                                       ? "Match payment"
                                       : "Review tax",
@@ -545,6 +552,9 @@ export function Expenses({
                           <strong>{formatRate(e.total, e.currency)}</strong>
                           {details && (
                             <div className="expense-issues">
+                              {descriptions.map((description) => (
+                                <span key={description}>{t("Statement description")} · {description}</span>
+                              ))}
                               <span>
                                 {t("Payment status")} · {t(p.status)}
                                 {p.open > 0 &&

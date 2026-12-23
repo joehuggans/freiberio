@@ -110,6 +110,8 @@ export function summarizeWork(
 }
 
 export type DashboardData = {
+  bankToClassify: number;
+  taxToReview: number;
   month: WorkSummary;
   year: WorkSummary;
   readyToInvoice: { seconds: number; count: number };
@@ -123,6 +125,6 @@ export type DashboardData = {
     totalMinor: number | null;
     updatedAt: string;
   }[];
-  taxReminders: TaxReminder[];
+  taxReminders: (TaxReminder & { daysUntil: number })[];
   vatFrequency: VatFrequency;
 };

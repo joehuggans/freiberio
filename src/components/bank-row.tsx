@@ -25,8 +25,8 @@ import {
   type SalesInvoice,
   type Payment,
 } from "@/lib/ledger";
-import type { BankTransaction } from "@/lib/bank";
-import { invoicePath } from "@/lib/routes";
+import { statementParty, type BankTransaction } from "@/lib/bank";
+import { invoicePath, taxViewPath } from "@/lib/routes";
 import { ReceiptFile } from "./receipt-file";
 import { WorkspaceLink } from "./navigation";
 import { useLanguage } from "./language-provider";
@@ -130,7 +130,7 @@ export function BankRow({
   const { sales, fee, links, direct, amount, remaining } = state;
   const invoiceCount = new Set(sales.map((s) => s.invoice.id)).size;
   const id = useId();
-  const party = row.counterparty || row.description || row.externalId;
+  const party = statementParty(row.description, row.counterparty) || row.externalId;
   const count = new Set(links.map((l) => l.expense.id)).size;
   const reference = [
     row.reference,
@@ -440,7 +440,14 @@ export function BankRow({
           <div className="bank-classification">
             <span className="bank-status">
               {!amount && <CircleAlert size={16} aria-hidden />}
-              {classification()}
+              <span>
+                <span>{classification()}</span>
+                {amount > 0 && state.review && (
+                  <WorkspaceLink className="bank-review-link" href={taxViewPath(true, row.date.slice(0, 4)) + "#transaction-" + row.id}>
+                    {t("Awaiting tax review")}
+                  </WorkspaceLink>
+                )}
+              </span>
             </span>
             <div className="bank-actions bank-quick" id={id + "-actions"}>
               {!expanded &&
