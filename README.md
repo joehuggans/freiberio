@@ -3,9 +3,19 @@
 > [!WARNING]
 > **Not ready for use.** Freiberio is in early development. Use fictional data only. Do not use it for real business records, invoicing, tax filings or production deployment. Features and data formats may change.
 
-Freiberio is a free, open-source workspace exclusively for **Freiberufler in Germany** who calculate profit using the **Einnahmenüberschussrechnung (EÜR)**. The term refers to professional activities under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Commercial activities (Gewerbe) and corporations are outside the supported scope. Registration asks you to confirm this yourself. Freiberio cannot determine your tax classification.
+Freiberio is a free, open-source accounting, invoicing and time-tracking application designed specifically for **Freiberufler in Germany**.
 
-**Für wen ist Freiberio gedacht?** Ausschließlich für Freiberufler in Deutschland im Sinne von [§ 18 Abs. 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html), die ihren Gewinn per Einnahmenüberschussrechnung (EÜR) ermitteln. Gewerbliche Tätigkeiten und Kapitalgesellschaften sind ausgeschlossen. Bei der Registrierung bestätigst du selbst, wie du Freiberio nutzen möchtest. Freiberio prüft deine steuerliche Einstufung nicht. **Die Anwendung ist noch in Entwicklung. Verwende nur fiktive Daten.** Beachte die [Grenzen der Steuervorschau bei steuerfreien Leistungen](docs/accounting.md#steuerfreie-berufliche-leistungen).
+It supports the **Einnahmenüberschussrechnung (EÜR)**, the simplified method of calculating profit commonly used by Freiberufler.
+
+At registration, you confirm that you use EÜR for a professional activity under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Freiberio cannot determine your tax classification. Commercial activities (Gewerbe), corporations and balance sheet accounting (Bilanzierung) are outside the supported scope.
+
+**Deutsch** · Freiberio ist eine kostenlose Open-Source-Anwendung für Buchhaltung, Rechnungsstellung und Zeiterfassung, die speziell für **Freiberufler in Deutschland** entwickelt wurde.
+
+Freiberio unterstützt die **Einnahmenüberschussrechnung (EÜR)**, ein vereinfachtes Verfahren zur Gewinnermittlung, das viele Freiberufler nutzen.
+
+Bei der Registrierung bestätigst du selbst, dass du den Gewinn aus deiner freiberuflichen Tätigkeit im Sinne von [§ 18 Abs. 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) per EÜR ermittelst. Freiberio prüft deine steuerliche Einstufung nicht. Gewerbliche Tätigkeiten, Kapitalgesellschaften und Bilanzierung werden nicht unterstützt.
+
+**Die Anwendung ist noch in Entwicklung. Verwende nur fiktive Daten.** Beachte die [Grenzen der Steuervorschau bei steuerfreien Leistungen](docs/accounting.md#steuerfreie-berufliche-leistungen).
 
 Freiberio connects the hours you track to the invoice you issue and the payment on your bank statement. You can also record expenses, keep receipts and trace a figure in a tax worksheet back to the transactions behind it.
 
