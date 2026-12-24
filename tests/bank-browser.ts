@@ -1,3 +1,4 @@
+import { checkSettingsHistory } from "./settings-history-browser";
 import { goToSection } from "./workspace-navigation";
 import { checkProjects, addProjectExamples } from "./projects-browser";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
@@ -59,6 +60,7 @@ async function main() {
       ["en", true],
     ] as const;
     const cases =
+      process.env.BANK_TEST_HISTORY ||
       process.env.BANK_TEST_PROJECTS ||
       process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
@@ -212,6 +214,14 @@ async function main() {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         );
+      if (process.env.BANK_TEST_HISTORY) {
+        await checkSettingsHistory(page, locale, narrow, backup, () => decryptWorkspace(key, stored));
+        assert.equal(stored.revision, 3);
+        assert.deepEqual(pageErrors, []);
+        console.log("Settings history passed", locale, narrow ? "mobile" : "desktop");
+        await context.close();
+        continue;
+      }
       if (process.env.BANK_TEST_PROJECTS) {
         await checkProjects(page, locale, narrow, backup);
         assert.equal(stored.revision, 1);

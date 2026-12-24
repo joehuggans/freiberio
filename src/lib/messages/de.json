@@ -1,4 +1,11 @@
 {
+  "Effective from": "Gültig ab",
+  "Leave blank to use these settings for all dates.": "Lass das Feld leer, wenn diese Einstellungen für alle Zeiträume gelten.",
+  "Changes apply from this date until the next saved change. Saved transactions and issued invoices stay as they are.": "Die Einstellungen gelten ab diesem Datum bis zur nächsten gespeicherten Änderung. Gespeicherte Buchungen und ausgestellte Rechnungen bleiben unverändert.",
+  "Showing settings for {date}.": "Angezeigt werden die Einstellungen für den {date}.",
+  "Show today’s settings": "Heutige Einstellungen anzeigen",
+  "Settings history": "Bisherige und geplante Änderungen",
+  "Before the first change": "Vor der ersten Änderung",
   "Needs attention": "Offene Aufgaben",
   "Classify 1 bank transaction": "1 Bankumsatz zuordnen",
   "Classify {count} bank transactions": "{count} Bankumsätze zuordnen",

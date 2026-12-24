@@ -96,6 +96,8 @@ Use `WorkspaceLink` from `src/components/navigation.tsx` for internal workspace 
 
 The business profile layout keeps unsaved edits in memory inside the encryption gate across tab changes and Back and Forward navigation. Each page checks the session and preserves its own sign-in return path. Each tab validates and saves only its own fields, merging them into the current encrypted workspace. The first save can start on any tab using the existing defaults. A legal name is required when saving Business details. Leaving the profile, reloading or manually locking warns if any tab still has unsaved edits.
 
+Read [dated business settings](accounting.md#dated-business-settings) before adding consumers of the business profile. Resolve dated fields through `profileOn` in `src/lib/profile-history.ts`. Finance screens receive just VAT status and frequency histories through `finance`. Use `taxSettingsOn` for suggestions on the relevant date. Saved facts take precedence. Review the [tax release checklist](accounting.md#adding-a-tax-year) before changing any published calculation.
+
 ## Billing and draft invariants
 
 See [issuing and PDF export](invoicing-roadmap.md#issuing-and-pdf-export). The browser prepares issued snapshots in `src/lib/invoice-issue.ts`, commits them in `src/lib/vault/invoices.ts` and renders PDFs in `src/lib/invoice-pdf.ts`. After issue the linked time stays locked as Billed. The home draft totals exclude issued records. Payload version 2 extends version 1 with numbering and issued records. The encryption envelope remains version 1. Run `node --import tsx tests/invoice-browser.ts` on the host for fictional desktop and narrow-screen checks of settings, selection, issuing and download.

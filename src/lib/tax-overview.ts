@@ -1,45 +1,18 @@
 import {
+  calculatorFor,
   inVatPeriod,
   isReverse,
   summary,
   supported,
-  type Field,
   type TaxReview,
 } from "./accounting";
 import { invoicePath } from "./routes";
 import { parseInteractiveAmount } from "./bank";
 import { invoiceBalances, type Finance } from "./ledger";
-import { rules2026 as rules } from "./rules-2026";
+import { settingsInYear } from "./profile-history";
+import { reportingRules, supportedYears } from "./tax-rules";
 
 export type TaxFields = ReturnType<typeof summary>["fields"];
-
-function businessTotals(entries: Field[]) {
-  // Withdrawals and owner contributions appear on the form but never affect profit.
-  let income = 0,
-    expenses = 0,
-    posted = false;
-  for (const { line, amount } of entries) {
-    if ([12, 15, 16, 17, 18].includes(line)) income += amount;
-    else if (line >= 29 && line <= 71) expenses += amount;
-    else continue;
-    posted = true;
-  }
-  return posted ? { income, expenses, profit: income - expenses } : null;
-}
-
-function vatTotals(entries: Field[], column: 0 | 1) {
-  if (!entries.length) return null;
-  const amount = (key: keyof typeof rules.vat) =>
-    entries.find((f) => f.field === rules.vat[key][column])?.amount ?? 0;
-  // Only the two taxable sales bases are used to derive output VAT. ELSTER
-  // takes whole euros per accumulated base. Keep the underlying cents for detail.
-  const sales =
-    Math.trunc(amount("standard") / 100) * (rules.standard / 100) +
-    Math.trunc(amount("reduced") / 100) * (rules.reduced / 100);
-  const reverse = amount("euTax") + amount("otherTax");
-  const input = amount("input") + amount("reverseInput");
-  return { sales, reverse, input, net: sales + reverse - input };
-}
 
 export function invoiceChecks(data: Finance) {
   const { balance } = invoiceBalances(data.ledger);
@@ -74,9 +47,10 @@ export function transactionReviewItems(data: Finance, pending: TaxReview[], bank
   return pending.filter((item) => item.kind === "bank" ? item.id === bankId : expenses.has(item.id));
 }
 
-export function taxOverview(data: Finance, period: string) {
-  const { fields, pending, toClassify, rentYears } = summary(data, period);
-  const years = new Set<number>([rules.year, ...rentYears]);
+export function taxOverview(data: Finance, period: string, year: number = reportingRules.year) {
+  const calculator = calculatorFor(year);
+  const { fields, pending, toClassify, rentYears } = summary(data, period, year);
+  const years = new Set<number>([...supportedYears, ...rentYears]);
   for (const item of pending) for (const year of item.years) years.add(year);
   for (const row of data.rows) years.add(Number(row.date.slice(0, 4)));
   for (const invoice of data.invoices)
@@ -85,26 +59,28 @@ export function taxOverview(data: Finance, period: string) {
   const income = fields.filter((f) => f.form === "EÜR");
   const advances = fields.filter((f) => f.form === "UStVA");
   const annual = fields.filter((f) => f.form === "USt 2 A");
-  const receipts = income.find((f) => f.line === 17)?.contributions ?? [];
+  const receipts = income.find((f) => f.line === calculator?.collectedVatLine)?.contributions ?? [];
   const collected = receipts.reduce(
-    (sum, c) => (inVatPeriod(c.date, period) ? sum + c.amount : sum),
+    (sum, c) => (inVatPeriod(c.date, period, year) ? sum + c.amount : sum),
     0,
   );
-  const checks = invoiceChecks(data);
+  const checks = invoiceChecks(data).filter((i) => [i.date, i.serviceDate].some((d) => d.startsWith(year + "-")));
   const unmatchedSales = checks.length > 0;
-  const showVat =
-    data.status === "REGULAR" ||
+  const settings = settingsInYear(data, year);
+  const showVat = !!calculator && (
+    settings.some((s) => s.vatStatus === "REGULAR") ||
     !!annual.length ||
     unmatchedSales ||
     data.ledger.expenses.some(
       (e) =>
-        supported(e.vatDate ?? e.date) && e.items.some((i) => isReverse(i.vat)),
-    );
+        (e.vatDate ?? e.date).startsWith(year + "-") && e.items.some((i) => isReverse(i.vat)),
+    ));
   const incomplete =
+    !calculator ||
     !!data.ledger.adjustments?.length ||
     unmatchedSales ||
-    toClassify.some((row) => supported(row.date)) ||
-    pending.some((p) => p.years.includes(rules.year));
+    toClassify.some((row) => row.date.startsWith(year + "-")) ||
+    pending.some((p) => p.years.includes(year));
 
   return {
     years: [...years].sort((a, b) => b - a),
@@ -114,16 +90,16 @@ export function taxOverview(data: Finance, period: string) {
     invoiceChecks: checks.length,
     invoiceHref: invoiceCheckPath(checks),
     unmatchedSales,
-    income: { fields: income, totals: businessTotals(income) },
+    income: { fields: income, totals: calculator?.businessTotals(income) ?? null },
     period:
-      showVat && data.vatFrequency !== "YEARLY"
+      showVat && settings.some((s) => s.vatFrequency !== "YEARLY")
         ? {
             fields: advances,
-            totals: vatTotals(advances, 0),
+            totals: calculator.vatTotals(advances, 0),
             collected,
           }
         : null,
-    annual: showVat ? { fields: annual, totals: vatTotals(annual, 1) } : null,
+    annual: showVat ? { fields: annual, totals: calculator.vatTotals(annual, 1) } : null,
   };
 }
 

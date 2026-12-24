@@ -1,4 +1,5 @@
 "use client";
+import { taxSettingsOn } from "@/lib/profile-history";
 import { useState, useMemo, useEffect, useRef, useId } from "react";
 import { Paperclip } from "lucide-react";
 import {
@@ -39,7 +40,7 @@ import { type BankTransaction } from "@/lib/bank";
 import { ReceiptFile } from "./receipt-file";
 import { PurchaseVat } from "./purchase-vat";
 import { AdvancedPurchase, PurchaseSettings, ItemDeductions } from "./expense-settings";
-import { category2026 } from "@/lib/rules-2026";
+import { reportingRules } from "@/lib/tax-rules";
 import { inspect } from "@/lib/vault/receipts";
 import { CategoryPicker } from "./category-picker";
 import { Dialog, revealField } from "./dialog";
@@ -136,6 +137,7 @@ export function ExpenseEditor({
   });
   const [d, change] = useState(startingDraft);
   const manualPeriod = useRef(false);
+  const manualStatus = useRef(false);
   const [deleting, setDeleting] = useState(section === "delete");
   // A basis switch changes the display only. Preserve the authoritative amount
   // (even when no whole-cent net amount can reproduce the original gross).
@@ -214,6 +216,7 @@ export function ExpenseEditor({
   );
   const needsDates = preview.vatDates.length > 0;
   const suggestedDay = needsDates ? suggestedExpenseVatDate(e) : null;
+  const frequency = taxSettingsOn(data, e.vatDate || suggestedDay || e.date).vatFrequency;
   const breakdown = preview.items.map((v, k) => {
     const asset = d.assets.find((a) => a.itemId === e.items[k].id);
     return {
@@ -257,6 +260,9 @@ export function ExpenseEditor({
   useUnsavedChanges(dirty && !actions.busy, t("Discard unsaved changes?"));
   function patch(p: Partial<Expense>, updatedAssets?: Asset[]) {
     const expense = { ...e, ...p };
+    if (p.status !== undefined) manualStatus.current = true;
+    if (created && p.date && !manualStatus.current)
+      expense.status = taxSettingsOn(data, p.date).vatStatus;
     if (expense.feeStatementKept && (!exemptFee(expense) ||
         expense.supplier !== e.supplier || expense.date !== e.date || expense.total !== e.total))
       delete expense.feeStatementKept;
@@ -814,7 +820,7 @@ export function ExpenseEditor({
                       split ? "finance-item purchase-item" : "purchase-item"
                     }
                     data-vat={item.vat}
-                    data-review-category={category2026[item.category] === "review"}
+                    data-review-category={reportingRules.categories[item.category] === "review"}
                     key={item.id}
                   >
                     {split && (
@@ -1270,7 +1276,7 @@ export function ExpenseEditor({
                 <summary>
                   {t("Tax details")} ·{" "}
                   {t(stillConfirmed ? "Confirmed" : "Needs review")}
-                  {e.vatDate && " · " + formatVatPeriod(e.vatDate, data.vatFrequency, dateLocale)}
+                  {e.vatDate && " · " + formatVatPeriod(e.vatDate, frequency, dateLocale)}
                 </summary>
                 <div className="finance-stack">
                   <label className="inline-check">
@@ -1313,7 +1319,7 @@ export function ExpenseEditor({
                     ))}
                   </div>
                   <VatPeriodField
-                    frequency={data.vatFrequency}
+                    settings={data}
                     value={e.vatDate}
                     original={initial.expense.vatDate}
                     reference={e.date || initial.expense.date}
@@ -1467,7 +1473,7 @@ export function ExpenseEditor({
                 );
               })}
               <small>{t("Estimates before payment timing and review.")}</small>
-              <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
+              <PostingEstimate entries={preview.entries} frequency={frequency} />
             </details>
             {initial.expense.confirmed && !confirmed && (
               <p className="posting-warning">

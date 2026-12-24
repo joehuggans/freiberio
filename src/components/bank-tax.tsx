@@ -1,4 +1,5 @@
 "use client";
+import { taxSettingsOn } from "@/lib/profile-history";
 import { billPairs, type BillShare } from "@/lib/bill-pairs";
 import { useState, useMemo, useId } from "react";
 import { directPreview, invoicePreview, nearBoundary } from "@/lib/accounting";
@@ -360,7 +361,7 @@ function RecordedSale({
             <div className="finance-stack">
               <small>{t("Service completed on {date}", { date: formatDay(invoice.serviceDate) })}</small>
               <VatPeriodField
-                frequency={data.vatFrequency}
+                settings={data}
                 value={vatDate}
                 original={conversion.vatDate}
                 suggestion={invoice.serviceDate}
@@ -422,7 +423,7 @@ function RecordedSale({
               </label>
             </section>
           )}
-          <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
+          <PostingEstimate entries={preview.entries} frequency={taxSettingsOn(data, vatDate || invoice.serviceDate).vatFrequency} />
         </>
       )}
       {validFee && validDates && preview.reason &&
@@ -1102,6 +1103,7 @@ export function Classification({
     : original;
   const b = data.ledger;
   const c = b.classifications.find((x) => x.bankId === row.id);
+  const rowStatus = taxSettingsOn(data, row.date).vatStatus;
   const used = bankBalances(b).get(row.id) ?? 0;
   const remaining = Math.abs(row.amountMinor) - used;
   const outgoing = row.amountMinor < 0;
@@ -1152,14 +1154,14 @@ export function Classification({
       if (e) return draftOf(b, e);
     }
   });
-  const incomeKind = data.status === "SMALL_BUSINESS" ? "small" : "standard";
+  const incomeKind = rowStatus === "SMALL_BUSINESS" ? "small" : "standard";
   const [initialEntry] = useState<Classification>(
     () =>
       c ?? {
         id: crypto.randomUUID(),
         bankId: row.id,
         amount: remaining,
-        status: data.status,
+        status: rowStatus,
         kind:
           workflow.mode === "direct" && workflow.kind
             ? workflow.kind
@@ -1170,7 +1172,7 @@ export function Classification({
                 : "transfer",
         vatDate: null,
         reference: row.reference ?? "",
-        vatMinor: workflow.mode === "direct" && workflow.kind && data.status === "REGULAR"
+        vatMinor: workflow.mode === "direct" && workflow.kind && rowStatus === "REGULAR"
           ? includedVat(remaining, workflow.kind) : null,
         confirmed: false,
       },
@@ -1246,7 +1248,7 @@ export function Classification({
   function create() {
     const original = remaining === -row.amountMinor ? row.original : null;
     const e = newExpense(
-      data.status,
+      rowStatus,
       row.date,
       original?.amount ?? remaining,
       original?.currency ?? row.currencyCode,
@@ -1970,7 +1972,7 @@ export function Classification({
             {showPeriod && (
               <div className="finance-grid income-vat">
                 <VatPeriodField
-                  frequency={data.vatFrequency}
+                  settings={data}
                   value={entry.vatDate}
                   original={initialEntry.vatDate}
                   reference={row.date}
@@ -2005,7 +2007,7 @@ export function Classification({
                 {t(reviewMessage(preview.reason))}
               </p>
             )}
-            {!personal && preview && <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />}
+            {!personal && preview && <PostingEstimate entries={preview.entries} frequency={taxSettingsOn(data, entry.vatDate || row.date).vatFrequency} />}
             <DrawerActions>
               <PreviewActions
                 actions={actions}

@@ -1,3 +1,4 @@
+import { profileOn } from "./profile-history";
 import { bankTotals } from "./bank";
 import { externalSale } from "./external-invoice";
 import type { WorkspaceBackup } from "./workspace-backup";
@@ -15,25 +16,26 @@ import {
   type SalesInvoice,
 } from "./ledger";
 import {
-  assetOptions,
-  expensePreview,
+  calculatorForRevision,
   conversionFees,
-  directPreview,
-  invoicePreview,
   nearBoundary,
   yearEndConversionFee,
 } from "./accounting";
-import { rules2026 } from "./rules-2026";
+import { expenseValidationRules, reportingRules, savedReviewRules } from "./tax-rules";
 import { convert, rateFromAmounts, settlement, euros } from "./exchange";
 import type { CurrencyCode } from "./billing";
 
 export function finance(data: WorkspaceBackup): Finance {
+  const current = data.businessProfile && profileOn(data.businessProfile);
+  const versions = current?.history?.tax;
   return {
+    ...(versions && { taxHistory: versions.map(({ from, values: { vatStatus, vatFrequency } }) =>
+      ({ from, values: { vatStatus, vatFrequency } })) }),
     accounts: data.bankAccounts,
     ledger: data.ledger ?? emptyLedger(),
     rows: data.transactions ?? [],
-    status: data.businessProfile?.vatStatus ?? "NOT_SET",
-    vatFrequency: data.businessProfile?.vatFrequency ?? "NOT_SET",
+    status: current?.vatStatus ?? "NOT_SET",
+    vatFrequency: current?.vatFrequency ?? "NOT_SET",
     invoices: data.invoices.flatMap<SalesInvoice>((i) =>
       !i.issued
         ? []
@@ -221,11 +223,12 @@ export function validateLedger(data: Finance) {
           !c.valuations.length,
       );
     } else requireValid(matchesStatement(r, invoice, c.fee ?? 0, c.feeCurrency));
-    if (c.confirmed)
-      requireValid(
-        !invoicePreview(invoice, p, c, r.currencyCode, balances.before(p.id))
-          .reason,
-      );
+    if (c.confirmed) {
+      const calculator = calculatorForRevision(savedReviewRules(c, p.date)?.id);
+      requireValid(calculator && !calculator.invoicePreview(
+        invoice, p, c, r.currencyCode, balances.before(p.id),
+      ).reason);
+    } else requireValid(c.rule == null);
     requireValid(
       c.valuations.every(
         (v) =>
@@ -286,6 +289,10 @@ export function validateLedger(data: Finance) {
   const statementFor = feeStatementIndex(data);
   for (const e of expenses.values()) {
     const draft = index.draft(e);
+    const release = e.confirmed ? expenseValidationRules(e.rule, e.currency) : reportingRules;
+    const calculator = calculatorForRevision(release?.id);
+    requireValid(calculator);
+    const { assetOptions, expensePreview } = calculator;
     requireValid(
       e.items.every((i) => i.vat !== "foreign" || i.foreignRate > 0),
     );
@@ -325,13 +332,7 @@ export function validateLedger(data: Finance) {
     requireValid(progress(draft.payments, e.total).remaining >= 0);
     const preview = expensePreview(draft, feeValues.get(e.id), statementFor(draft));
     requireValid(preview.total.gross === e.total);
-    requireValid(
-      e.confirmed
-        ? (e.rule === rules2026.id ||
-            (e.rule === "DE-2026.1" && e.currency === "EUR")) &&
-            !preview.reasons.length
-        : e.rule === null,
-    );
+    requireValid(e.confirmed ? !preview.reasons.length : e.rule === null);
   }
   const classified = new Set<string>(),
     legs = new Set<string>();
@@ -367,7 +368,14 @@ export function validateLedger(data: Finance) {
         ].includes(c.kind),
       );
     else requireValid(c.kind !== "personalTax");
-    if (c.confirmed) requireValid(!directPreview(c, r, c.status).reason);
+    // Older backups could mark an out-of-scope transfer as reconciled.
+    // It has no postings and stays outside tax totals.
+    const legacyTransfer = c.kind === "transfer" && c.rule === undefined && c.confirmed;
+    if (!c.confirmed) requireValid(c.rule == null);
+    else if (!legacyTransfer) {
+      const calculator = calculatorForRevision(savedReviewRules(c, r.date)?.id);
+      requireValid(calculator && !calculator.directPreview(c, r, c.status).reason);
+    }
   }
   for (const [id, amount] of bankBalances(b))
     requireValid(amount <= Math.abs(transactions.get(id)!.amountMinor));

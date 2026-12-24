@@ -2749,6 +2749,26 @@ label,
 .profile-card legend svg {
   color: var(--accent-text);
 }
+.profile-dates {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.profile-dates input { max-width: 15rem; }
+.profile-dates p { margin: 0; }
+.profile-dates summary { cursor: pointer; color: var(--accent-text); }
+.profile-dates ul { padding: 0; margin: 8px 0 0; list-style: none; }
+.profile-dates li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 16px;
+  padding-block: 6px;
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
 .profile-card label {
   min-width: 0;
 }

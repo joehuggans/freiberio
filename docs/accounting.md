@@ -18,9 +18,17 @@ The year selector offers 2026 and other years represented in the workspace. Only
 
 Yearly filing hides the periodic section. Small businesses normally see only income tax unless their records raise a VAT issue such as a reverse charge purchase. Each **Prepare** button opens a worksheet in form order. Expand a line to inspect dated contributions and open their sources. No data goes to ELSTER.
 
+### Dated business settings
+
+Open **Settings → Business profile** and select **Business details** or **Tax details**. Choose **Effective from** and save the section. **Settings history** lists the original values and each dated change, including future dates. Select a saved date to correct that version, or enter another date to insert a change. The next saved date ends its effect. Use **Show today’s settings** to return to the current view.
+
+The first setup can have a blank start date. Older profiles also have an undated starting value because earlier changes cannot be inferred. For an existing section the suggested start is today in Berlin. Check it before saving. Business name, address and contacts have a separate timeline from tax number, VAT ID, VAT status and filing frequency. Billing defaults, numbering and payment instructions remain independent.
+
+A new expense uses its expense date. A new bank classification starts from the transaction date. An invoice issued elsewhere uses the service completion date when available, then the issue date. A conversion fee uses its conversion date. The user can override these suggested VAT statuses. Editing a stored record keeps its saved status. A new invoice uses the seller details effective on its issue date. Existing issued documents, payments, valuations, confirmations and time entries retain their saved facts.
+
 ### VAT reporting period
 
-The business profile controls how the editor groups VAT dates. Monthly filers see a month and year, quarterly filers see a quarter and year, and yearly filers see a year. An unset frequency shows months with a reminder. Changing the frequency only regroups dates. It never rewrites the ledger or changes the EÜR payment date.
+The filing frequency effective on each VAT date controls how the editor groups dates. A menu can contain different frequencies for different periods. Monthly filers see a month and year, quarterly filers see a quarter and year, and yearly filers see a year. An unset frequency shows months with a reminder. Changing the frequency only regroups dates. It never rewrites the ledger or changes the EÜR payment date.
 
 For ordinary input VAT the suggestion uses the later of supply and invoice receipt. Reverse charge uses the same timing rules as the tax preview. Lines requiring different months have no single suggestion. Matched sales start from the service date and other income from the transaction date. Review the suggestion against the supporting documents and accounting method. The question mark beside the field explains the basis. A suggested period does not confirm a record or file a return.
 
@@ -159,7 +167,7 @@ These assignments are a scoped preview under [§ 4(3) and (4) EStG](https://www.
 
 ## Form definitions and assumptions
 
-The [bilingual category catalogue](../src/lib/expense-categories.ts) uses stable identifiers across 13 groups. [2026 rules](../src/lib/rules-2026.ts) map them to return fields by purpose independently of VAT treatment. Software subscriptions, server hosting and domain renewals remain separate for reporting while sharing EÜR line 51, Kz 228. A future chart of accounts can be an additional mapping keyed by category and year. The [calculation code](../src/lib/accounting.ts) uses integer minor units, basis points and rounded integer ratios. The mapping is a product interpretation of official fields. It has no tax authority certification.
+The [bilingual category catalogue](../src/lib/expense-categories.ts) uses stable identifiers across 13 groups. [2026 rules](../src/lib/rules-2026.ts) map them to return fields by purpose independently of VAT treatment. Software subscriptions, server hosting and domain renewals remain separate for reporting while sharing EÜR line 51, Kz 228. A future chart of accounts can be an additional mapping keyed by category and year. The [2026 calculator](../src/lib/accounting-2026.ts) uses integer minor units, basis points and rounded integer ratios. The mapping is a product interpretation of official fields. It has no tax authority certification.
 
 The source documents are the [2026 Anlage EÜR](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=3#page=4), [ELSTER EÜR instructions](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2026), [2026 UStVA](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-vordruckmuster-USt-voranmeldung-2026.pdf?__blob=publicationFile&v=7#page=5), [ELSTER UStVA instructions](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026) and [2026 annual USt 2 A](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf?__blob=publicationFile&v=5#page=7).
 
@@ -190,6 +198,14 @@ For supported business assets record one unit per item, a name and acquisition d
 Unsupported years, payments near year end, other foreign valuations, unresolved VAT, restricted deductions, partial entitlement, mixed-use assets, domestic reverse-charge purchases, imports, entertainment, vehicle costs and other special cases can remain under review. Complex depreciation, pools, disposals, tax return corrections, filing locks, annual adjustments and the [ELSTER assistant](#planned-elster-submission-assistant) remain deferred. Reconcile unpaid sales whose VAT is reportable before payment separately.
 
 
+## Tax rule revisions
+
+The [release list](../src/lib/tax-rules.ts) is the source of supported periods. The only active release is DE-2026.2, valid from 1 January through 31 December 2026. [Its definitions](../src/lib/rules-2026.ts) contain rates, thresholds, useful lives, category mappings, form identifiers and guidance references. [Its calculator](../src/lib/accounting-2026.ts) owns the posting, valuation, recognition, rounding and total calculations. [The report layer](../src/lib/accounting.ts) collects source contributions and review reasons. Each worksheet explicitly selects a year. No verified calculator means no worksheet amounts, even when records are available for review. Calendar reminders and asset projections do not enable a tax year.
+
+The local write handler records the release on each confirmed expense, direct bank classification and invoice settlement, including a foreign-currency conversion. It derives the revision from the validated posting context. Reopening clears the active confirmation. The original entry and its source dates remain available in the existing edit history. A confirmation is a review decision, separate from a submitted return.
+
+Older direct and settlement confirmations omitted the revision. Their compatibility rule is fixed to DE-2026.2 for supported dates. Opening a backup does not stamp it with the newest release. DE-2026.1 expense records use the existing compatibility check for unchanged cases. Earlier split payments and line 42 postings stay out of totals until reviewed again. There is no independent historical DE-2026.1 filing calculator. See [the reference cases](../tests/tax-history.test.ts) and [the annual release checklist](#adding-a-tax-year).
+
 ## Period locks and corrections
 
 Current checks protect the issued snapshot and reject stale workspace and ledger revisions. The encrypted history records previous expense and classification versions, sale reviews, statement removals and reversals. New history entries carry the local ledger revision. The history is part of a replaceable snapshot. It cannot prove a complete audit trail or that a return was filed.
@@ -197,6 +213,30 @@ Current checks protect the issued snapshot and reject stale workspace and ledger
 Planned behaviour when submission tracking is added: preparing or previewing a return keeps it editable. Recording submission must atomically lock the exact return and period, with its filing time, reporting frequency and source snapshot. Keep advance returns, annual VAT and EÜR independent. If an edit would change any submitted amount, show the affected return and require a linked correction. Never move a late item into an open period automatically.
 
 Before filing support, persist immutable return versions with period, form, rules revision, exact source versions, valuation inputs, contributions and submitted amounts. Validate every write and restore against locked periods, including changes to evidence, payment ordering, invoice links and conversions that can change earlier postings. Reference the original entry from a reversal or correction and the prior submission from an amended return. Preserve the existing separation of issued document, payment, settlement, bank links and tax dates. A future amendment should retain both the submitted figures and the resulting differences. Locking, exemptions to locks and an independent rollback check remain open work.
+
+### Implementation sequence for submission tracking
+
+1. **Track each return independently.** Use workspace, form, year, exact period boundaries and filing frequency. Keep drafts and prepared versions editable. Distinguish a user recording an external submission from an acknowledgement received electronically. Save the time, evidence, reference, responsible user and version that was actually submitted.
+2. **Freeze the submitted calculation.** Atomically record a read-only copy of each submitted field, rounding, manual inputs, source revisions, supporting document references, exchange rates and sources, applicable business settings, rule and form revisions. Retain the original return even after amendments. Restore and display it without recalculating it under newer rules. Include all retained versions and evidence in encrypted backups.
+3. **Check the full effect of a change.** Compare old and proposed contributions to every affected return, including an entry moving between periods, an earlier instalment changing a later rounding cent, changes to VAT frequency, year-end rent, exchange differences, fees and future depreciation. Apply this guard in the shared write path, including imports, undo, deletion, bulk edits, evidence changes and restore. Keep unrelated work available. Test concurrent saves, old backups, failed writes and rollback protection.
+4. **Guide a correction.** Identify affected submissions and show the original amount, proposed amount, difference and reason for each field. Keep a linked adjustment and a new amendment version with its own status. Require an explicit decision before recording a corrected submission. Check advance VAT, annual VAT and EÜR separately. A change to one form must never silently rewrite another.
+
+### Corrections to released rules
+
+For an implementation error, an amended form or retroactive guidance, retain the original revision and publish a new revision with its source, publication date, legal effective interval and reason. Define the relevant date separately for each treatment. Run both calculations against the same saved facts, including thresholds, rounding and recognition dates. A mid-year change needs explicit non-overlapping effective ranges or a documented precedence rule, plus tests on both sides of the transition. A single annual form may combine postings from several rule intervals.
+
+For unsubmitted records, compare field contributions and eligibility. Request another review only for affected records and explain the difference. Preserve unchanged confirmations and the original basis of review. For submitted periods, route differences into the linked amendment process above. Keep old readers and validation fixtures available, including records that would fail a new eligibility check. Avoid rewriting stored facts or stamping an old backup with the latest release during a migration.
+
+## Adding a tax year
+
+No later year is enabled. Run this checklist before enabling 2027 or any subsequent year.
+
+- [ ] Review enacted legislation, effective dates, transition provisions, BMF guidance, exchange-rate sources, applicable EÜR forms, advance and annual VAT forms, and ELSTER instructions. Record URLs, publication and verification dates, unresolved cases and reviewer sign-off. Recheck for revisions during the year.
+- [ ] Compare rates, limits, deduction rules, date and cash recognition, reverse charge, depreciation, FX, form lines, field identifiers, rounding, reporting frequencies and deadlines against the previous release. Treat the legal effective date and the software release date separately.
+- [ ] Add year-specific definitions, calculator and release identifiers alongside the retained versions. Register the covered dates and report year only after verification. Route each record by its relevant dates and original confirmation revision. Keep recognition separate from statement, service, valuation, payment and VAT dates. Reuse shared helpers only where prior behaviour is unchanged.
+- [ ] Check the bilingual category labels, period menus, form descriptions, official help links, reminders and rate feeds. Require each year-specific feed to identify its year. Never substitute an adjacent year’s data for a missing publication.
+- [ ] Add independent expected values for the new year and run every retained reference case unchanged. Cover mixed-year workspaces, effective-date boundaries, instalments, foreign receipts, adjustments, early-January rent, asset carry-forwards, profile changes, old backups and submission locks when available. Run encrypted restore and browser checks in both languages.
+- [ ] Publish scope, changes and exceptions. Keep unsupported years available for record keeping and review while verified calculations are pending. Withhold unverified worksheets and filing. A rollback must keep existing confirmations and submitted versions readable.
 
 ## Planned ELSTER Submission Assistant
 

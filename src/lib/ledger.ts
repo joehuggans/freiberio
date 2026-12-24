@@ -141,6 +141,7 @@ export const conversionSchema = z.strictObject({
   fxReviewed: z.boolean().optional(),
   vatDate: date.nullable().default(null),
   confirmed: z.boolean().default(false),
+  rule: expenseSchema.shape.rule.optional(),
   // null means the fee still needs checking. Zero confirms no separate charge.
   fee: money.nullable(),
   oneOff: z.literal(true).optional(),
@@ -163,6 +164,7 @@ export const classificationSchema = z.strictObject({
   vatDate: date.nullable(),
   vatMinor: money.nullable(),
   confirmed: z.boolean(),
+  rule: expenseSchema.shape.rule.optional(),
 });
 export type Classification = z.infer<typeof classificationSchema>;
 // Confirmation belongs to these facts. Presentation and the confirmation
@@ -304,6 +306,7 @@ export type SalesInvoice = {
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
 export type Finance = {
+  taxHistory?: import("./profile-history").TaxTimeline;
   clients?: Pick<import("./types").Client, "id" | "name" | "billingName" | "archived">[];
   accounts?: import("./bank").BankAccount[];
   ledger: Ledger;

@@ -79,6 +79,11 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 
 ## Accounting history, period locks and corrections
 
+The [2026 rules and profile history](accounting.md#tax-rule-revisions) are implemented. The [submission workflow](accounting.md#implementation-sequence-for-submission-tracking), [rule correction policy](accounting.md#corrections-to-released-rules) and [annual release checklist](accounting.md#adding-a-tax-year) describe the remaining development work.
+
+- [ ] Implement before-and-after comparisons for each rules revision, with selective review of affected open records and linked amendments for submitted returns.
+- [ ] Verify and register each future year separately. Keep the 2026 reference cases unchanged.
+
 Deferred on 20 December 2026. The current [Bank and Expenses](accounting.md) workflow retains selected confirmation, edit and reversal snapshots inside the encrypted workspace. These do not provide a complete audit trail or protect filed periods.
 
 - [ ] Capture creation and modification timestamps, the responsible user, reasons, links and prior values for every accounting event, including evidence changes, imports, payments, matching, valuation and confirmation.

@@ -3,7 +3,7 @@ import { maxBankAmount } from "./bank";
 import { currencyCodes } from "./billing";
 import { ratio } from "./exchange";
 import type { SalesInvoice } from "./ledger";
-import { rules2026 } from "./rules-2026";
+import { reportingRules } from "./tax-rules";
 import { outsideEuExport } from "./vat";
 
 export const incomeTypes = ["standard", "reduced", "eu", "domestic", "export", "small"] as const;
@@ -11,7 +11,7 @@ export type IncomeType = (typeof incomeTypes)[number];
 
 export function includedVat(gross: number, kind: string) {
   if (kind !== "standard" && kind !== "reduced") return null;
-  const rate = rules2026[kind];
+  const rate = reportingRules[kind];
   return ratio(gross, rate, 10000 + rate);
 }
 
@@ -51,7 +51,7 @@ export function externalSale(id: string, original: ExternalInvoice): SalesInvoic
     country: kind === "small" ? "DE" : "",
     lines: [{
       net: total - vat, vat, reason: reasons[kind],
-      rate: kind === "standard" || kind === "reduced" ? rules2026[kind] : 0,
+      rate: kind === "standard" || kind === "reduced" ? reportingRules[kind] : 0,
     }],
   };
 }

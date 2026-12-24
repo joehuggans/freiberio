@@ -92,6 +92,13 @@ export const category2026 = {
 export const rules2026 = {
   id: "DE-2026.2",
   year: 2026,
+  validFrom: "2026-01-01",
+  validThrough: "2026-12-31",
+  help: {
+    EÜR: "help_euer_ufa_77_2026",
+    UStVA: "help_ustva_2026",
+    "USt 2 A": "help_ust_ufa_50_2026",
+  },
   gwg: 80000,
   register: 25000,
   life: {

@@ -41,6 +41,7 @@ The CSV regressions in [bank.test.ts](../tests/bank.test.ts) map the [first stat
 Run the following from the repository root with the existing local DDEV site running. Browser tests use isolated Brave contexts, disposable fictional accounts and intercepted encrypted vault responses. The integration suites separately exercise local HTTP and database persistence with disposable fixtures.
 
 ```sh
+BANK_TEST_MATRIX=1 BANK_TEST_HISTORY=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/bank-browser.ts
@@ -48,6 +49,8 @@ BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/bank-browser.ts
 ```
+
+The [dated settings browser check](../tests/settings-history-browser.ts) saves an address and VAT change, checks the date boundary and manual override, and compares issued invoices, ledger and time records after encrypted round trip. The [historical tax suite](../tests/tax-history.test.ts) pins 2026 field identifiers and exact amounts independently of the production maps. Add fixtures for new releases. Keep prior expected figures intact and investigate any difference before release.
 
 The [categorisation scenarios](../tests/bank-categorisation-browser.ts) use a [fictional workspace](../tests/fixtures/bank-categorisation.ts). They exercise desktop keyboard controls, mobile touch, the Wolkenpost split, an instalment with two bank links, the converted invoice payment, failed saves, filters, partial balances and stale Undo. Set `BANK_TEST_SHORTCUTS=1` to run just these scenarios. The broader suite also covers category browsing, Escape and focus, statement imports, tax review and backup restoration. The [accounting](../tests/accounting.test.ts) and [sterling](../tests/sterling.test.ts) tests compare posting totals before and after changes.
 

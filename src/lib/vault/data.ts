@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { profileOn, saveProfileHistory } from "../profile-history";
 import {
   parseWorkspaceBackup,
   type WorkspaceBackup,
@@ -62,7 +63,7 @@ function dashboard(
   });
   const defaults = data.businessProfile
     ? {
-        ...data.businessProfile,
+        ...profileOn(data.businessProfile),
         currencyCode: data.businessProfile.currencyCode as CurrencyCode,
       }
     : null;
@@ -124,7 +125,7 @@ export function readData(
     case "/api/invoices":
       return Response.json(invoicesRead(data, url.searchParams));
     case "/api/business-profile":
-      return Response.json({ profile: data.businessProfile });
+      return Response.json({ profile: data.businessProfile && profileOn(data.businessProfile) });
     case "/api/dashboard":
       return Response.json(dashboard(data, url.searchParams, locale));
     default:
@@ -150,6 +151,7 @@ export function writeData(
       const current = data.businessProfile ?? emptyBusinessProfile;
       const body = z.record(z.string(), z.unknown()).parse(input);
       const section = profileSectionSchema.optional().parse(body.section);
+      const effectiveFrom = z.iso.date().optional().parse(body.effectiveFrom);
       const profile = section
         ? profileSectionSchemas[section].parse(body.fields)
         : businessProfileSchema.parse(body);
@@ -158,18 +160,19 @@ export function writeData(
         ...profile,
         vatFrequency:
           "vatFrequency" in profile
-            ? (profile.vatFrequency ?? current.vatFrequency)
+            ? (profile.vatFrequency ?? profileOn(current, effectiveFrom).vatFrequency)
             : current.vatFrequency,
         updatedAt: new Date().toISOString(),
       };
       const saved = data.businessProfile;
+      saveProfileHistory(current, saved, section, effectiveFrom);
       if (!saved.logo) delete saved.logo;
       if (saved.numbering) {
         if (current.numbering && saved.numbering.next < current.numbering.next)
           invalid("The next invoice number cannot move backwards.");
         if (data.version === 1) data.version = 2;
       }
-      result = { profile: data.businessProfile };
+      result = { profile: profileOn(saved) };
       break;
     }
     default:

@@ -1,3 +1,5 @@
+import { taxSettingsOn } from "./profile-history";
+import type { Finance } from "./ledger";
 import type { VatFrequency } from "./billing";
 
 // Select values are period identifiers. The ledger continues to store ISO days.
@@ -31,4 +33,35 @@ export function periodDate(
     return period.slice(0, 4) + "-" + String(month).padStart(2, "0") + "-01";
   }
   return period + "-01";
+}
+
+// A menu may span several filing frequencies. Keep changes within a month
+// addressable and preserve exact dates when returning to an original period.
+export function vatPeriodOptions(
+  settings: Pick<Finance, "status" | "vatFrequency" | "taxHistory">,
+  reference: string,
+  value: string | null,
+  candidates: (string | null | undefined)[],
+) {
+  const years = new Set<number>();
+  for (const day of [reference, value, ...candidates]) {
+    if (!day) continue;
+    const year = Number(day.slice(0, 4));
+    for (const y of [year - 1, year, year + 1]) if (y > 0 && y <= 9999) years.add(y);
+  }
+  const days = [...years].flatMap((year) => Array.from({ length: 12 }, (_, i) =>
+    String(year).padStart(4, "0") + "-" + String(1 + i).padStart(2, "0") + "-01"));
+  for (const { from } of settings.taxHistory ?? [])
+    if (from && years.has(Number(from.slice(0, 4)))) days.push(from);
+
+  const options = new Map<string, string>();
+  const key = (day: string) => vatPeriod(day, taxSettingsOn(settings, day).vatFrequency);
+  for (const day of days.sort()) {
+    const period = key(day);
+    if (options.has(period)) continue;
+    const matches = candidates.filter((candidate) => candidate && key(candidate) === period);
+    const frequency = taxSettingsOn(settings, day).vatFrequency;
+    options.set(period, periodDate(period, frequency, [...matches, day]));
+  }
+  return options;
 }

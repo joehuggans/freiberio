@@ -1,4 +1,5 @@
 "use client";
+import { taxSettingsOn } from "@/lib/profile-history";
 import { ActionMenu } from "./action-menu";
 import { useId } from "react";
 import {
@@ -198,7 +199,7 @@ export function BankRow({
       id: direct?.id ?? crypto.randomUUID(),
       bankId: row.id,
       amount: remaining + (direct?.amount ?? 0),
-      status: direct?.status ?? data.status,
+      status: direct?.status ?? taxSettingsOn(data, row.date).vatStatus,
       kind: "personal",
       vatDate: null,
       vatMinor: null,
@@ -657,7 +658,7 @@ export function BankRow({
                     )}
                     {direct.vatDate && (
                       <span>
-                        {t("VAT reporting period")} · {formatVatPeriod(direct.vatDate, data.vatFrequency, dateLocale)}
+                        {t("VAT reporting period")} · {formatVatPeriod(direct.vatDate, taxSettingsOn(data, direct.vatDate).vatFrequency, dateLocale)}
                       </span>
                     )}
                     <small>

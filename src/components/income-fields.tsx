@@ -1,6 +1,7 @@
 "use client";
+import { taxSettingsOn } from "@/lib/profile-history";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
 import { directTypes, type Finance, type Classification } from "@/lib/ledger";
 import type { BankTransaction } from "@/lib/bank";
@@ -92,7 +93,7 @@ export function newExternalBill(row: BankTransaction, data: Finance) {
   const currency = row.original?.currency ?? row.currencyCode;
   return {
     number: "", client: data.clients?.length ? "" : row.counterparty ?? "",
-    date: "", serviceDate: "", status: data.status, currency, kind: "" as IncomeType | "",
+    date: "", serviceDate: "", status: taxSettingsOn(data, row.date).vatStatus, currency, kind: "" as IncomeType | "",
     total: row.original?.amount ?? row.amountMinor, vatMinor: null as number | null,
   };
 }
@@ -162,6 +163,12 @@ export function ExternalFields({ data, bill, change, file, attach, vatValid, set
 }) {
   const { t, currencyOptions } = useLanguage();
   const serviceDateId = useId();
+  const manualStatus = useRef(false);
+  function changeDates(date: string, serviceDate: string) {
+    const status = manualStatus.current || !(serviceDate || date)
+      ? bill.status : taxSettingsOn(data, serviceDate || date).vatStatus;
+    change({ ...bill, date, serviceDate, status });
+  }
   const [badFile, reject] = useState(false);
   const calculated = includedVat(bill.total, bill.kind);
   const badTax = calculated !== null && bill.total > 0 &&
@@ -179,10 +186,9 @@ export function ExternalFields({ data, bill, change, file, attach, vatValid, set
           set={(client) => change({ ...bill, client })} />
         <label>
           {t("Issue date")}
-          <input required type="date" value={bill.date} onChange={(e) => change({
-            ...bill, date: e.target.value,
-            serviceDate: bill.serviceDate === bill.date ? e.target.value : bill.serviceDate,
-          })} />
+          <input required type="date" value={bill.date} onChange={(e) => changeDates(
+            e.target.value, bill.serviceDate === bill.date ? e.target.value : bill.serviceDate,
+          )} />
         </label>
         <div className="service-date-field">
           <div className="method-label">
@@ -190,7 +196,7 @@ export function ExternalFields({ data, bill, change, file, attach, vatValid, set
             <TermHelp term="serviceDate" />
           </div>
           <input id={serviceDateId} required type="date" value={bill.serviceDate}
-            onChange={(e) => change({ ...bill, serviceDate: e.target.value })} />
+            onChange={(e) => changeDates(bill.date, e.target.value)} />
         </div>
         <label>
           {t("Invoice currency")}
@@ -228,6 +234,7 @@ export function ExternalFields({ data, bill, change, file, attach, vatValid, set
         <small className="posting-warning">{t("Check the type of income and your VAT status under Advanced settings.")}</small>}
       <IncomeStatus current={data.status} status={bill.status} set={(status) => {
         setVatValid(true);
+        manualStatus.current = true;
         change({ ...bill, status });
       }} />
       {file ? <ReceiptFile invoice file={file} remove={() => attach()} /> : (

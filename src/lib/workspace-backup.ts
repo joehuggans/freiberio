@@ -1,3 +1,4 @@
+import { detailsFields, taxFields, profileHistorySchema, matchesLatest } from "./profile-history";
 import { ledgerSchema, emptyLedger } from "./ledger";
 import { finance, validateLedger } from "./ledger-validation";
 import { accountSchema, bankReference, bankTransactionSchema } from "./bank";
@@ -26,15 +27,9 @@ const address = {
 const profileSchema = z.strictObject({
   numbering: numberingSchema.optional(),
   logo: logoSchema.optional(),
-  legalName: text(200),
-  tradingName: text(200),
-  email: text(254),
-  phone: text(50),
-  ...address,
-  taxNumber: text(50),
-  vatId: text(50),
-  vatStatus: z.enum(["NOT_SET", "REGULAR", "SMALL_BUSINESS", "OTHER_EXEMPT"]),
-  vatFrequency: z.enum(["NOT_SET", "MONTHLY", "QUARTERLY", "YEARLY"]),
+  ...detailsFields,
+  ...taxFields,
+  history: profileHistorySchema.optional(),
   accountHolder: text(200),
   iban: text(34),
   bic: text(11),
@@ -42,7 +37,7 @@ const profileSchema = z.strictObject({
   defaultHourlyRateMinor: money.nullable(),
   paymentTermsDays: integer.max(365),
   updatedAt: timestamp,
-});
+}).refine(matchesLatest);
 
 const clientSchema = z.strictObject({
   id,
