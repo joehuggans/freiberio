@@ -2,6 +2,7 @@ import { importReceiptSchema } from "./import-history";
 import { importProfileSchema } from "./import-profiles";
 import { adjustmentSchema } from "./invoice-adjustment";
 import { z } from "zod";
+import { externalInvoiceSchema, type ExternalInvoice } from "./external-invoice";
 import { maxBankAmount, type BankTransaction } from "./bank";
 import {
   currencyCodes,
@@ -10,7 +11,8 @@ import {
   type VatFrequency,
 } from "./billing";
 import { categoryIds } from "./expense-categories";
-import { convert, rateSchema, valuationSchema } from "./exchange";
+import { outsideEuExport } from "./vat";
+import { bankRateMethod, convert, rateSchema, valuationSchema } from "./exchange";
 import type { Message } from "./i18n";
 
 const id = z.uuid(),
@@ -30,7 +32,7 @@ export const purchaseVat = {
   eu: "EU service · reverse charge",
   outside: "Non-EU service · reverse charge",
   domestic: "Domestic reverse charge · § 13b",
-  import: "Non-EU goods or other purchase",
+  import: "Import of goods or other special case",
   foreign: "Foreign VAT",
 } as const satisfies Record<string, Message>;
 export const directTypes = {
@@ -44,7 +46,7 @@ export const directTypes = {
   reduced: "Domestic sales · 7%",
   eu: "EU B2B services · § 18b",
   domestic: "German sales · customer owes VAT",
-  export: "Services taxable in a third country",
+  export: outsideEuExport.label,
   small: "Domestic small business sale",
 } as const satisfies Record<string, Message>;
 export const values = <T extends object>(o: T) =>
@@ -86,6 +88,8 @@ export const expenseSchema = z.strictObject({
   status: z.enum(vatStatusOptions.map((v) => v.value)),
   reference: text,
   external: z.boolean(),
+  feeStatementKept: z.literal(true).optional(),
+  oneOffConversionFee: z.literal(true).optional(),
   documents: z.array(id).max(100),
   notes: z.string().max(5000),
   items: z.array(itemSchema).min(1).max(500),
@@ -130,16 +134,20 @@ export const matchSchema = z.strictObject({
 });
 export type BankMatch = z.infer<typeof matchSchema>;
 export const conversionSchema = z.strictObject({
+  external: externalInvoiceSchema.optional(),
   id,
   paymentId: id,
   feeExpense: id.nullable(),
   fxReviewed: z.boolean().optional(),
   vatDate: date.nullable().default(null),
   confirmed: z.boolean().default(false),
-  fee: money,
+  // null means the fee still needs checking. Zero confirms no separate charge.
+  fee: money.nullable(),
+  oneOff: z.literal(true).optional(),
   feeCurrency: currency,
   date,
   rate: rateSchema,
+  rateMethod: bankRateMethod.optional(),
   source: text.min(1),
   valuations: z.array(valuationSchema).max(2),
 });
@@ -282,6 +290,7 @@ export function invoiceBalances(ledger: Ledger | undefined) {
   };
 }
 export type SalesInvoice = {
+  external?: ExternalInvoice;
   due?: string;
   id: string;
   number: string;
@@ -295,6 +304,7 @@ export type SalesInvoice = {
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
 export type Finance = {
+  clients?: Pick<import("./types").Client, "id" | "name" | "billingName" | "archived">[];
   accounts?: import("./bank").BankAccount[];
   ledger: Ledger;
   vatFrequency: VatFrequency;
@@ -310,7 +320,7 @@ export type Draft = {
 };
 // Keep the editor’s status and the save-time confirmation check in sync.
 export function taxFacts(d: Draft) {
-  const { notes, documents, external, confirmed, rule, ...facts } = d.expense;
+  const { notes, documents, external, feeStatementKept, confirmed, rule, ...facts } = d.expense;
   return JSON.stringify({
     ...facts,
     assets: d.assets,
@@ -354,16 +364,66 @@ export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankM
   return { removePayment, deleteExpense };
 }
 
-export function receiptOptional(e: Expense) {
-  return e.items.length > 0 && e.items.every((item) => item.category === "homeRent");
+export function feeCategory(category: Item["category"]) {
+  return category === "bank" || category === "conversion";
+}
+export function exemptFee(e: Expense) {
+  return e.items.length > 0 && e.items.every((i) => feeCategory(i.category) && i.vat === "exempt");
 }
 
-export function evidence(
-  e: Expense,
-): "Receipt uploaded" | "Evidence stored externally" | "Receipt optional" | "Missing evidence" {
-  if (e.documents.length) return "Receipt uploaded";
-  if (e.external && e.reference.trim()) return "Evidence stored externally";
-  return receiptOptional(e) ? "Receipt optional" : "Missing evidence";
+// Rebuild proof from the current statement links. A payment with its fee
+// deducted only proves the net credit unless the statement identifies the fee.
+export function feeStatementIndex({ ledger, rows }: Finance) {
+  const bank = new Map(rows.map((r) => [r.id, r]));
+  const credits = new Map(ledger.matches.map((m) => [m.paymentId, bank.get(m.bankId)]));
+  const conversions = new Map(ledger.conversions.map((c) => [c.id, c]));
+  const charges = new Map<string, BankTransaction>();
+  for (const c of ledger.conversions) {
+    if (!c.feeExpense || !c.fee) continue;
+    const credit = credits.get(c.paymentId);
+    if (credit?.fee?.amount === c.fee && credit.fee.currency === c.feeCurrency)
+      charges.set(c.feeExpense, credit);
+  }
+  // An explicitly linked fee debit on the source account is also evidence.
+  const payments = new Map(ledger.payments.map((p) => [p.id, p]));
+  for (const entry of ledger.classifications) {
+    if (!entry.conversionId) continue;
+    const c = conversions.get(entry.conversionId);
+    if (!c?.feeExpense) continue;
+    const payment = payments.get(c.paymentId);
+    const credit = credits.get(c.paymentId);
+    const row = bank.get(entry.bankId);
+    if (row && credit && payment && conversionLeg(c, payment, row, credit.currencyCode) === "fee")
+      charges.set(c.feeExpense, row);
+  }
+  return ({ expense: e, payments }: Draft): BankTransaction | undefined => {
+    if (!exemptFee(e) || payments.length !== 1) return;
+    const [payment] = payments;
+    if (payment.amount !== e.total || payment.currency !== e.currency) return;
+    if (payment.method === "conversion") return charges.get(e.id);
+    // A standalone fee must account for the entire debit, not just a
+    // manually allocated share of a larger purchase.
+    if (payment.method !== "bank" || payment.links.length !== 1) return;
+    const [link] = payment.links;
+    const row = bank.get(link.bankId);
+    if (row && row.currencyCode === e.currency && row.amountMinor === -e.total &&
+        link.amount === e.total && link.bankAmount === e.total) return row;
+  };
+}
+
+export function receiptOptional(e: Expense, statement?: BankTransaction) {
+  return (e.items.length > 0 && e.items.every((item) => item.category === "homeRent")) ||
+    (exemptFee(e) && (!!statement || !!e.feeStatementKept));
+}
+
+export function evidence(e: Expense, statement?: BankTransaction) {
+  if (e.documents.length) return "Receipt uploaded" as const;
+  if (e.external && e.reference.trim()) return "Evidence stored externally" as const;
+  if (exemptFee(e)) {
+    if (statement) return "Linked bank statement" as const;
+    if (e.feeStatementKept) return "Fee statement kept separately" as const;
+  }
+  return receiptOptional(e) ? "Receipt optional" as const : "Missing evidence" as const;
 }
 export function progress(payments: ExpensePayment[], total: number) {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
@@ -498,7 +558,7 @@ export function expenseAllocations(
 // after deducting a source-currency fee. Neither permits a conflicting fee.
 export function matchesStatement(
   row: BankTransaction,
-  invoice: SalesInvoice,
+  invoice: Pick<SalesInvoice, "total" | "currency">,
   fee: number,
   feeCurrency: CurrencyCode,
 ) {
@@ -523,7 +583,7 @@ export function conversionLeg(
   r: BankTransaction,
   bankCurrency: CurrencyCode,
 ) {
-  if (p.currency !== r.currencyCode || p.currency === bankCurrency) return null;
+  if (c.fee === null || p.currency !== r.currencyCode || p.currency === bankCurrency) return null;
   const fee = c.feeCurrency === p.currency ? c.fee : 0;
   if (r.amountMinor === p.amount) return "receipt";
   if (r.amountMinor === fee - p.amount) return "exchange";

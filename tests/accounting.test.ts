@@ -8,11 +8,13 @@ import {
   assetSchedule,
   impact,
   expensePreview,
+  suggestedExpenseVatDate,
   summary,
   directPreview,
 } from "../src/lib/accounting";
 import {
   newExpense,
+  feeStatementIndex,
   newItem,
   bankBalances,
   expenseAllocations,
@@ -26,7 +28,8 @@ import {
 import { parseWorkspaceBackup } from "../src/lib/workspace-backup";
 import { taxOverview } from "../src/lib/tax-overview";
 import { bankWrite } from "../src/lib/vault/bank";
-import { writeData } from "../src/lib/vault/data";
+import { dashboardPeriod } from "../src/lib/dashboard";
+import { readData, writeData } from "../src/lib/vault/data";
 import { exampleBackup } from "./fixtures/workspace-backup";
 import { finance } from "../src/lib/ledger-validation";
 import { readBmf, settlement, convert } from "../src/lib/exchange";
@@ -127,6 +130,50 @@ test("2026 category coverage, mixed rates and professional share", () => {
   );
   assert.equal(impact(d.expense.items[0], "SMALL_BUSINESS").input, 0);
 });
+test("professional use excludes private spending before any extra deduction limit", () => {
+  const d = example();
+  const item = d.expense.items[0];
+  item.business = 6000;
+  let p = expensePreview(d);
+  assert.equal(p.items[0].business, 7140);
+  assert.equal(p.items[0].input, 1140);
+  assert.equal(p.items[0].deductible, 6000);
+  assert.deepEqual(p.reasons, []);
+  item.deduction = 5000;
+  p = expensePreview(d);
+  assert.equal(p.items[0].deductible, 3000);
+  assert.equal(p.items[0].input, 1140);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /income tax deduction limit/);
+  assert.deepEqual(p.entries, []);
+});
+
+test("a January membership with import treatment points to VAT, not the year-end rule", () => {
+  const d = example();
+  d.expense.date = d.payments[0].date = "2026-01-21";
+  const item = d.expense.items[0];
+  item.category = "membership";
+  item.vat = "import";
+  let p = expensePreview(d);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /reason for no VAT/);
+  assert.deepEqual(p.entries, []);
+  assert.throws(() => writeData(start(), "/api/bank", save(d)));
+  item.input = 5000;
+  item.vat = "foreign";
+  item.foreignRate = 2000;
+  p = expensePreview(d);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /foreign VAT/);
+  item.vat = "exempt";
+  assert.deepEqual(expensePreview(d).reasons, []);
+  item.vat = "standard";
+  assert.ok(expensePreview(d).reasons.includes("Check partial input VAT entitlement."));
+  d.expense.status = "SMALL_BUSINESS";
+  assert.deepEqual(expensePreview(d).reasons, []);
+  assert.equal(item.input, 5000);
+});
+
 test("home office rent preserves the gross payment and posts only the entered share", () => {
   const d = example();
   d.expense.external = false;
@@ -155,6 +202,35 @@ test("home office rent preserves the gross payment and posts only the entered sh
   assert.equal(categoryChange(i, "rent", d.expense.status).vat, "pending");
   i.vat = "standard";
   assert.throws(() => writeData(start(), "/api/bank", save(d)));
+});
+
+test("VAT suggestions follow the monthly checks and leave conflicting items for review", () => {
+  const d = example();
+  const e = d.expense;
+  e.date = "2026-03-16";
+  e.serviceDate = "2026-01-31";
+  e.received = "2026-04-04";
+  const item = e.items[0];
+  assert.equal(suggestedExpenseVatDate(e), e.received);
+  e.serviceDate = "2026-05-01";
+  assert.equal(suggestedExpenseVatDate(e), e.serviceDate);
+  e.serviceDate = "2026-01-31";
+  e.received = null;
+  assert.equal(suggestedExpenseVatDate(e), null);
+  e.received = "2026-04-04";
+  item.vat = "eu";
+  assert.equal(suggestedExpenseVatDate(e), "2026-01-31");
+  item.vat = "outside";
+  assert.equal(suggestedExpenseVatDate(e), "2026-02-28");
+  item.vat = "domestic";
+  e.date = "2026-02-15";
+  assert.equal(suggestedExpenseVatDate(e), e.date);
+  e.items.push({ ...newItem(1190), vat: "standard", category: "office" });
+  assert.equal(suggestedExpenseVatDate(e), null);
+  e.items.pop();
+  item.vat = "exempt";
+  assert.equal(suggestedExpenseVatDate(e), null);
+  assert.equal(e.vatDate, "2026-04-04");
 });
 
 test("only input VAT and reverse charge activate expense VAT dates", () => {
@@ -728,7 +804,7 @@ test("non-EU reverse charge separates both VAT legs and requires the statutory r
   const d = example();
   d.expense.items[0].vat = "outside";
   assert.ok(
-    expensePreview(d).reasons.includes("Check the VAT reporting date."),
+    expensePreview(d).reasons.includes("Check the VAT reporting period."),
   );
   d.expense.vatDate = day;
   const p = expensePreview(d);
@@ -1236,6 +1312,7 @@ test("personal limits, review reasons and EÜR stay independent of business shar
   ) => {
     const report = taxOverview(finance(state), "Q1");
     assert.equal(bankBalances(state.ledger!).get(bankId), used);
+    assert.equal(report.toClassify.some((row) => row.id === bankId), used < 9520);
     assert.deepEqual(
       report.pending.find((r) => r.id === bankId)?.reasons ?? [],
       reasons,
@@ -1253,9 +1330,8 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     assert.deepEqual(state.ledger!.expenses[0], one.ledger!.expenses[0]);
     assert.deepEqual(state.ledger!.matches[0], one.ledger!.matches[0]);
   };
-  const open = "Allocate the remaining bank amount.";
   const review = "Awaiting confirmation";
-  check(one, 7140, [open], 0);
+  check(one, 7140, [], 0);
   const pending = post(one, 2380);
   check(pending, 9520, [review], 0);
   const full = post(pending, 2380, true);
@@ -1282,8 +1358,8 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     2380,
   );
   const reduced = post(full, 1000);
-  check(reduced, 8140, [open, review], 0);
-  check(post(reduced, 1000, true), 8140, [open], 1000);
+  check(reduced, 8140, [review], 0);
+  check(post(reduced, 1000, true), 8140, [], 1000);
   const multi = bankWrite(
     reduced,
     save(bill(1380), reduced.ledger!.revision),
@@ -1300,7 +1376,7 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     bankId,
     entry: null,
   });
-  check(remove.backup, 7140, [open], 0);
+  check(remove.backup, 7140, [], 0);
   assert.equal(remove.result.continueBank, bankId);
   check(bankWrite(remove.backup, remove.result.undo).backup, 9520, [], 2380);
 });
@@ -1332,4 +1408,85 @@ test("routine expense saves preserve eligible confirmations and explicit reopeni
     () => bankWrite(changed, reopened.result.undo),
     /Undo is unavailable/,
   );
+});
+
+function feeDraft(category: "bank" | "conversion", bankId?: string): Draft {
+  const expense = newExpense("REGULAR", day, 11900);
+  expense.supplier = "Example Bank";
+  const item = expense.items[0];
+  Object.assign(item, categoryChange(item, category, expense.status));
+  return { expense, payments: [payment(11900, bankId)], assets: [] };
+}
+
+test("classify, save, confirm and undo each move work between the correct counters", async () => {
+  const counts = async (data: ReturnType<typeof start>) => {
+    const url = new URL("https://example.test/api/dashboard");
+    url.search = new URLSearchParams(dashboardPeriod(new Date())).toString();
+    const dashboard = await readData(data, url, "en").json();
+    const report = taxOverview(finance(data), "Q1");
+    const result = [dashboard.bankToClassify, dashboard.taxToReview];
+    assert.deepEqual(result, [report.toClassify.length, report.pending.length]);
+    const workspace = await readData(data, new URL("https://example.test/api/workspace"), "de").json();
+    assert.deepEqual([workspace.bankToClassify, workspace.taxToReview], result);
+    assert.ok(!("finance" in workspace) && !("transactions" in workspace));
+    return result;
+  };
+  for (const category of ["bank", "conversion"] as const) {
+    const data = start();
+    const bankId = data.transactions![0].id;
+    const d = feeDraft(category, bankId);
+    assert.equal(d.expense.items[0].vat, "exempt");
+    assert.deepEqual(await counts(data), [1, 0]);
+    const saved = bankWrite(data, { ...save(d), bankId, confirm: "review" }).backup;
+    assert.deepEqual(await counts(saved), [0, 1]);
+    const done = bankWrite(saved, {
+      action: "confirm", revision: saved.ledger!.revision, ids: [d.expense.id],
+    }).backup;
+    assert.deepEqual(await counts(done), [0, 0]);
+    assert.deepEqual(summary(finance(done), "").fields.map((f) => [f.field, f.amount]), [[183, 11900]]);
+    assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(done))));
+    const unlink = {
+      action: "unlink", revision: done.ledger!.revision, bankId, matchId: done.ledger!.matches[0].id,
+    };
+    const kept = bankWrite(done, { ...unlink, payment: "keep" }).backup;
+    assert.deepEqual(await counts(kept), [1, 1]);
+    assert.equal(kept.ledger!.expenses[0].confirmed, false);
+    assert.deepEqual(summary(finance(kept), "").fields, []);
+    const undone = bankWrite(done, { ...unlink, payment: "deleteExpense" }).backup;
+    assert.deepEqual(await counts(undone), [1, 0]);
+    assert.deepEqual(await counts(bankWrite(data, { ...save(d), bankId }).backup), [0, 0]);
+  }
+});
+
+test("fee evidence is limited to complete bank debits or retained statements for no-VAT fees", () => {
+  const data = start();
+  const statement = feeStatementIndex(finance(data));
+  const d = feeDraft("bank", data.transactions![0].id);
+  const e = d.expense;
+  assert.equal(evidence(e, statement(d)), "Linked bank statement");
+  d.payments[0].links[0].bankAmount = 100;
+  assert.equal(statement(d), undefined);
+  d.payments = [payment()];
+  assert.throws(() => bankWrite(data, save(d)));
+  e.feeStatementKept = true;
+  const kept = bankWrite(data, save(d)).backup;
+  assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(kept))).ledger!.expenses[0].feeStatementKept);
+  assert.equal(evidence(e), "Fee statement kept separately");
+  const unrelated = structuredClone(kept);
+  unrelated.ledger!.expenses[0].oneOffConversionFee = true;
+  assert.throws(() => parseWorkspaceBackup(unrelated));
+  const standalone = feeDraft("conversion");
+  standalone.expense.date = standalone.payments[0].date = "2026-01-04";
+  standalone.expense.oneOffConversionFee = true;
+  standalone.expense.feeStatementKept = true;
+  assert.ok(expensePreview(standalone).reasons.includes("Review the year-end allocation for recurring payments."));
+  assert.throws(() => bankWrite(data, save(standalone)));
+  assert.equal(categoryChange(e.items[0], "office", e.status).vat, "pending");
+  assert.equal(categoryChange(newItem(11900), "processing", e.status).vat, undefined);
+  e.items[0].vat = "standard";
+  assert.equal(evidence(e), "Missing evidence");
+  assert.throws(() => bankWrite(data, save(d)));
+  e.items[0].vat = "exempt";
+  e.items.push({ ...newItem(100), category: "office", vat: "exempt" });
+  assert.equal(evidence(e), "Missing evidence");
 });

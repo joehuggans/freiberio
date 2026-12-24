@@ -10,14 +10,12 @@ import {
   profileSectionSchema,
   profileSectionSchemas,
 } from "../billing-validation";
-import { finance } from "../ledger-validation";
-import { bankBalances } from "../ledger";
-import { summary as taxSummary } from "../accounting";
 import { summarizeWork } from "../dashboard";
 import { type CurrencyCode } from "../billing";
 import { nextTaxReminders } from "../tax-reminders";
 import {
   workspaceRead,
+  reviewCounts,
   workspaceWrite,
   entryGroups,
   invalid,
@@ -90,13 +88,8 @@ function dashboard(
       (totals.get(i.currencyCode) ?? 0) + i.subtotalMinor,
     ),
   );
-  const books = finance(data);
-  const allocated = bankBalances(books.ledger);
   return {
-    bankToClassify: books.rows.filter((row) =>
-      (allocated.get(row.id) ?? 0) < Math.abs(row.amountMinor),
-    ).length,
-    taxToReview: taxSummary(books, "").pending.length,
+    ...reviewCounts(data),
     month: summary(month),
     year: summary(start),
     readyToInvoice: {

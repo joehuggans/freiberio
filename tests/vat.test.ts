@@ -41,7 +41,7 @@ test("0% requires a separate reason and relevant explanations", () => {
   const outside = calculateVat(10000, tax("0", "OUTSIDE_GERMANY"));
   assert.equal(outside.vatAmountMinor, 0);
   assert.equal(outside.vatReasonCode, "OUTSIDE_GERMANY");
-  assert.equal(outside.vatReasonText, "This is an export outside of the EU.");
+  assert.equal(outside.vatReasonText, "This is an export outside of the EU");
   assert.equal(
     calculateVat(
       10000,

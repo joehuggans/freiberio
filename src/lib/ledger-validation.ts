@@ -1,4 +1,5 @@
 import { bankTotals } from "./bank";
+import { externalSale } from "./external-invoice";
 import type { WorkspaceBackup } from "./workspace-backup";
 import {
   bankBalances,
@@ -6,9 +7,12 @@ import {
   matchesStatement,
   conversionLeg,
   indexLedger,
+  feeStatementIndex,
+  exemptFee,
   emptyLedger,
   progress,
   type Finance,
+  type SalesInvoice,
 } from "./ledger";
 import {
   assetOptions,
@@ -16,9 +20,11 @@ import {
   conversionFees,
   directPreview,
   invoicePreview,
+  nearBoundary,
+  yearEndConversionFee,
 } from "./accounting";
 import { rules2026 } from "./rules-2026";
-import { convert, settlement, euros } from "./exchange";
+import { convert, rateFromAmounts, settlement, euros } from "./exchange";
 import type { CurrencyCode } from "./billing";
 
 export function finance(data: WorkspaceBackup): Finance {
@@ -28,7 +34,7 @@ export function finance(data: WorkspaceBackup): Finance {
     rows: data.transactions ?? [],
     status: data.businessProfile?.vatStatus ?? "NOT_SET",
     vatFrequency: data.businessProfile?.vatFrequency ?? "NOT_SET",
-    invoices: data.invoices.flatMap((i) =>
+    invoices: data.invoices.flatMap<SalesInvoice>((i) =>
       !i.issued
         ? []
         : [
@@ -51,7 +57,9 @@ export function finance(data: WorkspaceBackup): Finance {
               })),
             },
           ],
-    ),
+    ).concat((data.ledger?.conversions ?? []).flatMap((c) =>
+      c.external ? [externalSale(c.id, c.external)] : [],
+    )),
   };
 }
 function requireValid(value: unknown): asserts value {
@@ -156,6 +164,7 @@ export function validateLedger(data: Finance) {
       salePayments.size === conversionPayments.size,
   );
   const fees = new Set<string>();
+  const externalNumbers = new Set<string>();
   for (const c of b.conversions) {
     const p = payments.get(c.paymentId);
     requireValid(p && salePayments.has(p.id) && c.date >= p.date);
@@ -166,16 +175,41 @@ export function validateLedger(data: Finance) {
     requireValid(
       r && r.amountMinor > 0 && m.amount === p.amount && c.rate === m.rate,
     );
+    // A provisional ratio only reconciles the two amounts. It is never a
+    // documented exchange rate and cannot produce a fee or tax confirmation.
+    requireValid((c.fee === null) === (c.rateMethod === "net"));
+    if (c.fee === null)
+      requireValid(!c.confirmed && !c.fxReviewed && !c.feeExpense && !r.fee?.amount &&
+        c.feeCurrency === r.currencyCode && p.currency !== r.currencyCode &&
+        c.valuations.every((v) => v.purpose !== "income"));
+    if (c.oneOff)
+      requireValid(p.currency === "GBP" && r.currencyCode === "EUR" &&
+        (nearBoundary(p.date) || nearBoundary(c.date)));
     const result = settlement(
       p.amount,
       p.currency,
       r.currencyCode,
       c.rate,
-      c.fee,
+      c.fee ?? 0,
       c.feeCurrency,
     );
     requireValid(result.net === m.bankAmount);
+    if (c.rateMethod === "statement") requireValid(c.rate === r.rate && p.currency !== r.currencyCode);
+    if (c.rateMethod === "calculated" || c.rateMethod === "net")
+      requireValid(c.rate === rateFromAmounts(
+        p.amount, p.currency, m.bankAmount, r.currencyCode, c.fee ?? 0, c.feeCurrency,
+      ));
     const invoice = invoices.get(index.targets.get(p.id)!.target)!;
+    if (c.external) {
+      const key = c.external.number.toLowerCase();
+      requireValid(!externalNumbers.has(key));
+      externalNumbers.add(key);
+      requireValid(
+        invoice.external && invoice.id === externalSale(c.id, c.external).id &&
+          p.amount === invoice.total && m.bankAmount === r.amountMinor &&
+          (!c.external.documentId || documents.get(c.external.documentId)?.type === "pdf"),
+      );
+    } else requireValid(!invoice.external);
     if (p.amount !== invoice.total || m.bankAmount !== r.amountMinor) {
       requireValid(
         p.currency === "EUR" &&
@@ -186,7 +220,7 @@ export function validateLedger(data: Finance) {
           !r.original &&
           !c.valuations.length,
       );
-    } else requireValid(matchesStatement(r, invoice, c.fee, c.feeCurrency));
+    } else requireValid(matchesStatement(r, invoice, c.fee ?? 0, c.feeCurrency));
     if (c.confirmed)
       requireValid(
         !invoicePreview(invoice, p, c, r.currencyCode, balances.before(p.id))
@@ -249,6 +283,7 @@ export function validateLedger(data: Finance) {
       assigned.get(p.id) === p.amount && (linked.get(p.id) ?? 0) <= p.amount,
     );
   const feeValues = conversionFees(data);
+  const statementFor = feeStatementIndex(data);
   for (const e of expenses.values()) {
     const draft = index.draft(e);
     requireValid(
@@ -259,6 +294,8 @@ export function validateLedger(data: Finance) {
         e.documents.length === new Set(e.documents).size,
     );
     requireValid(!e.external || e.reference.length);
+    requireValid(!e.feeStatementKept || exemptFee(e));
+    requireValid(!e.oneOffConversionFee || (fees.has(e.id) && yearEndConversionFee(draft)));
     requireValid(
       e.valuations.every(
         (v) => v.currency === e.currency && euros(e.total, v) > 0,
@@ -286,7 +323,7 @@ export function validateLedger(data: Finance) {
       ),
     );
     requireValid(progress(draft.payments, e.total).remaining >= 0);
-    const preview = expensePreview(draft, feeValues.get(e.id));
+    const preview = expensePreview(draft, feeValues.get(e.id), statementFor(draft));
     requireValid(preview.total.gross === e.total);
     requireValid(
       e.confirmed

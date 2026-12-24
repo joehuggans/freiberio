@@ -395,10 +395,38 @@ p {
   background: var(--accent);
   border-radius: 0 2px 2px 0;
 }
-.nav-item small {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 0.73rem;
+.nav-with-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 5px;
+  border-radius: 7px;
+}
+.nav-with-count:has(.nav-item.active) { background:var(--accent-soft); }
+.nav-with-count .nav-item { margin-bottom:0; padding-right:4px; }
+.nav-item > svg { flex-shrink:0; }
+.nav-count {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  padding-inline: 4px 8px;
+  border-radius: 7px;
+  text-decoration: none;
+}
+.nav-count > span {
+  min-width: 24px;
+  padding: 2px 6px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 12px;
+  font-size: .76rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.nav-count:hover > span, .nav-count:focus-visible > span {
+  color: var(--accent-ink);
+  background: var(--brand);
 }
 .nav-divider {
   margin-top: 24px;
@@ -1347,6 +1375,11 @@ p {
 .management-toolbar input {
   font-size: 0.87rem;
 }
+.management-toolbar > .project-client-filter {
+  max-width: 285px;
+  margin-inline-end: auto;
+}
+.management-toolbar > .search-input { min-width:0; }
 .project-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2069,7 +2102,8 @@ p {
     flex-direction: column;
     gap: 14px;
   }
-  .management-toolbar > .search-input {
+  .management-toolbar > .search-input,
+  .management-toolbar > .project-client-filter {
     max-width: unset;
   }
   .client-card {
@@ -3704,6 +3738,31 @@ button.unlock-link {
 .expense-link:hover {text-decoration:underline;}
 .expense-row .bank-positive {color:var(--positive);}
 .finance-grid[hidden] {display:none;}
+.vat-period-field {display:grid;min-width:0;gap:4px;align-self:start;}
+.vat-period-field select {width:100%;min-width:0;}
+.finance-grid.income-vat {align-items:start;}
+.finance-grid .manual-client {grid-column:1/-1;}
+.service-date-field {display:grid;min-width:0;gap:4px;}
+.income-status-info {display:grid;gap:6px;margin-top:8px;}
+.drawer .finance-grid .hw-select .hw-select__control {min-height:40px;}
+.income-vat-amount {display:grid;min-width:0;gap:6px;align-content:start;}
+.income-vat-amount .expense-link {justify-self:start;font-size:.84rem;}
+.income-vat .income-vat-amount {padding-top:3px;}
+.income-choices {display:grid;gap:10px;}
+.income-choices button {
+  display:flex;align-items:flex-start;gap:12px;width:100%;padding:16px;
+  background:var(--raised);border:1px solid var(--line);border-radius:var(--radius);
+  text-align:start;color:var(--text);cursor:pointer;
+}
+.income-choices svg {flex:none;color:var(--accent-text);margin-top:1px;}
+.income-choices button:enabled:is(:hover,:focus-visible) {border-color:var(--accent-text);}
+.income-choices span {display:grid;gap:4px;}
+.income-choices small {color:var(--muted);font-weight:400;}
+.income-choices button:disabled {opacity:.65;cursor:default;}
+.bank-form input[type=file] {max-width:100%;width:100%;}
+.vat-period-field small > span {display:block;}
+.vat-period-field small:empty {display:none;}
+.vat-period-field .expense-link {justify-self:start;text-align:start;}
 .hw-select__menu .hw-select__group-heading {padding:10px 12px 6px;font-weight:600;color:var(--muted);font-size:.83rem;}
 
 .finance-stack, .finance-item, .finance-linked, .finance-picker {
@@ -3741,6 +3800,62 @@ button.unlock-link {
 .expense-upload.dragging {background:var(--accent);color:var(--accent-ink);}
 .receipt-preview {max-width:100%;margin:auto;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}
 .finance-advanced .finance-grid {margin-block:12px;}
+.purchase-settings,.item-deductions {display:grid;min-width:0;gap:6px;margin-block:10px;font-size:.875rem;}
+.item-deductions {border-top:1px solid var(--line);padding-top:10px;}
+.finance-advanced :is(.purchase-settings,.item-deductions) .finance-grid {margin:0;}
+.purchase-settings .expense-link,.item-deductions .expense-link {min-height:32px;font-size:.84rem;}
+.purchase-settings small,.item-deductions small {font-size:.82rem;}
+.purchase-settings .finance-total,.item-deductions .finance-total {gap:3px 12px;}
+.item-deductions .finance-grid > div {min-width:0;}
+.payment-conversion {display:grid;gap:8px;min-width:0;}
+.conversion-choice {grid-column:1/-1;}
+.payment-details > .finance-info {margin-top:10px;}
+.payment-amounts .expense-link {margin:0;padding:2px 0;min-height:28px;}
+.payment-fee {display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;}
+.payment-amounts span {overflow-wrap:anywhere;min-width:0;}
+.payment-details .bank-facts {overflow-wrap:anywhere;}
+.valuation-with-help {position:relative;}
+.valuation-with-help > .term-help {position:absolute;inset-inline-end:6px;top:8px;}
+.valuation-with-help .sale-valuation > summary {padding-inline-end:28px;margin:2px 0;}
+.valuation-with-help .sale-valuation[open] > summary {margin-bottom:10px;}
+.conversion-breakdown > summary {margin:0 0 8px;}
+.conversion-breakdown .finance-info {padding:12px;gap:8px;}
+.conversion-breakdown .finance-total {flex-wrap:nowrap;align-items:baseline;}
+.conversion-breakdown .finance-total > strong:last-child {flex-shrink:0;max-width:60%;text-align:end;}
+.conversion-net {border-top:1px solid var(--line);padding-top:8px;}
+.review-check {display:grid;gap:4px;}
+.review-check .inline-check {align-items:flex-start;font-weight:600;white-space:normal;}
+.review-check input[type=checkbox] {margin:2px 0 0;}
+.review-check small {margin-inline-start:25px;line-height:1.45;}
+.year-end-check, .conversion-check {
+  gap:8px;
+  padding-block:14px 4px;
+  border-top:1px solid var(--line);
+  overflow-wrap:anywhere;
+}
+.year-end-check p, .conversion-check p {margin:0;font-size:.875rem;line-height:1.45;color:var(--muted);}
+.year-end-check .inline-check, .conversion-check .inline-check {line-height:1.45;}
+.year-end-check input[type=checkbox], .conversion-check input[type=checkbox] {flex-shrink:0;}
+.sale-valuation {border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;min-width:0;}
+.sale-valuation > summary {cursor:pointer;font-weight:600;overflow-wrap:anywhere;}
+.sale-valuation > summary small {display:block;margin:4px 0 0 16px;font-weight:400;color:var(--muted);}
+.sale-valuation > p {font-size:.875rem;margin:10px 0;}
+.sale-valuation .finance-grid {min-width:0;}
+.sale-valuation > summary .valuation-comparison {color:var(--text);font-variant-numeric:tabular-nums;}
+.sale-valuation .valuation-source {font-size:.875rem;}
+.rate-equation {grid-column:1/-1;display:grid;gap:6px;min-width:0;}
+.rate-equation .finance-total {gap:4px 10px;}
+.rate-equation .expense-link {display:flex;align-items:center;gap:6px;min-height:30px;font-size:.82rem;}
+.rate-equation-line {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:.9rem;font-variant-numeric:tabular-nums;}
+.rate-equation-line input {min-width:0;font:inherit;}
+.rate-equation small {line-height:1.45;}
+.sale-valuation input {min-width:0;}
+.payment-conversion .finance-advanced > summary {margin:4px 0;}
+.payment-source {display:grid;gap:4px;align-self:center;overflow-wrap:anywhere;}
+.payment-amounts.finance-info {padding:10px 12px;gap:5px;font-size:.84rem;}
+.payment-amounts .finance-total {gap:3px 8px;}
+.payment-amounts strong, .payment-rate strong {font-variant-numeric:tabular-nums;}
+.payment-conversion .payment-rate {padding:10px 12px;border-radius:var(--radius);background:var(--raised);font-size:.875rem;gap:4px 10px;}
 .vat-guidance {grid-column:1/-1;order:1;}
 .finance-feedback {position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:10;display:flex;align-items:center;gap:15px;width:max-content;max-width:90vw;background:var(--panel);border:1px solid var(--accent);border-radius:var(--radius);padding:16px;box-shadow:0 6px 24px light-dark(#10213830, #0005);}
 .finance-feedback .expense-link {text-decoration:underline;}
@@ -3803,6 +3918,9 @@ button.unlock-link {
   padding:12px 16px;
 }
 .tax-notice svg {flex-shrink:0;}
+.tax-notice.tax-outstanding {align-items:flex-start;}
+.tax-outstanding > div {display:grid;justify-items:start;gap:6px;min-width:0;}
+.tax-outstanding > svg {margin-top:2px;}
 .tax-notice.invoice-check {background:var(--raised);border-color:var(--line);color:var(--accent-text);}
 .tax-notice a, .tax-caption p a, a.tax-notice strong {
   text-decoration:underline;
@@ -4432,7 +4550,7 @@ html:has(.drawer[open]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
-.drawer .finance-grid input:not([type="checkbox"]),
+.drawer .finance-grid input:not([type="checkbox"], .hw-select input),
 .drawer .finance-grid select,
 .drawer .category-trigger {
   width: 100%;
@@ -5371,6 +5489,11 @@ html:has(.drawer[open]) {
   .bank-work .bank-tools .finance-actions {width:100%;flex-wrap:wrap;gap:6px;}
   .bank-work .bank-tools small {flex:1 1 9rem;}
   .bank-work .bank-tools .button {white-space:normal;}
+}
+@media (max-width: 540px) {
+  .bank-heading + .workspace-tabs {margin-bottom:10px;gap:0 4px;}
+  .bank-heading + .workspace-tabs a {padding:5px 8px;}
+  .bank-heading ~ a.tax-notice {margin-bottom:10px;padding:8px;gap:6px;}
 }
 @media (min-width: 360px) and (max-width: 400px) {
   .main-shell > .topbar {padding-inline:8px;gap:4px;}

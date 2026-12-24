@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { vatFrequencyOptions } from "@/lib/billing";
 import { dashboardPeriod, type DashboardData } from "@/lib/dashboard";
-import { invoicePath, profilePaths, taxReviewPath, workspacePaths } from "@/lib/routes";
+import { bankClassificationPath, invoicePath, profilePaths, taxReviewPath, workspacePaths } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
 
 export function HomeDashboard({
@@ -135,7 +135,7 @@ export function HomeDashboard({
           {(data.bankToClassify > 0 || data.taxToReview > 0) && (
             <nav className="home-tasks" aria-label={t("Needs attention")}>
               {data.bankToClassify > 0 && (
-                <WorkspaceLink href={workspacePaths.bank + "?category=unfinished"}>
+                <WorkspaceLink href={bankClassificationPath()}>
                   <Landmark size={17} aria-hidden />
                   {t(data.bankToClassify === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: data.bankToClassify })}
                   <ArrowRight size={16} aria-hidden />

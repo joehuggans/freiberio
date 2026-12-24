@@ -3,7 +3,12 @@ import { emptyBusinessProfile } from "./billing-validation";
 import { currencyCodes, countryCodes } from "./billing";
 import { translator, type Message } from "./i18n";
 import { exactTrackedSeconds, lineAmount, type DraftInvoice } from "./invoices";
-import { calculateVat, vatRateInput, vatReasons } from "./vat";
+import {
+  calculateVat,
+  isDefaultVatReasonText,
+  vatRateInput,
+  vatReasons,
+} from "./vat";
 import type { WorkspaceBackup } from "./workspace-backup";
 
 import {
@@ -272,12 +277,9 @@ export function prepareDocument(
     notices: i.lines.map((l) => {
       const reason = vatReasons.find((r) => r.value === l.vatReasonCode);
       if (!reason) return "";
-      const extra =
-        l.vatReasonText === reason.label ||
-        (reason.value === "OUTSIDE_GERMANY" &&
-          l.vatReasonText === "Services taxable outside Germany")
-          ? ""
-          : l.vatReasonText;
+      const extra = isDefaultVatReasonText(reason, l.vatReasonText)
+        ? ""
+        : l.vatReasonText;
       let note = "";
       switch (reason.value) {
         case "REVERSE_CHARGE_EU":

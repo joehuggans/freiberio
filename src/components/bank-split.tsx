@@ -55,7 +55,7 @@ export function BankFacts({ row }: { row: BankTransaction }) {
           {t("Exchange rate")} · {row.rate}
         </span>
       )}
-      {row.fee && (
+      {!!row.fee?.amount && (
         <span>
           {t("Fee")} · {formatRate(row.fee.amount, row.fee.currency)}
         </span>

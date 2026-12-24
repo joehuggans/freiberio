@@ -5,6 +5,9 @@ import {
   bankBalances,
   indexLedger,
   evidence,
+  exemptFee,
+  feeCategory,
+  feeStatementIndex,
   progress,
   type Asset,
   type Draft,
@@ -25,6 +28,10 @@ export const supported = (date: string) =>
 export function isReverse(v: Item["vat"]) {
   return v === "eu" || v === "outside" || v === "domestic";
 }
+export function inputVatApplies(item: Item, status: Expense["status"]) {
+  return status === "REGULAR" &&
+    (isReverse(item.vat) || item.vat === "standard" || item.vat === "reduced");
+}
 export function impact(i: Item, status: Expense["status"]) {
   const rate =
     i.vat === "standard"
@@ -39,7 +46,7 @@ export function impact(i: Item, status: Expense["status"]) {
   const business = ratio(gross, i.business, 10000);
   const reverse = isReverse(i.vat) ? ratio(gross, rules.standard, 10000) : 0;
   const input =
-    status === "REGULAR" && i.vat !== "foreign"
+    inputVatApplies(i, status)
       ? ratio(vat + reverse, i.business * i.input, 100000000)
       : 0;
   const cost = business - (reverse ? 0 : input);
@@ -69,9 +76,12 @@ export function categoryChange(item: Item, category: Item["category"], status: E
       business: 10000,
     };
   }
-  return item.category === "homeRent"
-    ? { category, vat: "pending", rentPeriod: undefined, rentDueDate: undefined }
-    : { category };
+  const leavingRent = item.category === "homeRent";
+  if (feeCategory(category) && (item.vat === "pending" || leavingRent))
+    return { category, vat: "exempt", rentPeriod: undefined, rentDueDate: undefined };
+  if (leavingRent || (feeCategory(item.category) && !feeCategory(category) && item.vat === "exempt"))
+    return { category, vat: "pending", rentPeriod: undefined, rentDueDate: undefined };
+  return { category };
 }
 
 // Split each cumulative payment across a balanced tree of item totals. Each
@@ -151,9 +161,19 @@ export function assetSchedule(asset: Asset, cost: number) {
   }
   return result;
 }
-function nearBoundary(day: string) {
+export function nearBoundary(day: string) {
   return day.slice(5) <= "01-10" || day.slice(5) >= "12-22";
 }
+// Only the fee generated for a single conversion has a fixed, linked
+// payment. A category label alone cannot establish that relationship.
+export function yearEndConversionFee({ expense, payments }: Draft) {
+  const [payment] = payments;
+  return payments.length === 1 && payment.method === "conversion" &&
+    payment.amount === expense.total && payment.currency === expense.currency &&
+    expense.items.length === 1 && expense.items[0].category === "conversion" &&
+    nearBoundary(payment.date);
+}
+
 // Both payment and contractual due date must fall in the same year-end window.
 export function rentEuerYear(item: Item, paidOn: string): number | null {
   if (!paidOn) return null;
@@ -219,7 +239,7 @@ export function conversionFees({ ledger, rows }: Finance) {
   for (const c of ledger.conversions) {
     const p = payments.get(c.paymentId);
     if (
-      !c.feeExpense ||
+      c.fee === null || !c.feeExpense ||
       c.feeCurrency !== "GBP" ||
       p?.currency !== "GBP" ||
       targets.get(c.paymentId) !== "EUR"
@@ -237,7 +257,31 @@ export function conversionFees({ ledger, rows }: Finance) {
   }
   return values;
 }
-export function expensePreview(d: Draft, feeValue?: number) {
+// Use the same timing rules for the editor suggestion and the monthly checks.
+function expenseVatDay(e: Expense, vat: Item["vat"]) {
+  if (!e.serviceDate) return null;
+  if (!isReverse(vat))
+    return e.received ? [e.received, e.serviceDate].sort()[1] : null;
+  if (vat === "eu") return e.serviceDate;
+  if (!e.date) return null;
+  const limit = new Date(e.serviceDate + "T00:00:00Z");
+  if (!Number.isFinite(limit.getTime())) return null;
+  limit.setUTCMonth(limit.getUTCMonth() + 2, 0);
+  return [e.date, limit.toISOString().slice(0, 10)].sort()[0];
+}
+
+export function suggestedExpenseVatDate(e: Expense) {
+  let day: string | null = null;
+  for (const item of e.items) {
+    if (!isReverse(item.vat) && !impact(item, e.status).input) continue;
+    const expected = expenseVatDay(e, item.vat);
+    if (!expected || (day && day.slice(0, 7) !== expected.slice(0, 7))) return null;
+    day = expected;
+  }
+  return day;
+}
+
+export function expensePreview(d: Draft, feeValue?: number, statement?: BankTransaction) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
   const vatDates = items.some((v, k) => isReverse(e.items[k].vat) || v.input > 0)
@@ -268,7 +312,8 @@ export function expensePreview(d: Draft, feeValue?: number) {
   )) add(unknown);
   if (!e.supplier.trim() || total.gross !== e.total || !e.total)
     add("Check the supplier and item total.");
-  if (evidence(e) === "Missing evidence") add("Missing evidence");
+  if (evidence(e, statement) === "Missing evidence")
+    add(exemptFee(e) ? "Confirm that you kept the fee statement or add evidence." : "Missing evidence");
   if (e.status !== "REGULAR" && e.status !== "SMALL_BUSINESS")
     add("Check your VAT status.");
   const gbpFee =
@@ -293,7 +338,11 @@ export function expensePreview(d: Draft, feeValue?: number) {
     add(
       "Only wholly business, exempt GBP fees dated on conversion are supported. Verify the fee statement first.",
     );
-  if (!rentOnly && payments.some((p) => nearBoundary(p.date))) add(yearEnd);
+  if (!rentOnly && payments.some((p) => nearBoundary(p.date))) {
+    if (!yearEndConversionFee(d)) add(yearEnd);
+    else if (!e.oneOffConversionFee)
+      add("Check whether this fee was charged for just this conversion.");
+  }
   const paid = progress(payments, e.total).paid;
   if (paid > e.total) add("Payment exceeds the remaining balance.");
   for (const [index, i] of e.items.entries()) {
@@ -303,10 +352,12 @@ export function expensePreview(d: Draft, feeValue?: number) {
     if (i.vat === "foreign" && !i.foreignRate)
       add("Enter the foreign VAT rate to save this purchase.");
     if (i.vat === "pending") add("Choose a VAT treatment for each item.");
-    if (i.vat === "import" || i.vat === "foreign" || i.vat === "domestic")
-      add(
-        "Import, foreign VAT and domestic reverse charge purchases require separate reporting.",
-      );
+    if (i.vat === "import")
+      add("Check the reason for no VAT. Freiberio can’t complete tax review for imports or other special cases.");
+    if (i.vat === "foreign")
+      add("Check the foreign VAT on the invoice. Freiberio can’t include purchases with foreign VAT in the tax preview.");
+    if (i.vat === "domestic")
+      add("Check the reverse charge treatment. Freiberio can’t include domestic reverse charge purchases in the tax preview.");
     if (i.category === "homeRent") {
       for (const payment of payments) {
         const year = rentEuerYear(i, payment.date);
@@ -316,13 +367,15 @@ export function expensePreview(d: Draft, feeValue?: number) {
     }
     if (i.category === "homeRent" && !i.business)
       add("Enter the business-use percentage of your rent.");
-    if (i.deduction !== 10000 || (!i.business && i.category !== "homeRent") || line === "review")
-      add(
-        "Check the category and business share. Restricted deductions and review categories require separate reporting.",
-      );
+    if (i.deduction !== 10000)
+      add("Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.");
+    if (!i.business && i.category !== "homeRent")
+      add("Enter the share you use for work. If the purchase is entirely private, classify it as personal in Bank.");
+    if (line === "review")
+      add("Check the expense category. Freiberio can’t include this category in the tax preview.");
     if (
       (v.vat || rc) &&
-      e.status === "REGULAR" &&
+      inputVatApplies(i, e.status) &&
       i.input !== 0 &&
       i.input !== 10000
     )
@@ -342,27 +395,19 @@ export function expensePreview(d: Draft, feeValue?: number) {
           (i.vat === "outside" && e.date < e.serviceDate)
         )
           add(check);
-        const limit = new Date(e.serviceDate + "T00:00:00Z");
-        if (!Number.isFinite(limit.getTime())) {
+        const expected = expenseVatDay(e, i.vat);
+        if (!expected) {
           add(unknown);
           continue;
         }
-        limit.setUTCMonth(limit.getUTCMonth() + 2, 0);
-        const expected =
-          i.vat === "eu"
-            ? e.serviceDate
-            : [e.date, limit.toISOString().slice(0, 10)].sort()[0];
         if (e.vatDate.slice(0, 7) !== expected.slice(0, 7))
-          add("Check the VAT reporting date.");
+          add("Check the VAT reporting period.");
         vat(i.vat === "eu" ? "euBase" : "otherBase", v.net, e.vatDate);
         vat(i.vat === "eu" ? "euTax" : "otherTax", v.reverse, e.vatDate);
         vat("reverseInput", v.input, e.vatDate);
       } else {
-        if (
-          e.vatDate.slice(0, 7) !==
-          [e.serviceDate, e.received].sort()[1].slice(0, 7)
-        )
-          add("Check the VAT reporting date.");
+        if (e.vatDate.slice(0, 7) !== expenseVatDay(e, i.vat)?.slice(0, 7))
+          add("Check the VAT reporting period.");
         vat("input", v.input, e.vatDate);
       }
       if (e.serviceDate && payments.some((p) => p.date < e.serviceDate!))
@@ -466,7 +511,7 @@ export function directPreview(
     return hold(check);
   else {
     if (!c.reference || !c.vatDate)
-      return hold("Check the document and reporting date.");
+      return hold("Check the document and VAT reporting period.");
     if (nearBoundary(r.date)) return hold(yearEnd);
     if (c.kind === "standard" || c.kind === "reduced") {
       const rate = rules[c.kind];
@@ -500,7 +545,9 @@ function sterlingPreview(
   if (invoice.status !== "REGULAR") return hold(unsupportedSale);
   if (!supported(invoice.serviceDate) || (c.vatDate && !supported(c.vatDate)))
     return hold(unknown);
-  if (nearBoundary(p.date) || nearBoundary(c.date)) return hold(yearEnd);
+  if (c.fee === null) return hold("Check the conversion fee before completing tax review.");
+  if ((nearBoundary(p.date) || nearBoundary(c.date)) && !c.oneOff)
+    return hold("Check whether this invoice payment was due on a regular schedule.");
   const income = c.valuations.find((v) => v.purpose === "income");
   const tax = c.valuations.find((v) => v.purpose === "vat");
   if (
@@ -583,6 +630,7 @@ export function invoicePreview(
     !supported(conversion.date)
   )
     return hold(unknown);
+  if (conversion.fee === null) return hold("Check the conversion fee before completing tax review.");
   if (
     payment.currency !== "EUR" &&
     (payment.currency !== "GBP" || bankCurrency !== "EUR")
@@ -696,8 +744,8 @@ export function summary(data: Finance, period: string) {
   const fields = new Map<string, Field & { contributions: Contribution[] }>();
   const pending = new Map<string, TaxReview>();
   const rentYears = new Set<number>();
-  // One row can need both allocation and confirmation. Keep every reason
-  // together and surface cross-year records in each affected year's review.
+  // Combine reasons for saved records across all affected tax years.
+  // The unallocated part of a statement row belongs to Bank alone.
   function review(
     source: TaxSource,
     reasons: Message[],
@@ -737,9 +785,10 @@ export function summary(data: Finance, period: string) {
   }
   const index = indexLedger(b);
   const fees = conversionFees(data);
+  const statementFor = feeStatementIndex(data);
   for (const e of b.expenses) {
     const d = index.draft(e);
-    const p = expensePreview(d, fees.get(e.id));
+    const p = expensePreview(d, fees.get(e.id), statementFor(d));
     for (const year of p.rentYears) rentYears.add(year);
     const source = {
       kind: "expense",
@@ -768,21 +817,9 @@ export function summary(data: Finance, period: string) {
   }
   const rows = new Map(data.rows.map((r) => [r.id, r]));
   const used = bankBalances(b);
-  for (const row of data.rows)
-    if ((used.get(row.id) ?? 0) < Math.abs(row.amountMinor))
-      review(
-        {
-          kind: "bank",
-          id: row.id,
-          label: row.description,
-        },
-        [
-          used.get(row.id)
-            ? "Allocate the remaining bank amount."
-            : "Classify the transaction or match it to a payment.",
-        ],
-        row.date,
-      );
+  const toClassify = data.rows.filter(
+    (row) => (used.get(row.id) ?? 0) < Math.abs(row.amountMinor),
+  );
   for (const c of b.classifications) {
     const row = rows.get(c.bankId)!;
     const p = directPreview(c, row, c.status);
@@ -838,6 +875,7 @@ export function summary(data: Finance, period: string) {
   }
   return {
     fields: [...fields.values()].sort((a, b) => a.line - b.line),
+    toClassify,
     pending: [...pending.values()],
     rentYears: [...rentYears],
   };

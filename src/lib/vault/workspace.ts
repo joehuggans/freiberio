@@ -1,4 +1,5 @@
 import { finance } from "../ledger-validation";
+import { summary as taxSummary } from "../accounting";
 import { z } from "zod";
 import { type WorkspaceBackup } from "../workspace-backup";
 import {
@@ -15,7 +16,7 @@ import {
 } from "../validation";
 import { monetaryRateSchema } from "../billing-validation";
 import { nextProjectColor } from "../project-colors";
-import { statusLabels } from "../types";
+import { statusLabels, type ReviewCounts } from "../types";
 import { translator, type Locale } from "../i18n";
 
 export class DataError extends Error {
@@ -78,6 +79,18 @@ export function entryGroups(entries: Entry[]) {
   }
   return [...groups.values()];
 }
+// Reads share an immutable unlocked snapshot. A save, restore or remote
+// revision replaces it. Retain only the counts between reads of that snapshot.
+const countsBySnapshot = new WeakMap<Snapshot, ReviewCounts>();
+export function reviewCounts(data: Snapshot): ReviewCounts {
+  const cached = countsBySnapshot.get(data);
+  if (cached) return cached;
+  const { toClassify, pending } = taxSummary(finance(data), "");
+  const counts = { bankToClassify: toClassify.length, taxToReview: pending.length };
+  countsBySnapshot.set(data, counts);
+  return counts;
+}
+
 export function workspaceRead(
   data: Snapshot,
   s: URLSearchParams,
@@ -220,6 +233,7 @@ export function workspaceRead(
         projectId,
         _sum: { durationSeconds: seconds },
       })),
+    ...reviewCounts(data),
     finance: s.has("bank") ? finance(data) : undefined,
     transactions: s.has("bank") ? (data.transactions ?? []) : undefined,
     todaySeconds: sumSince(

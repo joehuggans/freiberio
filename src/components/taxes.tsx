@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { statementParty } from "@/lib/bank";
 import {
@@ -30,13 +30,14 @@ import {
 } from "@/lib/tax-overview";
 import { fieldDescription, rules2026 } from "@/lib/rules-2026";
 import { berlinDay } from "@/lib/invoice-number";
-import { profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
+import { bankClassificationPath, profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
 import type { Finance } from "@/lib/ledger";
 import type { Message } from "@/lib/i18n";
 import { useFinanceDialogs } from "./finance-dialogs";
 import { reviewMessage } from "./finance-controls";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
 import { WorkspaceTabs } from "./workspace-tabs";
 import { WorkspaceLink } from "./navigation";
 
@@ -160,6 +161,7 @@ const forms = {
 } as const;
 
 function TaxCard({
+  frequency,
   form,
   fields,
   open,
@@ -167,6 +169,7 @@ function TaxCard({
   selector,
   children,
 }: {
+  frequency: Finance["vatFrequency"];
   form: Field["form"];
   fields: TaxFields;
   open: OpenRecord;
@@ -174,7 +177,7 @@ function TaxCard({
   selector?: ReactNode;
   children: ReactNode;
 }) {
-  const { t, formatRate, formatDay } = useLanguage();
+  const { t, formatRate, formatDay, dateLocale } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const { title, prepare, Icon, name, help } = forms[form];
   const detailsId = useId();
@@ -249,7 +252,8 @@ function TaxCard({
                       {c.label} {c.difference && t("Exchange difference")}
                     </span>
                     <span>
-                      {formatDay(c.date)} · {formatRate(c.amount, "EUR")}
+                      {form === "EÜR" ? formatDay(c.date) : formatVatPeriod(c.date, frequency, dateLocale)}
+                      {" · "}{formatRate(c.amount, "EUR")}
                     </span>
                     <ArrowRight size={15} aria-hidden />
                   </button>
@@ -446,7 +450,6 @@ function AnnualFigures({ report }: { report: Report }) {
 }
 
 const reviewGroups = {
-  bank: "Classify bank transactions",
   evidence: "Check expense evidence",
   confirm: "Review and confirm",
   separate: "Review separately",
@@ -462,21 +465,19 @@ const separateReasons = new Set<Message>([
   "Automatic GBP reporting requires one VAT treatment on a regular VAT invoice settled in EUR.",
   "Review the year-end allocation for recurring payments.",
   "Check advance payments separately.",
-  "Import, foreign VAT and domestic reverse charge purchases require separate reporting.",
+  "Check the reason for no VAT. Freiberio can’t complete tax review for imports or other special cases.",
+  "Check the foreign VAT on the invoice. Freiberio can’t include purchases with foreign VAT in the tax preview.",
+  "Check the reverse charge treatment. Freiberio can’t include domestic reverse charge purchases in the tax preview.",
+  "Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.",
+  "Check partial input VAT entitlement.",
+  "Check the expense category. Freiberio can’t include this category in the tax preview.",
   "Review the sale, tax period and valuations separately.",
 ]);
 function groupFor(item: TaxReview): Group {
   if (item.reasons.some((reason) => separateReasons.has(reason)))
     return "separate";
-  if (
-    item.reasons.some(
-      (r) =>
-        r === "Allocate the remaining bank amount." ||
-        r === "Classify the transaction or match it to a payment.",
-    )
-  )
-    return "bank";
-  return item.reasons.includes("Missing evidence") ? "evidence" : "confirm";
+  return item.reasons.includes("Missing evidence") ||
+    item.reasons.includes("Confirm that you kept the fee statement or add evidence.") ? "evidence" : "confirm";
 }
 function ReviewGroup({
   group,
@@ -565,7 +566,7 @@ function ReviewList({
           <InvoiceCheck count={invoices} /> {t("View invoices")}
         </WorkspaceLink>
       )}
-      {!items.length && !invoices && <p>{t("No outstanding review items.")}</p>}
+      {!items.length && <p>{t("No saved records are waiting for tax review.")}</p>}
       {groups.map(({ group, rows }, index) => (
         <ReviewGroup
           group={group}
@@ -583,7 +584,9 @@ export function Taxes({
   data,
   refresh,
   review,
+  resetFilters,
 }: {
+  resetFilters: React.Ref<() => void>;
   data: Finance;
   refresh: () => Promise<void>;
   review: boolean;
@@ -592,6 +595,7 @@ export function Taxes({
   const router = useRouter();
   const params = useSearchParams();
   const [fragment, setFragment] = useState(() => window.location.hash.slice(1));
+  useImperativeHandle(resetFilters, () => () => setFragment(""), []);
   const { open, dialog, feedback } = useFinanceDialogs(data, refresh);
   // Save only view preferences on this history entry. Recompute the records
   // from the unlocked snapshot each time the user returns.
@@ -639,6 +643,7 @@ export function Taxes({
   const allYears = review && (!requestedYear || params.get("scope") === "all");
   const supported = year === rules2026.year;
   const relevant = useMemo(() => pending.filter((item) => item.years.includes(year)), [pending, year]);
+  const bankCount = report.toClassify.filter((row) => row.date.slice(0, 4) === String(year)).length;
   const transactionId = review && fragment.startsWith("transaction-")
     ? fragment.slice("transaction-".length) : undefined;
   const transaction = transactionId ? data.rows.find((row) => row.id === transactionId) : undefined;
@@ -648,6 +653,20 @@ export function Taxes({
   }, [data, pending, relevant, allYears, transactionId]);
   const overviewHref = taxViewPath(false, String(year), period);
   const reviewHref = taxViewPath(true, String(year), period, allYears);
+  const outstandingTasks = (
+    <>
+      {bankCount > 0 && (
+        <WorkspaceLink href={bankClassificationPath(String(year))}>
+          {t(bankCount === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: bankCount })}
+        </WorkspaceLink>
+      )}
+      {relevant.length > 0 && (
+        <WorkspaceLink href={reviewHref}>
+          <ReviewCount count={relevant.length} />
+        </WorkspaceLink>
+      )}
+    </>
+  );
   function setScope(value: string) {
     history.replaceState(null, "", taxViewPath(review, value === "all" ? String(year) : value, period, value === "all"));
     setFragment("");
@@ -658,6 +677,10 @@ export function Taxes({
   useEffect(() => {
     function follow() {
       const target = location.hash.slice(1);
+      if (target === "review-bank") {
+        router.replace(bankClassificationPath(new URLSearchParams(location.search).get("year")));
+        return;
+      }
       const legacyGroup = Object.keys(reviewGroups).some((g) => target === "review-" + g);
       if (!review && (target === "review" || legacyGroup)) {
         router.replace(taxReviewPath + location.search + (legacyGroup ? "#" + target : ""));
@@ -759,14 +782,16 @@ export function Taxes({
               </WorkspaceLink>
             ))}
             {!supported ? (
-              <p className="tax-notice">
+              <div className="tax-notice tax-outstanding">
                 <TriangleAlert size={18} aria-hidden />
-                {t(
-                  "Calculations are only available for {year}. Review records for other years separately.",
-                  { year: rules2026.year },
-                )}{" "}
-                {!!relevant.length && <WorkspaceLink href={reviewHref}><ReviewCount count={relevant.length} /></WorkspaceLink>}
-              </p>
+                <div>
+                  {t(
+                    "Calculations are only available for {year}. Review records for other years separately.",
+                    { year: rules2026.year },
+                  )}
+                  {outstandingTasks}
+                </div>
+              </div>
             ) : (
               <>
                 <div className="tax-caption">
@@ -774,25 +799,17 @@ export function Taxes({
                     {t("Estimates from confirmed records across all accounts.")}
                   </p>
                   {report.incomplete && (
-                    <div className="tax-notice">
+                    <div className="tax-notice tax-outstanding">
                       <TriangleAlert size={17} aria-hidden />
-                      <span>
-                        {t("Totals are incomplete.")}{" "}
-                        {!!relevant.length && (
-                          <WorkspaceLink href={reviewHref}>
-                            <ReviewCount count={relevant.length} />.
+                      <div>
+                        <strong>{t("Totals are incomplete.")}</strong>
+                        {outstandingTasks}
+                        {unmatchedSales && (
+                          <WorkspaceLink href={invoiceHref}>
+                            <InvoiceCheck count={report.invoiceChecks} /> {t("View invoices")}
                           </WorkspaceLink>
                         )}
-                        {unmatchedSales && (
-                          <>
-                            {" "}
-                            <InvoiceCheck count={report.invoiceChecks} />{" "}
-                            <WorkspaceLink href={invoiceHref}>
-                              {t("View invoices")}
-                            </WorkspaceLink>
-                          </>
-                        )}
-                      </span>
+                      </div>
                     </div>
                   )}
                   {data.status === "NOT_SET" && (
@@ -803,7 +820,7 @@ export function Taxes({
                     </p>
                   )}
                 </div>
-                <TaxCard form="EÜR" fields={income.fields} open={open}>
+                <TaxCard frequency={data.vatFrequency} form="EÜR" fields={income.fields} open={open}>
                   <dl className="tax-figures">
                     <Figure
                       label={"Business profit"}
@@ -833,6 +850,7 @@ export function Taxes({
                 </TaxCard>
                 {report.period && (
                   <TaxCard
+                    frequency={period.startsWith("Q") ? "QUARTERLY" : "MONTHLY"}
                     form="UStVA"
                     fields={report.period.fields}
                     vat={report.period.totals}
@@ -844,6 +862,7 @@ export function Taxes({
                 )}
                 {annual && (
                   <TaxCard
+                    frequency={data.vatFrequency}
                     form="USt 2 A"
                     fields={annual.fields}
                     vat={annual.totals}

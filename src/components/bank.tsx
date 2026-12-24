@@ -1,5 +1,5 @@
 "use client";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useImperativeHandle, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowDown,
@@ -25,6 +25,7 @@ import {
   directTypes,
   values,
   evidence,
+  feeStatementIndex,
   type Expense,
   type Finance,
 } from "@/lib/ledger";
@@ -44,7 +45,9 @@ export type BankActions = Actions;
 export function Bank({
   data,
   refresh,
+  resetFilters,
 }: {
+  resetFilters: React.Ref<() => void>;
   data: Finance;
   refresh: () => Promise<void>;
 }) {
@@ -66,16 +69,20 @@ export function Bank({
   const { busy } = actions;
   const searchParams = useSearchParams();
   const category = searchParams.get("category") ?? "";
-  const [fields, setFilter] = useState({
-    search: "",
-    account: "",
-    month: "",
-  });
-  const filter = useMemo(() => ({ ...fields, category }), [fields, category]);
+  const requestedYear = searchParams.get("year") ?? "";
+  const [fields, setFilter] = useState({ search: "", account: "", month: "" });
+  // A year link must also follow forward/back navigation on the Bank page.
+  const month = /^\d{4}$/.test(requestedYear) ? requestedYear : fields.month;
+  const filter = useMemo(() => ({ ...fields, category, month }), [fields, category, month]);
   const taxPending = useMemo(() => summary(data, "").pending, [data]);
   const [sort, setSort] = useState("latest");
   const [expanded, setExpanded] = useState<string>();
   const [page, setPage] = useState(0);
+  useImperativeHandle(resetFilters, () => () => {
+    setFilter({ search: "", account: "", month: "" });
+    setExpanded(undefined);
+    setPage(0);
+  }, []);
   const accounts = data.accounts ?? [];
   const months = useMemo(
     () =>
@@ -87,19 +94,13 @@ export function Bank({
   const states = useMemo(() => {
     const used = bankBalances(b);
     const { index, expenses, linksByRow } = allocationIndex(b, t);
-    const missing = new Set(
-      b.expenses
-        .filter((e) => evidence(e) === "Missing evidence")
-        .map((e) => e.id),
-    );
+    const statementFor = feeStatementIndex(data);
+    const proof = new Map(b.expenses.map((e) => [e.id, evidence(e, statementFor(index.draft(e)))]));
     const pendingExpenses = new Set(
       taxPending.filter((item) => item.kind === "expense").map((item) => item.id),
     );
     const reviewMatches = new Set(
-      taxPending.filter((item) => item.kind === "bank" && item.reasons.some(
-        (reason) => reason !== "Allocate the remaining bank amount." &&
-          reason !== "Classify the transaction or match it to a payment.",
-      )).map((item) => item.id),
+      taxPending.filter((item) => item.kind === "bank").map((item) => item.id),
     );
     const feeIds = new Map(
       b.conversions.map((c) => [c.paymentId, c.feeExpense]),
@@ -107,11 +108,7 @@ export function Bank({
     const missingMatches = new Set(
       b.matches
         .filter((m) =>
-          missing.has(
-            feeIds.get(m.paymentId) ??
-              index.targets.get(m.paymentId)?.target ??
-              "",
-          ),
+          proof.get(feeIds.get(m.paymentId) ?? index.targets.get(m.paymentId)?.target ?? "") === "Missing evidence",
         )
         .map((m) => m.bankId),
     );
@@ -150,7 +147,8 @@ export function Bank({
           : c
             ? t(directTypes[c.kind])
             : amount
-              ? t(row.amountMinor < 0 ? "Business expense" : "Issued invoice")
+              ? t(row.amountMinor < 0 ? "Business expense" :
+                salesByRow.get(row.id)?.[0]?.invoice.external ? "Invoice issued elsewhere" : "Issued invoice")
               : t("Unclassified");
         return [
           row.id,
@@ -159,6 +157,7 @@ export function Bank({
             direct: c,
             sales: salesByRow.get(row.id) ?? [],
             fee: feesByRow.get(row.id),
+            proof,
             links: linksByRow.get(row.id) ?? [],
             remaining,
             mixed,
@@ -189,7 +188,7 @@ export function Bank({
         ];
       }),
     );
-  }, [b, transactions, t, data.invoices, taxPending]);
+  }, [b, transactions, t, data, taxPending]);
   const rows = useMemo(() => {
     const query = filter.search.trim().toLowerCase();
     const size = (row: Finance["rows"][number]) =>
@@ -278,10 +277,18 @@ export function Bank({
   function change(values: Partial<typeof filter>) {
     setPage(0);
     const { category: nextCategory, ...rest } = values;
-    if (nextCategory !== undefined && nextCategory !== category) {
+    if (nextCategory !== undefined || rest.month !== undefined) {
       const url = new URL(window.location.href);
-      if (nextCategory) url.searchParams.set("category", nextCategory);
-      else url.searchParams.delete("category");
+      if (nextCategory !== undefined) {
+        if (nextCategory) url.searchParams.set("category", nextCategory);
+        else url.searchParams.delete("category");
+      }
+      if (rest.month !== undefined) {
+        if (rest.month.length === 4) {
+          url.searchParams.set("year", rest.month);
+          rest.month = "";
+        } else url.searchParams.delete("year");
+      }
       window.history.replaceState(null, "", url);
     }
     setFilter((previous) => ({ ...previous, ...rest }));
@@ -410,9 +417,9 @@ export function Bank({
             <div className="home-card home-earnings">
               <h2>
                 <CircleDashed size={19} aria-hidden />
-                {t("Unclassified")}
+                {t("Needs classification")}
               </h2>
-              <strong>{unclassified}</strong>
+              <strong>{outstanding.length}</strong>
             </div>
           </div>
           <section className="home-card bank-list">
@@ -471,6 +478,9 @@ export function Bank({
                   onChange={(e) => change({ month: e.target.value })}
                 >
                   <option value="">{t("All months")}</option>
+                  {[...new Set(months.map((month) => month.slice(0, 4)))].map((year) => (
+                    <option key={year} value={year}>{t("All of {year}", { year })}</option>
+                  ))}
                   {months.map((month) => (
                     <option value={month} key={month}>
                       {new Date(month + "-01").toLocaleDateString(dateLocale, {

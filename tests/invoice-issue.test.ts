@@ -166,7 +166,19 @@ test("zero tax wording distinguishes reverse charge, non-domestic services, exem
   line.vatReasonCode = "OUTSIDE_GERMANY";
   assert.throws(document, /country/);
   customer.countryCode = "GB";
-  assert.match(document().notices[0], /§ 3a/);
+  const exportNotice = document().notices[0];
+  assert.match(exportNotice, /§ 3a/);
+  for (const savedLabel of [
+    "Services taxable outside Germany",
+    "This is an export outside of the EU.",
+    "This is an export outside of the EU",
+  ]) {
+    line.vatReasonText = savedLabel;
+    assert.equal(document().notices[0], exportNotice);
+  }
+  line.vatReasonText = "Additional explanation";
+  assert.match(document().notices[0], /Additional explanation/);
+  line.vatReasonText = "";
   customer.countryCode = "DE";
   line.vatReasonCode = "REVERSE_CHARGE_DOMESTIC";
   assert.match(document().notices[0], /Steuerschuldnerschaft/);

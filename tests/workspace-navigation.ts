@@ -8,7 +8,7 @@ export async function goToSection(page: Page, path: string) {
     await tab.click();
   } else {
     const parent: Record<string, string> = {
-      "/reports": "/tracker", "/projects": "/clients",
+      "/reports": "/tracker", "/clients": "/projects",
       "/expenses": "/bank", "/backups": "/business-profile",
     };
     const menu = page.locator(".mobile-menu");

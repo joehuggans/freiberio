@@ -7,11 +7,14 @@ import {
   useRef,
   useState,
 } from "react";
+import { ArrowLeftRight } from "lucide-react";
 import { workspaceRequest } from "@/lib/vault/client";
 import { parseInteractiveAmount } from "@/lib/bank";
-import { type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
-import { type Valuation, type Rates, rateSchema, euros } from "@/lib/exchange";
+import { type VatFrequency, type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
+import { type Valuation, type Rates, rateSchema, euros, unitsForOneEuro, valuationRateInput } from "@/lib/exchange";
 import { useLanguage } from "./language-provider";
+import { TermHelp } from "./term-help";
+import { formatVatPeriod } from "@/lib/vat-period";
 import { exitDrawer, type DrawerRef } from "./dialog";
 import { useNavigationGuard, useUnsavedChanges } from "./navigation";
 import type { Message } from "@/lib/i18n";
@@ -21,19 +24,19 @@ import type { Field } from "@/lib/accounting";
 
 // Keep a readable preview before confirmation, without repeating the same
 // VAT entry on both the periodic and annual forms.
-export function PostingEstimate({ entries }: { entries: Field[] }) {
-  const { t, formatRate, formatDay } = useLanguage();
+export function PostingEstimate({ entries, frequency }: { entries: Field[]; frequency: VatFrequency }) {
+  const { t, formatRate, formatDay, dateLocale } = useLanguage();
   if (!entries.length) return null;
   return (
     <details className="posting-estimate">
-      <summary>{t("View estimated entries")}</summary>
+      <summary>{t("How this affects your taxes")}</summary>
       {entries
         .filter((p) => p.form !== "USt 2 A")
         .map((p, index) => (
           <div className="finance-total" key={index}>
             <span>
               {t(p.difference ? "Exchange difference" : fieldDescription(p))} ·{" "}
-              {formatDay(p.date)}
+              {p.form === "UStVA" ? formatVatPeriod(p.date, frequency, dateLocale) : formatDay(p.date)}
             </span>
             <strong>{formatRate(p.amount, "EUR")}</strong>
           </div>
@@ -53,11 +56,11 @@ export function reviewMessage(reason: Message): Message {
     case "Check partial input VAT entitlement.":
       return "Partial VAT entitlement requires separate reporting. Check entitlement under advanced settings.";
     case "Review the year-end allocation for recurring payments.":
-      return "Payments from 22 December to 10 January require separate review for the ten-day rule. Report them separately.";
+      return "For regular payments near New Year, check the due date and the period covered. Freiberio can’t assign the EÜR year automatically here.";
     case "Review the asset, business use and depreciation.":
       return "Check the asset name, acquisition date and depreciation. Mixed-use and reverse charge assets require separate reporting.";
     case "Check the document, supply date, receipt date and VAT period.":
-      return "Check the invoice and entitlement, then confirm the supply, invoice receipt and VAT dates under additional information.";
+      return "Check the invoice and VAT entitlement. Confirm the supply date, invoice receipt date and VAT reporting period under Tax details.";
     case "Check advance payments separately.":
       return "Check the payment and service dates. Report advance payments separately.";
     case "Check your VAT status.":
@@ -67,6 +70,42 @@ export function reviewMessage(reason: Message): Message {
     default:
       return reason;
   }
+}
+
+export function YearEndCheck({
+  date, checked, onChange, fee = false, paymentDate = date,
+}: {
+  date: string;
+  checked: boolean;
+  onChange: (value: boolean) => void;
+  fee?: boolean;
+  paymentDate?: string;
+}) {
+  const { t, formatDay } = useLanguage();
+  const id = useId();
+  return (
+    <section className="year-end-check review-check" aria-labelledby={id}>
+      <strong id={id}>{t("Ten-day rule · {date}", { date: formatDay(date) })}</strong>
+      <p>{t("Regular payments made from 22 December to 10 January can belong to a different EÜR year. The due date and the period covered matter.")}</p>
+      <label className="inline-check">
+        <input type="checkbox" checked={checked} aria-describedby={id + "-help"}
+          onChange={(ev) => onChange(ev.target.checked)} />
+        {t(fee
+          ? "This fee was charged only for this conversion"
+          : "This payment wasn’t due on a regular schedule")}
+      </label>
+      <small id={id + "-help"} aria-live="polite">
+        {checked
+          ? t(fee
+            ? "The fee will count as an expense in your {year} EÜR."
+            : "The payment will count as income in your {year} EÜR.",
+            { year: paymentDate.slice(0, 4) })
+          : t(fee
+            ? "Tick this for a charge per conversion, even if you exchange money often. Leave it unchecked for a monthly fee or if you’re unsure."
+            : "An individual job can qualify even for a repeat client. For a monthly retainer or if you’re unsure, leave this unchecked and check the due date and the period covered.")}
+      </small>
+    </section>
+  );
 }
 
 export type Actions = {
@@ -169,6 +208,7 @@ export function Money({
   set,
   optional,
   onValidityChange,
+  describedBy,
   disabled,
   percent = false,
   positive = false,
@@ -177,6 +217,7 @@ export function Money({
   label: string;
   currency: CurrencyCode;
   onValidityChange?: (valid: boolean) => void;
+  describedBy?: string;
   disabled?: boolean;
   percent?: boolean;
   positive?: boolean;
@@ -250,7 +291,7 @@ export function Money({
         }
         aria-label={label}
         aria-invalid={!valid}
-        aria-describedby={valid ? undefined : hintId}
+        aria-describedby={valid ? describedBy : hintId}
         ref={(input) => {
           input?.setCustomValidity(hint);
         }}
@@ -279,6 +320,20 @@ export function Money({
     </label>
   );
 }
+export function useVatRates(currency: CurrencyCode | null) {
+  const [rates, setRates] = useState<Rates>({});
+  useEffect(() => {
+    if (!currency || currency === "EUR") return;
+    const controller = new AbortController();
+    void fetch("/api/reference/vat-rates", { signal: controller.signal })
+      .then((r) => r.json())
+      .then(setRates)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [currency]);
+  return rates;
+}
+
 export function Valuations({
   currency,
   date,
@@ -288,6 +343,7 @@ export function Valuations({
   assets = false,
   vatDate,
   vatAmount = amount,
+  review,
   required = false,
 }: {
   currency: CurrencyCode;
@@ -298,19 +354,16 @@ export function Valuations({
   assets?: boolean;
   vatDate?: string;
   vatAmount?: number;
+  review?: { rates: Rates; suggestions: Valuation[] };
   required?: boolean;
 }) {
-  const { t, formatRate } = useLanguage();
-  const [rates, setRates] = useState<Rates>({});
-  useEffect(() => {
-    if (currency === "EUR") return;
-    const controller = new AbortController();
-    void fetch("/api/reference/vat-rates", { signal: controller.signal })
-      .then((r) => r.json())
-      .then(setRates)
-      .catch(() => {});
-    return () => controller.abort();
-  }, [currency]);
+  const { t, formatRate, dateLocale, formatDay } = useLanguage();
+  const [editing, setEditing] = useState<Partial<Record<Valuation["purpose"], boolean>>>({});
+  const inputId = useId();
+  const [directions, setDirections] =
+    useState<Partial<Record<Valuation["purpose"], Valuation["direction"]>>>({});
+  const fetched = useVatRates(review ? null : currency);
+  const rates = review?.rates ?? fetched;
   if (currency === "EUR") return null;
   const purposes: Valuation["purpose"][] = assets
     ? ["vat", "income", "asset"]
@@ -318,16 +371,27 @@ export function Valuations({
   return (
     <div className="finance-stack">
       {purposes.map((purpose) => {
-        const value = values.find((v) => v.purpose === purpose);
+        const explicit = values.find((v) => v.purpose === purpose);
+        const suggestion = review?.suggestions.find((v) => v.purpose === purpose);
+        const value = explicit ?? suggestion;
         const day =
           value?.date ?? (purpose === "vat" && vatDate ? vatDate : date);
         const official = rates[day.slice(0, 7) + "-" + currency];
+        const direction = directions[purpose] ?? (review ? "unitsPerEur" : value?.direction ?? "eurPerUnit");
+        const from = direction === "unitsPerEur" ? "EUR" : currency;
+        const to = direction === "unitsPerEur" ? currency : "EUR";
+        const inverse = !!value?.rate && direction !== value.direction;
+        const input = inputId + "-" + purpose;
+        function display(next: Valuation["direction"] | undefined) {
+          setDirections((current) => ({ ...current, [purpose]: next }));
+        }
         function update(changes: Partial<Valuation>) {
+          if (review) setEditing((current) => ({ ...current, [purpose]: true }));
           set([
             ...values.filter((v) => v.purpose !== purpose),
             {
               purpose,
-              direction: "eurPerUnit",
+              direction,
               currency,
               date: day,
               rate: "",
@@ -352,13 +416,36 @@ export function Valuations({
             );
           } catch {}
         }
-        return (
+        const wrongDay = value && review && (purpose === "vat"
+          ? value.date.slice(0, 7) !== vatDate?.slice(0, 7) : value.date !== date);
+        const incomplete = !preview || !value?.date || !value.source.trim() || wrongDay;
+        const showQuote = review && value && !incomplete && !editing[purpose];
+        const editor = (
           <details
             key={purpose}
-            open={required || (!!value && (!preview || !value.source.trim()))}
+            className={review ? "sale-valuation" : undefined}
+            open={review ? !!incomplete || !!editing[purpose] : required || (!!value && (!preview || !value.source.trim()))}
+            onToggle={review ? (event) => {
+              if (!event.currentTarget.open && editing[purpose])
+                setEditing((current) => ({ ...current, [purpose]: false }));
+            } : undefined}
           >
             <summary>
               {t(labels[purpose])} · {preview || t("Not set yet")}
+              {review && value && preview && (
+                <small className="valuation-comparison">
+                  {t("1 EUR ≈ {rate} {currency}", { rate: unitsForOneEuro(value, dateLocale), currency })}
+                </small>
+              )}
+              {review && value && !incomplete && (
+                <small>
+                  {explicit ? value.source : purpose === "vat"
+                    ? t("Suggested using the BMF monthly rate · {month}", {
+                        month: formatVatPeriod(day, "MONTHLY", dateLocale).replace(" ", "\u00a0"),
+                      })
+                    : t("Suggested from the same-day conversion before fees")}
+                </small>
+              )}
             </summary>
             {required && (
               <p>
@@ -369,93 +456,124 @@ export function Valuations({
                 )}
               </p>
             )}
-            <div className="finance-grid">
-              <label>
-                {t("Valuation date")}
-                <input
-                  type="date"
-                  required={!!value}
-                  value={day}
-                  onChange={(e) =>
-                    update({ date: e.target.value, source: "", rate: "" })
-                  }
-                />
-              </label>
-              {purpose === "vat" && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={!official}
-                  onClick={() =>
-                    update({
-                      rate: official,
-                      direction: "unitsPerEur",
-                      source: "BMF " + day.slice(0, 7),
-                    })
-                  }
-                >
-                  {official
-                    ? "BMF · 1 EUR = " + official + " " + currency
-                    : t("No published rate available")}
+            {showQuote ? (
+              <div className="finance-total valuation-source">
+                <span>{t("Valuation date")} · {formatDay(day)}</span>
+                <button type="button" className="expense-link"
+                  onClick={() => setEditing((current) => ({ ...current, [purpose]: true }))}>
+                  {t("Edit rate")}
                 </button>
-              )}
-              <label>
-                {t("Rate direction")}
-                <select
-                  value={value?.direction ?? "eurPerUnit"}
-                  onChange={(e) =>
-                    update({
-                      direction: e.target.value as Valuation["direction"],
-                      source: "",
-                      rate: "",
-                    })
-                  }
-                >
-                  <option value="eurPerUnit">{"EUR / " + currency}</option>
-                  <option value="unitsPerEur">{currency + " / EUR"}</option>
-                </select>
-              </label>
-              <label>
-                {t("Exchange rate")}
-                <input
-                  required={!!value}
-                  inputMode="decimal"
-                  value={value?.rate ?? ""}
-                  onChange={(e) =>
-                    update({
-                      rate: e.target.value.replace(",", "."),
-                      source: value?.source.startsWith("BMF ")
-                        ? ""
-                        : (value?.source ?? ""),
-                    })
-                  }
-                />
-              </label>
-              <label>
-                {t("Rate source")}
-                <input
-                  required={!!value}
-                  maxLength={240}
-                  value={value?.source ?? ""}
-                  onChange={(e) => update({ source: e.target.value })}
-                />
-              </label>
-              {value && (!preview || !value.source.trim() || !value.date) && (
-                <small className="posting-warning">
-                  {t("Check the amount and rate.")}
-                </small>
-              )}
-              {value && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  onClick={() => set(values.filter((v) => v !== value))}
-                >
-                  {t("Clear")}
-                </button>
-              )}
-            </div>
+              </div>
+            ) : (
+              <>
+                <div className="finance-grid">
+                  <label>
+                    {t("Valuation date")}
+                    <input
+                      type="date"
+                      required={!!value}
+                      value={day}
+                      onChange={(e) =>
+                        update({ date: e.target.value, source: "", rate: "", direction })
+                      }
+                    />
+                  </label>
+                  {purpose === "vat" && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={!official}
+                      onClick={() => {
+                        display("unitsPerEur");
+                        update({
+                          rate: official,
+                          direction: "unitsPerEur",
+                          source: "BMF " + day.slice(0, 7),
+                        });
+                      }}
+                    >
+                      {official
+                        ? "BMF · 1 EUR = " + official + " " + currency
+                        : t("No published rate available")}
+                    </button>
+                  )}
+                  <div className="rate-equation">
+                    <div className="finance-total">
+                      <label htmlFor={input}>{t("Exchange rate")}</label>
+                      <button
+                        type="button"
+                        className="expense-link"
+                        disabled={!!value?.rate && !rateSchema.safeParse(value.rate).success}
+                        onClick={() => display(direction === "unitsPerEur" ? "eurPerUnit" : "unitsPerEur")}
+                      >
+                        <ArrowLeftRight size={15} aria-hidden />
+                        {t("Swap currencies")}
+                      </button>
+                    </div>
+                    <div className="rate-equation-line">
+                      <span>1 {from} {inverse ? "≈" : "="}</span>
+                      <input
+                        id={input}
+                        aria-describedby={input + "-hint"}
+                        required={!!value}
+                        inputMode="decimal"
+                        value={valuationRateInput(value, direction, dateLocale)}
+                        onChange={(e) =>
+                          update({
+                            direction,
+                            rate: e.target.value.replace(",", "."),
+                            source: (review && !explicit) || value?.source.startsWith("BMF ")
+                              ? ""
+                              : (value?.source ?? ""),
+                          })
+                        }
+                      />
+                      <span>{to}</span>
+                    </div>
+                    <small id={input + "-hint"} aria-live="polite">
+                      {t("Enter how many {to} equal 1 {from}.", { from, to })}{" "}
+                      {inverse
+                        ? t("This display is rounded. The original rate is still used until you edit it.")
+                        : t("If your source starts with 1 {to}, swap the currencies.", { to })}
+                    </small>
+                  </div>
+                  <label>
+                    {t("Rate source")}
+                    <input
+                      required={!!value}
+                      maxLength={240}
+                      value={value?.source ?? ""}
+                      onChange={(e) => update({ source: e.target.value })}
+                    />
+                  </label>
+                  {value && (!preview || !value.source.trim() || !value.date) && (
+                    <small className="posting-warning">
+                      {t("Check the amount and rate.")}
+                    </small>
+                  )}
+                  {explicit && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        display(undefined);
+                        set(values.filter((v) => v !== value));
+                      }}
+                    >
+                      {t(suggestion ? "Use suggested rate" : "Clear")}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </details>
+        );
+        if (!review || (purpose !== "vat" && purpose !== "income")) return editor;
+        return (
+          <div className="valuation-with-help" key={purpose}>
+            {editor}
+            <TermHelp term={purpose === "vat" ? "vatValuation" : "incomeValuation"} />
+          </div>
         );
       })}
     </div>

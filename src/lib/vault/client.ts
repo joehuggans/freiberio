@@ -293,13 +293,20 @@ export async function workspaceRequest(
         return Response.json({ ok: true });
       }
       const commit: string[] = [];
-      if (url.pathname === "/api/bank" && input.action === "expense") {
+      const external = input.action === "receipt" && input.external;
+      if (url.pathname === "/api/bank" && (input.action === "expense" || external)) {
+        if (external && (options.receipts?.length ?? 0) > 1)
+          throw new Error("Choose one PDF up to 10 MB.");
         input.documents = [];
         const known = [...(original.backup.ledger?.documents ?? [])];
         const signal = operations.signal;
         for (const file of options.receipts ?? []) {
           const bytes = new Uint8Array(await file.arrayBuffer());
+          if (external && file.size > 10485760)
+            throw new Error("Choose one PDF up to 10 MB.");
           const info = await inspect(file.name, bytes);
+          if (external && info.type !== "pdf")
+            throw new Error("Choose one PDF up to 10 MB.");
           let object = known.find((d) => d.digest === info.digest);
           if (!object) {
             stillOpen(original, epoch);
@@ -314,7 +321,8 @@ export async function workspaceRequest(
             commit.push(object.objectId);
             input.documents.push(object);
           }
-          if (!input.expense.documents.includes(object.id))
+          if (external) external.documentId = object.id;
+          else if (!input.expense.documents.includes(object.id))
             input.expense.documents.push(object.id);
         }
       }

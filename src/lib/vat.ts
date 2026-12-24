@@ -12,13 +12,16 @@ export const vatRateOptions = [
   { value: "7", label: "7%" },
   { value: "19", label: "19%" },
 ];
+// Shared by the invoice editor, bank classifications and VAT previews.
+// Keep the historical key compatible with saved drafts and issued invoices.
+export const outsideEuExport = {
+  value: "OUTSIDE_GERMANY",
+  label: "This is an export outside of the EU",
+  help: "For qualifying services to businesses outside the EU. The place of supply must be outside Germany.",
+} as const;
+
 export const vatReasons = [
-  {
-    // Historical key retained so saved draft classifications remain compatible.
-    value: "OUTSIDE_GERMANY",
-    label: "This is an export outside of the EU.",
-    help: "For qualifying services to businesses outside the EU. The place of supply must be outside Germany.",
-  },
+  outsideEuExport,
   {
     value: "REVERSE_CHARGE_EU",
     label: "Reverse charge — EU services",
@@ -51,6 +54,20 @@ export const vatReasons = [
   },
 ] as const;
 export type VatReason = (typeof vatReasons)[number]["value"];
+
+// Older drafts saved the displayed label as the explanation. Keep those
+// defaults out of the custom explanation field and printed invoice notice.
+export function isDefaultVatReasonText(
+  reason: (typeof vatReasons)[number] | undefined,
+  text: string,
+) {
+  return (
+    text === reason?.label ||
+    (reason?.value === outsideEuExport.value &&
+      (text === "This is an export outside of the EU." ||
+        text === "Services taxable outside Germany"))
+  );
+}
 
 // Keep older saved reasons readable/editable without offering uncommon cases on new lines.
 export function vatReasonOptions(currentReason = "") {

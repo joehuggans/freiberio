@@ -28,6 +28,7 @@ import {
   indexLedger,
   evidence,
   receiptOptional,
+  feeStatementIndex,
   newExpense,
   progress,
   type Finance,
@@ -69,6 +70,8 @@ const filters = {
     "Supporting documents",
     "Receipt uploaded",
     "Evidence stored externally",
+    "Linked bank statement",
+    "Fee statement kept separately",
     "Receipt optional",
     "Missing evidence",
     "Missing uploads",
@@ -102,12 +105,14 @@ export function Expenses({
   const b = data.ledger;
   const indexLedgerData = useMemo(() => indexLedger(b), [b]);
   const fees = useMemo(() => conversionFees(data), [data]);
+  const statementFor = useMemo(() => feeStatementIndex(data), [data]);
   const statements = useMemo(() => new Map(data.rows.map((row) => [row.id, row])), [data.rows]);
   const records = useMemo(
     () =>
       b.expenses.map((e) => {
         const d = indexLedgerData.draft(e);
         const p = progress(d.payments, e.total);
+        const statement = statementFor(d);
         const linked = d.payments.flatMap((payment) => payment.links)
           .map((match) => statements.get(match.bankId))
           .filter((row) => row !== undefined);
@@ -121,8 +126,9 @@ export function Expenses({
           e: { ...e, confirmed: currentConfirmation(d) },
           d,
           p,
-          preview: expensePreview(d, fees.get(e.id)),
-          proof: evidence(e),
+          preview: expensePreview(d, fees.get(e.id), statement),
+          proof: evidence(e, statement),
+          optional: receiptOptional(e, statement),
           labels: [
             ...new Set(
               e.items.map((i) => t(expenseCategories[i.category].label)),
@@ -130,7 +136,7 @@ export function Expenses({
           ].join(", "),
         };
       }),
-    [b, t, indexLedgerData, fees, statements],
+    [b, t, indexLedgerData, fees, statements, statementFor],
   );
   function change(p: Partial<typeof initial>) {
     setFilter({ ...filter, ...p });
@@ -139,7 +145,7 @@ export function Expenses({
   }
   const rows = records
     .filter(
-      ({ e, p, proof, labels, supplier, descriptions }) =>
+      ({ e, p, proof, optional, labels, supplier, descriptions }) =>
         (!filter.q ||
           [labels, supplier, e.supplier, e.reference, e.notes, ...descriptions]
             .join(" ")
@@ -157,7 +163,7 @@ export function Expenses({
         (!filter.matching || filter.matching === p.matching) &&
         (!filter.evidence ||
           (filter.evidence === "Missing uploads"
-            ? !e.documents.length && !receiptOptional(e)
+            ? !e.documents.length && !optional
             : filter.evidence === proof)) &&
         (!filter.review || e.confirmed === (filter.review === "Confirmed")),
     )

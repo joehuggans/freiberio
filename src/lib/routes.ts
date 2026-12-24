@@ -12,6 +12,10 @@ export const workspacePaths = {
   backups: "/backups",
 } as const;
 export const taxReviewPath = "/taxes/review";
+export function bankClassificationPath(year?: string | null) {
+  return workspacePaths.bank + "?category=unfinished" +
+    (year && /^\d{4}$/.test(year) ? "&year=" + year : "");
+}
 
 export function taxViewPath(review: boolean, year?: string | null, period?: string | null, allYears = false) {
   const params = new URLSearchParams();
@@ -39,6 +43,7 @@ export function invoicePath(id: string) {
 export function safeReturnPath(value: unknown): string {
   if (typeof value !== "string") return workspacePaths.home;
   if (value === taxReviewPath) return value;
+  if (/^\/bank\?category=unfinished(?:&year=\d{4})?$/.test(value)) return value;
   if (value.startsWith("/taxes?") || value.startsWith(taxReviewPath + "?")) {
     const url = new URL(value, "https://local.invalid");
     const canonical = taxViewPath(url.pathname === taxReviewPath, url.searchParams.get("year"),

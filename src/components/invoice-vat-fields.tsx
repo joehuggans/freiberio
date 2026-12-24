@@ -1,6 +1,7 @@
 "use client";
 import { useLanguage } from "@/components/language-provider";
 import {
+  isDefaultVatReasonText,
   isZeroVat,
   vatRateOptions,
   vatReasons,
@@ -44,11 +45,7 @@ export function InvoiceVatFields({
   const showExplanation =
     explanationRequired ||
     (line.vatReasonText.trim() !== "" &&
-      line.vatReasonText !== reason?.label &&
-      !(
-        line.vatReason === "OUTSIDE_GERMANY" &&
-        line.vatReasonText === "Services taxable outside Germany"
-      ));
+      !isDefaultVatReasonText(reason, line.vatReasonText));
   return (
     <div className="invoice-line-vat">
       <div className="invoice-vat-rate">

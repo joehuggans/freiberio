@@ -12,6 +12,7 @@ import {
   previewImport,
   resolvedImport,
   statementRowSchema,
+  type BankTransaction,
 } from "../bank";
 import {
   expenseSchema,
@@ -30,13 +31,17 @@ import {
   documentSchema,
   draftOf,
   indexLedger,
+  feeStatementIndex,
+  evidence,
   type Draft,
   type BankSaveResult,
   type Ledger,
   type ExpensePayment,
+  type Expense,
 } from "../ledger";
-import { rateSchema, valuationSchema, settlement } from "../exchange";
+import { bankRateMethod, rateSchema, valuationSchema, settlement } from "../exchange";
 import { currencyCodes } from "../billing";
+import { externalInvoiceSchema, externalSale } from "../external-invoice";
 import { finance } from "../ledger-validation";
 import {
   expensePreview,
@@ -154,18 +159,29 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("receipt"),
     bankId: id,
     replacePersonal: id.optional(),
-    invoiceId: z.string(),
+    invoiceId: z.string().optional(),
+    external: externalInvoiceSchema.optional(),
+    documents: z.array(documentSchema).max(1).default([]),
     date: z.iso.date(),
     conversionDate: z.iso.date(),
     source: z.string().trim().min(1).max(250),
     rate: rateSchema,
-    fee: z.int().nonnegative(),
+    rateMethod: bankRateMethod.optional(),
+    fee: z.int().nonnegative().nullable(),
     feeCurrency: z.enum(currencyCodes),
     valuations: z.array(valuationSchema),
     revision,
   }),
   z.strictObject({
     action: z.literal("reviewSale"),
+    oneOff: z.literal(true).optional(),
+    correction: z.strictObject({
+      fee: z.int().nonnegative().nullable(),
+      feeCurrency: z.enum(currencyCodes),
+      rate: rateSchema,
+      rateMethod: bankRateMethod,
+      source: z.string().trim().min(1).max(250),
+    }).optional(),
     payment: z
       .strictObject({
         date: z.iso.date(),
@@ -196,6 +212,23 @@ function archive(b: Ledger, record: string, action: string, before: unknown) {
     at: new Date().toISOString(),
     before: JSON.stringify(before),
   });
+}
+function recordFee(
+  b: Ledger, status: Expense["status"], date: string,
+  terms: { fee: number | null; feeCurrency: ExpensePayment["currency"] },
+  account: string, reference: string,
+) {
+  if (!terms.fee) return null;
+  const fee = newExpense(status, date, terms.fee, terms.feeCurrency);
+  fee.supplier = account;
+  fee.reference = reference;
+  fee.items[0].category = "conversion";
+  fee.items[0].vat = "exempt";
+  b.expenses.push(fee);
+  addPayment(b, fee.id, "expense", {
+    id: uuid(), method: "conversion", date, amount: fee.total, currency: fee.currency, links: [],
+  });
+  return fee.id;
 }
 function addPayment(
   b: Ledger,
@@ -234,8 +267,8 @@ function deleteExpense(b: Ledger, draft: Draft) {
   b.expenses = b.expenses.filter((e) => e.id !== expense.id);
 }
 
-function confirm(d: Draft, feeValue?: number) {
-  const reason = expensePreview(d, feeValue).reasons[0];
+function confirm(d: Draft, feeValue: number | undefined, statement?: BankTransaction) {
+  const reason = expensePreview(d, feeValue, statement).reasons[0];
   if (reason) invalid(reason);
   d.expense.confirmed = true;
   d.expense.rule = rules2026.id;
@@ -517,6 +550,15 @@ function applyChange(
       (c) => c.bankId !== req.bankId,
     );
     if (req.entry) b.classifications.push(req.entry);
+    if (old?.conversionId && old.conversionId !== req.entry?.conversionId) {
+      const feeId = b.conversions.find((c) => c.id === old.conversionId)?.feeExpense;
+      const fee = b.expenses.find((e) => e.id === feeId);
+      if (fee?.confirmed && evidence(fee, feeStatementIndex(finance(data))(draftOf(b, fee))) === "Missing evidence") {
+        archive(b, fee.id, "reopen", fee);
+        fee.confirmed = false;
+        fee.rule = null;
+      }
+    }
     const row = rows.find((r) => r.id === req.bankId);
     const partial =
       row && (bankBalances(b).get(row.id) ?? 0) < -row.amountMinor;
@@ -579,6 +621,11 @@ function applyChange(
       };
     }
     b.matches = b.matches.filter((m) => m.id !== link.id);
+    if (expense.confirmed && evidence(expense, feeStatementIndex(finance(data))(draftOf(b, expense))) === "Missing evidence") {
+      expense.confirmed = false;
+      expense.rule = null;
+      return { ok: true, releasedBank: req.bankId, notice: "Bank link removed. Check the fee evidence again." };
+    }
     return {
       ok: true,
       releasedBank: req.bankId,
@@ -587,14 +634,16 @@ function applyChange(
   }
   if (req.action === "confirm") {
     const index = indexLedger(b);
-    const fees = conversionFees(finance(data));
+    const books = finance(data);
+    const fees = conversionFees(books);
+    const statementFor = feeStatementIndex(books);
     const expenses = new Map(b.expenses.map((e) => [e.id, e]));
     for (const id of new Set(req.ids)) {
       const e = expenses.get(id);
       if (!e || currentConfirmation(index.draft(e)))
         invalid("This transaction changed. Reopen it and try again.", 409);
       const draft = index.draft(e);
-      confirm(draft, fees.get(id));
+      confirm(draft, fees.get(id), statementFor(draft));
       archive(b, id, "confirmed", draft);
     }
   }
@@ -602,7 +651,9 @@ function applyChange(
     const e = req.expense,
       previous = b.expenses.find((x) => x.id === e.id);
     const index = indexLedger(b);
-    const feeValue = conversionFees(finance(data)).get(e.id);
+    const books = finance(data);
+    const feeValue = conversionFees(books).get(e.id);
+    const statement = feeStatementIndex(books)(req);
     const old = previous ? index.draft(previous) : null;
     if (old) {
       if (
@@ -650,9 +701,9 @@ function applyChange(
       (old &&
         currentConfirmation(old) &&
         taxFacts(old) === taxFacts(req) &&
-        !expensePreview(req, feeValue).reasons.length)
+        !expensePreview(req, feeValue, statement).reasons.length)
     )
-      confirm(req, feeValue);
+      confirm(req, feeValue, statement);
     if (e.confirmed)
       archive(b, e.id, "confirmed", {
         expense: e,
@@ -783,8 +834,20 @@ function applyChange(
   }
   if (req.action === "receipt") {
     const f = finance(data);
-    const invoice = f.invoices.find((i) => i.id === req.invoiceId),
-      row = rows.find((r) => r.id === req.bankId);
+    const conversionId = uuid();
+    const row = rows.find((r) => r.id === req.bankId);
+    const external = req.external;
+    if (external) {
+      if (req.invoiceId !== undefined ||
+          req.documents.some((doc) => doc.id !== external.documentId || doc.type !== "pdf"))
+        invalid("Invalid request.");
+      if (f.invoices.some((i) => i.number.trim().toLowerCase() === external.number.toLowerCase()))
+        invalid("This invoice number is already recorded. Check the original payment or match the existing invoice.");
+      b.documents.push(...req.documents);
+    } else if (req.documents.length) invalid("Invalid request.");
+    const invoice = external
+      ? externalSale(conversionId, external)
+      : f.invoices.find((i) => !i.external && i.id === req.invoiceId);
     if (
       !invoice ||
       !row ||
@@ -798,7 +861,7 @@ function applyChange(
       invoice.currency,
       row.currencyCode,
       req.rate,
-      req.fee,
+      req.fee ?? 0,
       req.feeCurrency,
     );
     if (result.net !== row.amountMinor)
@@ -821,49 +884,33 @@ function applyChange(
         },
       ],
     });
-    let feeExpense = null;
-    if (req.fee) {
-      const fee = newExpense(
-        f.status,
-        req.conversionDate,
-        req.fee,
-        req.feeCurrency,
-      );
-      fee.supplier = req.source;
-      fee.reference = invoice.number;
-      fee.items[0].category = "conversion";
-      b.expenses.push(fee);
-      feeExpense = fee.id;
-      addPayment(b, fee.id, "expense", {
-        id: uuid(),
-        method: "conversion",
-        date: req.conversionDate,
-        amount: req.fee,
-        currency: req.feeCurrency,
-        links: [],
-      });
-    }
+    const feeExpense = recordFee(b, f.status, req.conversionDate, req, row.account, invoice.number);
     b.conversions.push({
-      id: uuid(),
+      id: conversionId,
+      ...(external ? { external } : {}),
       paymentId,
       feeExpense,
       confirmed: false,
       vatDate: null,
       date: req.conversionDate,
       rate: req.rate,
+      ...(req.rateMethod && { rateMethod: req.rateMethod }),
       fee: req.fee,
       feeCurrency: req.feeCurrency,
       source: req.source,
       valuations: req.valuations,
     });
-    if (invoice.currency !== row.currencyCode)
+    if (req.fee === null)
+      return { ok: true, notice: "Payment recorded. Check the fee later under Taxes → Tax review." };
+    if (external || invoice.currency !== row.currencyCode)
       return { ok: true, continueBank: row.id, revision: b.revision };
   }
   if (req.action === "reviewSale") {
     const c = b.conversions.find((c) => c.id === req.id);
     if (!c) invalid("Invalid request.");
     const p = b.payments.find((p) => p.id === c.paymentId)!;
-    archive(b, c.id, "reviewSale", { conversion: c, payment: p });
+    const match = b.matches.find((m) => m.paymentId === p.id)!;
+    archive(b, c.id, "reviewSale", { conversion: c, payment: p, match });
     if (req.payment) {
       const { date, conversionDate, source } = req.payment;
       if (conversionDate < date)
@@ -876,6 +923,22 @@ function applyChange(
       c.date = conversionDate;
       c.source = source;
     }
+    if (req.correction) {
+      // Only a pending match with no fee expense can be resolved in place.
+      // Never replace an existing expense, payment, document or transfer.
+      const row = rows.find((r) => r.id === match.bankId)!;
+      if (c.confirmed || c.feeExpense || p.currency === row.currencyCode ||
+          row.fee?.amount || b.classifications.some((a) => a.conversionId === c.id))
+        invalid("Reverse the bank conversion to change this fee or its payment.");
+      const f = finance(data);
+      const target = b.allocations.find((a) => a.paymentId === p.id)!.target;
+      const invoice = f.invoices.find((i) => i.id === target)!;
+      Object.assign(c, req.correction);
+      match.rate = c.rate;
+      c.feeExpense = recordFee(b, f.status, c.date, c, row.account, invoice.number);
+    }
+    if (req.oneOff) c.oneOff = true;
+    else delete c.oneOff;
     c.vatDate = req.vatDate;
     c.confirmed = req.confirmed;
     // A prior review cannot authorise changed dates or valuations.

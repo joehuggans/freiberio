@@ -31,6 +31,7 @@ import { ReceiptFile } from "./receipt-file";
 import { WorkspaceLink } from "./navigation";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
 import type { Actions } from "./finance-controls";
 import type { BankWorkflow } from "./bank-tax";
 
@@ -45,6 +46,7 @@ type State = {
   direct?: Classification;
   sales: InvoicePayment[];
   fee?: Expense;
+  proof: ReadonlyMap<string, ReturnType<typeof evidence>>;
   links: ExpenseLink[];
 };
 function Shortcut({
@@ -84,11 +86,13 @@ function Shortcut({
   );
 }
 function ExpenseEvidence({
+  proof,
   expense,
   data,
   confirmed,
 }: {
   expense: Expense;
+  proof: State["proof"];
   data: Finance;
   confirmed?: boolean;
 }) {
@@ -96,7 +100,7 @@ function ExpenseEvidence({
   return (
     <>
       <small>
-        {t(evidence(expense))}
+        {t(proof.get(expense.id)!)}
         {confirmed !== undefined &&
           " · " + t(confirmed ? "Confirmed" : "Awaiting tax review")}
       </small>
@@ -219,7 +223,7 @@ export function BankRow({
   );
   const invoiceActions = (sale?: InvoicePayment) => (
     <>
-      {sale && (
+      {sale && !sale.invoice.external && (
         <Shortcut
           icon={FileText}
           label={t("View issued invoice")}
@@ -228,7 +232,7 @@ export function BankRow({
       )}
       <Shortcut
         icon={Pencil}
-        label={t("Edit payment details")}
+        label={t(state.review ? "Review for tax" : "Edit payment details")}
         disabled={actions.busy}
         onClick={open({ mode: "sale", paymentId: sale?.payment.id })}
       />
@@ -377,14 +381,14 @@ export function BankRow({
   for (const { invoice, payment } of sales) {
     const section =
       invoice.number + " · " + formatCurrency(payment.amount, payment.currency);
+    if (!invoice.external) items.push({
+      label: t("View issued invoice"),
+      href: invoicePath(invoice.id),
+      section,
+    });
     items.push(
       {
-        label: t("View issued invoice"),
-        href: invoicePath(invoice.id),
-        section,
-      },
-      {
-        label: t("Edit payment details"),
+        label: t(state.review ? "Review for tax" : "Edit payment details"),
         run: open({ mode: "sale", paymentId: payment.id }),
         section,
       },
@@ -576,6 +580,7 @@ export function BankRow({
                         {expense.reference && " · " + expense.reference}
                       </span>
                       <ExpenseEvidence
+                        proof={state.proof}
                         data={data}
                         expense={expense}
                         confirmed={
@@ -599,6 +604,9 @@ export function BankRow({
                     <strong>
                       {invoice.number} · {invoice.client}
                     </strong>
+                    {invoice.external && (
+                      <span>{t("Invoice issued elsewhere")} · {formatDay(invoice.date)}</span>
+                    )}
                     <span>
                       {t("Payment date")} · {formatDay(payment.date)} ·{" "}
                       {formatRate(payment.amount, payment.currency)}
@@ -629,7 +637,7 @@ export function BankRow({
                         {t("Document reference")} · {fee.reference}
                       </span>
                     )}
-                    <ExpenseEvidence data={data} expense={fee} />
+                    <ExpenseEvidence data={data} expense={fee} proof={state.proof} />
                   </div>
                 )}
                 {direct && (
@@ -649,7 +657,7 @@ export function BankRow({
                     )}
                     {direct.vatDate && (
                       <span>
-                        {t("VAT reporting date")} · {formatDay(direct.vatDate)}
+                        {t("VAT reporting period")} · {formatVatPeriod(direct.vatDate, data.vatFrequency, dateLocale)}
                       </span>
                     )}
                     <small>

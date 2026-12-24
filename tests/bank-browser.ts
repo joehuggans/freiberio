@@ -1,4 +1,5 @@
 import { goToSection } from "./workspace-navigation";
+import { checkProjects, addProjectExamples } from "./projects-browser";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
 // isolated Brave contexts. Never reads or changes the owner's workspace.
 import "dotenv/config";
@@ -58,8 +59,11 @@ async function main() {
       ["en", true],
     ] as const;
     const cases =
+      process.env.BANK_TEST_PROJECTS ||
       process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
+      process.env.BANK_TEST_VAT ||
+      process.env.BANK_TEST_INCOME ||
       process.env.BANK_TEST_UX ||
       process.env.BANK_TEST_DRAWERS ||
       process.env.BANK_TEST_SPLITS
@@ -112,6 +116,17 @@ async function main() {
                 : undefined,
             )
           : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      if (process.env.BANK_TEST_PROJECTS) addProjectExamples(backup);
+      if (process.env.BANK_TEST_INCOME && narrow) {
+        const credit = backup.transactions!.find((row) => row.description === "Sale")!;
+        credit.rate = "1.130500";
+        credit.fee = { currency: "EUR", amount: 0 };
+      }
+      if (process.env.BANK_TEST_VAT) {
+        backup.businessProfile!.vatFrequency = narrow
+          ? locale === "de" ? "MONTHLY" : "NOT_SET"
+          : locale === "en" ? "YEARLY" : "QUARTERLY";
+      }
       let stored = await encryptWorkspace(key, backup, meta);
       await context.route("**/api/vault", async (route) => {
         if (route.request().method() === "PUT") {
@@ -126,7 +141,7 @@ async function main() {
           assert.equal(body.expectedRevision, stored.revision);
           assert.doesNotMatch(
             JSON.stringify(body),
-            /Fictional\.pdf|test-mix\.xml|Test-001|Example FX receipt|Mix Office/,
+            /Fictional\.pdf|test-mix\.xml|Test-001|Example FX receipt|Mix Office|EXT-SALE-42|External Example/,
           );
           stored = body.envelope;
           await route.fulfill({ json: { ok: true } });
@@ -197,6 +212,14 @@ async function main() {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         );
+      if (process.env.BANK_TEST_PROJECTS) {
+        await checkProjects(page, locale, narrow, backup);
+        assert.equal(stored.revision, 1);
+        assert.deepEqual(pageErrors, []);
+        console.log("Project filters and review shortcuts passed", locale, narrow ? "mobile" : "desktop");
+        await context.close();
+        continue;
+      }
       if (process.env.BANK_TEST_IMPORTS) {
         await checkImports(page, locale, secret, () =>
           decryptWorkspace(key, stored),
@@ -314,7 +337,11 @@ async function main() {
                 ? "Drawer motion passed"
                 : process.env.BANK_TEST_SPLITS
                   ? "Bank splits passed"
-                  : "Bank shortcuts passed",
+                  : process.env.BANK_TEST_INCOME
+                    ? "Income and external invoices passed"
+                    : process.env.BANK_TEST_VAT
+                    ? "VAT periods passed " + backup.businessProfile!.vatFrequency
+                    : "Bank shortcuts passed",
           locale,
           narrow ? "mobile" : "desktop",
         );
@@ -344,7 +371,10 @@ async function main() {
         await fits();
       };
       await button(t("Import CSV")).waitFor();
-      const notice = page.locator('a[href="/taxes/review"]');
+      const notice = page.locator('a.tax-notice[href="/taxes/review"]');
+      const navCounts = page.locator(".sidebar .nav-count");
+      await page.locator(".bank-empty").waitFor();
+      assert.equal(await navCounts.count(), 0);
       assert.equal(await notice.count(), 0);
       const invoiceNote = page.locator("a.invoice-check");
       await invoiceNote
@@ -403,6 +433,19 @@ async function main() {
       const category = page.getByRole("textbox", {
         name: t("Search all categories"),
       });
+      await categoryTrigger().click();
+      await category.fill(t("Bank fees"));
+      await category.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      const feeVat = page.getByRole("combobox", { name: t("VAT treatment"), exact: true });
+      assert.equal(await feeVat.inputValue(), "exempt");
+      await page.locator(".fee-statement").waitFor();
+      assert.equal(await page.locator(".fee-statement-choice").count(), 0);
+      await feeVat.selectOption("standard");
+      assert.equal(await page.locator(".fee-statement").count(), 0);
+      await feeVat.selectOption("exempt");
+      await page.locator(".fee-statement").waitFor();
+      await fits();
       await page.locator(".receipt-options summary").click();
       await page.getByLabel(t("Document reference")).fill("Test-001");
       await categoryTrigger().click();
@@ -447,7 +490,6 @@ async function main() {
       for (const field of [
         "Supply date",
         "Invoice received",
-        "VAT reporting date",
       ] as const)
         await page.getByLabel(t(field), { exact: true }).fill("2026-12-03");
       await page
@@ -472,37 +514,32 @@ async function main() {
       assert.equal(saved.ledger?.expenses[0].confirmed, true);
       assert.equal(saved.ledger?.expenses[0].items[0].category, "software");
       assert.equal(saved.ledger?.matches[0].amount, 11900);
-      await notice
-        .getByText(t("1 item requires tax review"), { exact: false })
-        .waitFor();
-      assert.equal(await invoiceNote.count(), 0);
-      assert.equal(
-        await page.locator(".tax-field,.tax-card,.bank-tax").count(),
-        0,
-      );
-      await notice.click();
-      await page.waitForURL(origin + "/taxes/review");
+      assert.deepEqual(await navCounts.allTextContents(), ["1"]);
+      await invoiceNote.waitFor();
+      assert.equal(await notice.count(), 0);
+      assert.equal(await page.locator(".tax-field,.tax-card,.bank-tax").count(), 0);
+      await routeTo("/");
+      const home = page.locator(".home-tasks");
+      await home.getByText(t("Classify 1 bank transaction")).waitFor();
+      assert.equal(await home.locator('a[href="/taxes/review"]').count(), 0);
+      await home.getByText(t("Classify 1 bank transaction")).click();
+      await page.locator(".bank-row").filter({ hasText: "Studio" }).waitFor();
+      assert.equal(await page.locator(".bank-row").count(), 1);
+      await routeTo("/taxes");
       const review = page.locator("#review");
-      await review.locator("button").filter({ hasText: "Studio" }).waitFor();
-      assert.ok(
-        await review.evaluate(
-          (el) => el.getBoundingClientRect().top < window.innerHeight,
-        ),
-      );
-      await review.locator("button").filter({ hasText: "Studio" }).click();
-      await page
-        .getByRole("dialog", { name: t("Classify transaction") })
-        .waitFor();
-      await button(t("Cancel")).click();
-      await page.locator("dialog.drawer").waitFor({ state: "detached" });
       const year = page.getByRole("combobox", {
         name: t("Tax year"),
         exact: true,
       });
       const period = page.getByLabel(t("VAT period"), { exact: true });
-      assert.equal(await year.inputValue(), "all");
       const taxTab = (name: "Overview" | "Tax review") =>
         page.locator(".workspace-tabs").getByRole("link", { name: t(name), exact: true });
+      const outstanding = page.locator(".tax-outstanding");
+      await outstanding.getByText(t("Classify 1 bank transaction")).waitFor();
+      assert.equal(await outstanding.locator('a[href^="/taxes/review"]').count(), 0);
+      await taxTab("Tax review").click();
+      await review.getByText(t("No saved records are waiting for tax review.")).waitFor();
+      assert.equal(await review.locator(".tax-review-row").count(), 0);
       await taxTab("Overview").click();
       await period.waitFor();
       assert.equal(await year.inputValue(), "2026");
@@ -624,9 +661,8 @@ async function main() {
         await page.screenshot({
           path: "/tmp/freiberio-expenses-" + locale + ".png",
         });
-      await notice.click();
-      await review.locator("button").filter({ hasText: "Studio" }).waitFor();
-      await routeTo("/expenses");
+      await invoiceNote.waitFor();
+      assert.equal(await notice.count(), 0);
       await page.locator(".expense-counts").waitFor();
       await button(t("New expense")).click();
       await button(t("Add item")).click();
@@ -1022,38 +1058,71 @@ async function main() {
         await shortcut(bankRow(desc), t("Match invoice"));
         await invoice.selectOption(backup.invoices[index].id);
         await field(t("Payment date") + " · GBP").fill("2026-12-05");
-        await field(t("Conversion date")).fill("2026-12-10");
-        await field(t("Rate source")).fill("Example FX receipt " + unit);
-        await field(t("Exchange rate") + " · EUR/GBP").fill("1.16");
+        await selectField(t("Conversion fee")).selectOption("known");
         await selectField(t("Fee currency")).selectOption(unit);
-        await field(t("Fee")).fill(index ? "5.80" : "5");
-        await modal.getByText(money(0), { exact: true }).waitFor();
+        await field(t("Fee amount")).fill(index ? "5.80" : "5");
+        await modal.getByText(t("Calculated rate"), { exact: true }).waitFor();
+        await modal.getByText(t("Advanced conversion settings"), { exact: true }).click();
+        await field(t("Conversion date")).fill("2026-12-10");
+        if (index) {
+          await field(t("Enter the bank’s exchange rate manually")).check();
+          await field(t("Rate source")).fill("Example FX receipt " + unit);
+          await field(t("Exchange rate") + " · EUR/GBP").fill("1.16");
+        }
+        await fits();
         await modal
           .getByRole("button", { name: t("Match invoice"), exact: true })
           .click();
-        await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
+        assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
+        const receipt = (await snapshot()).ledger!.conversions.find((c) => c.feeCurrency === unit && c.fee)!;
+        assert.equal(receipt.rate, "1.16");
+        assert.equal(receipt.rateMethod, index ? "manual" : "calculated");
+        if (index) assert.equal(receipt.source, "Example FX receipt " + unit);
         const earn = modal
           .locator("details")
           .filter({ hasText: t("EÜR valuation") });
         const tax = modal
           .locator("details")
           .filter({ hasText: t("VAT valuation") });
-        await tax.getByRole("button", { name: /BMF/ }).click();
-        await earn.getByLabel(t("Exchange rate"), { exact: true }).fill("1.16");
-        await earn
-          .getByLabel(t("Rate source"), { exact: true })
-          .fill("Fictional 5 Dec");
+        await tax.getByText(t("Suggested using the BMF monthly rate · {month}", {
+          month: locale === "de" ? "Dezember 2026" : "December 2026",
+        })).waitFor();
+        assert.equal(await tax.getAttribute("open"), null);
+        assert.equal(await earn.getAttribute("open"), "");
+        const fxBreakdown = modal.locator(".conversion-breakdown");
+        const receiptRate = earn.getByLabel(t("Exchange rate"), { exact: true });
+        await fxBreakdown.getByText(t("Converted amount before fees")).waitFor();
+        await earn.locator(".rate-equation-line").getByText("1 EUR =").waitFor();
+        await earn.getByRole("button", { name: t("Swap currencies") }).click();
+        await earn.locator(".rate-equation-line").getByText("1 GBP =").waitFor();
+        await receiptRate.fill("1.15");
+        const gain = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange gain") });
+        await gain.getByText("+ " + money(1000)).waitFor();
+        await receiptRate.fill("1.17");
+        const loss = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange loss") });
+        await loss.getByText("− " + money(1000)).waitFor();
+        await earn.getByLabel(t("Rate source"), { exact: true }).fill("Fictional 5 Dec");
+        const checkDifference = modal.getByText(t("Check the exchange gain or loss in the breakdown too."));
+        await checkDifference.waitFor();
+        await receiptRate.fill("1.16");
+        assert.equal(await gain.count(), 0);
+        assert.equal(await loss.count(), 0);
+        assert.equal(await checkDifference.count(), 0);
+        await modal.getByText(t("The client paid {paid}. Your bank shows {received}. Check the VAT period and both valuations above.", { paid: formatRate(100000, "GBP", locale), received: money(115420) })).waitFor();
         assert.equal(await button(t("Complete tax review")).count(), 0);
         await modal.locator('input[type="checkbox"]').check();
         await fits();
         await save(t("Complete tax review"));
-        await shortcut(bankRow(desc), t("Edit payment details"));
+        await shortcut(bankRow(desc), t("Review for tax"));
         await modal
-          .getByRole("button", { name: new RegExp(t("Edit expense")) })
+          .getByRole("button", { name: t("Review fee") })
           .click();
-        await vat.selectOption("zero");
-        await selectField(t("Reason for no VAT")).selectOption("exempt");
-        await external("FX-" + unit);
+        assert.equal(await vat.inputValue(), "exempt");
+        const kept = modal.getByLabel(t("I’ve kept a statement showing this fee"));
+        await kept.waitFor();
+        assert.equal(await kept.isChecked(), false);
+        await kept.check();
+        await fits();
         await save(t("Complete tax review"));
         await bankRow(desc).locator(".bank-party").click();
         await bankRow(desc)
@@ -1066,13 +1135,28 @@ async function main() {
       assert.equal(result.fields.find((f) => f.field === 45)?.amount, 250000);
       assert.equal(result.fields.find((f) => f.field === 183)?.amount, 1160);
       assert.deepEqual((await snapshot()).invoices, backup.invoices);
-      await routeTo("/taxes");
+      await routeTo("/");
+      const n = result.toClassify.length;
+      const m = result.pending.length;
+      assert.ok(n > 0 && m > 0);
+      await home.getByText(t(n === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: n })).waitFor();
+      await home.getByText(t(m === 1 ? "Review 1 record for tax" : "Review {count} records for tax", { count: m })).click();
+      await review.waitFor();
+      assert.equal(await year.inputValue(), "all");
+      assert.equal(await review.locator(".tax-review-row").count(), m);
+      await taxTab("Overview").click();
+      await outstanding.locator('a[href^="/taxes/review"]').waitFor();
       await year.selectOption("2025");
       await page.locator(".tax-card").first().waitFor({ state: "detached" });
+      await outstanding.locator('a[href="/bank?category=unfinished&year=2025"]').click();
+      await page.locator(".bank-row").filter({ hasText: "Prior year" }).waitFor();
+      assert.equal(await page.locator(".bank-row").count(), 1);
+      await routeTo("/taxes");
+      await year.selectOption("2025");
       await taxTab("Tax review").click();
-      await review.getByText("Prior year").waitFor();
+      await review.waitFor();
       assert.equal(await year.inputValue(), "2025");
-      assert.equal(await review.locator(".tax-review-row").count(), 1);
+      assert.equal(await review.locator(".tax-review-row").count(), 0);
       await year.selectOption("2026");
       await taxTab("Overview").click();
       await period.selectOption("Q4");
@@ -1119,7 +1203,7 @@ async function main() {
         .locator(".tax-review-row")
         .filter({ hasText: backup.invoices[2].issued!.number });
       await unconfirmed.click();
-      await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
+      assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
       await save(t("Complete tax review"));
       await unconfirmed.waitFor({ state: "hidden" });
       await taxTab("Overview").click();

@@ -282,7 +282,7 @@ export function ReverseSale({
     invoice.currency,
     row.currencyCode,
     c.rate,
-    c.fee,
+    c.fee ?? 0,
     c.feeCurrency,
   );
   return (
@@ -296,7 +296,8 @@ export function ReverseSale({
         </span>
         <strong>{amount}</strong>
       </div>
-      {cross && (
+      {c.fee === null && <span>{t("Fee unknown")}</span>}
+      {cross && c.fee !== null && (
         <>
           <div className="finance-total">
             <span>
@@ -326,14 +327,16 @@ export function ReverseSale({
           </div>
         </>
       )}
-      {c.fee > 0 && (
+      {c.fee !== null && c.fee > 0 && (
         <div className="finance-total">
           <span>{t("Fee")}</span>
           <strong>{formatRate(c.fee, c.feeCurrency)}</strong>
         </div>
       )}
       <div>
-        {cancelled
+        {invoice.external
+          ? t("This removes the external invoice from this payment. The original invoice remains with its issuer. Uploaded files stay in your encrypted records.")
+          : cancelled
           ? t(
               "The invoice stays cancelled. The credit to resolve decreases by {amount}.",
               { amount },
@@ -342,7 +345,7 @@ export function ReverseSale({
               "The issued invoice stays unchanged. {amount} becomes outstanding again.",
               { amount },
             )}
-        {c.fee > 0 && <p>{t("The linked fee will also be removed.")}</p>}
+        {c.fee !== null && c.fee > 0 && <p>{t("The linked fee will also be removed.")}</p>}
         {(cross || related.size > 0) && (
           <p>
             {t(
@@ -377,7 +380,7 @@ export function ReverseSale({
             })
           }
         >
-          {t(c.fee > 0 ? "Reverse payment and linked fee" : "Unlink payment")}
+          {t(c.fee ? "Reverse payment and linked fee" : "Unlink payment")}
         </button>
       </DrawerActions>
     </section>

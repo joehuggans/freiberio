@@ -209,6 +209,7 @@ export function ClientForm({
 }
 export function ProjectForm({
   project,
+  defaultClient,
   clients,
   defaultHourlyRateMinor,
   defaultCurrencyCode,
@@ -217,6 +218,7 @@ export function ProjectForm({
   busy,
 }: {
   project?: Project;
+  defaultClient?: Client;
   clients: Client[];
   defaultHourlyRateMinor: number | null;
   defaultCurrencyCode: CurrencyCode;
@@ -225,17 +227,11 @@ export function ProjectForm({
   busy: boolean;
 }) {
   const { t, formatRate, currencyOptions } = useLanguage();
-  const [currency, setCurrency] = useState<CurrencyCode>(
-    project?.currencyCode || defaultCurrencyCode,
-  );
-  const [rate, setRate] = useState(
-    rateInput(
-      project?.hourlyRateMinor,
-      project?.currencyCode || defaultCurrencyCode,
-    ),
-  );
+  const initialCurrency = project?.currencyCode ?? defaultClient?.billingCurrency ?? defaultCurrencyCode;
+  const [currency, setCurrency] = useState<CurrencyCode>(initialCurrency);
+  const [rate, setRate] = useState(rateInput(project?.hourlyRateMinor, initialCurrency));
   const [currencyChanged, setCurrencyChanged] = useState(false);
-  const [clientId, setClientId] = useState(project?.clientId || "");
+  const [clientId, setClientId] = useState(project?.clientId ?? defaultClient?.id ?? "");
   const selectedClient = clients.find((client) => client.id === clientId);
   const inheritedRate = effectiveRate(currency, {
     client: selectedClient

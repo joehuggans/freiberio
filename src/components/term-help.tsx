@@ -6,6 +6,26 @@ import type { Message } from "@/lib/i18n";
 import { useLanguage } from "./language-provider";
 
 const definitions = {
+  vatExpense: [
+    "VAT reporting period",
+    "This is the return in which the purchase appears. For ordinary input VAT, Freiberio uses the later of the supply date and the day you received the invoice. Reverse charge has its own timing rules. If you already filed for that period, check whether you need to correct the return.",
+  ],
+  serviceDate: [
+    "Service completion date",
+    "Use the date you finished the work. For a service period, use its last day. For example, if you invoice in April for all of March, enter 31 March. Freiberio uses this date to suggest the VAT reporting period.",
+  ],
+  vatIncome: [
+    "VAT reporting period",
+    "This is the return in which the sale appears. Freiberio suggests the service date for a matched invoice and the transaction date for other income. Check which applies to your VAT accounting method. If you already filed for that period, check whether you need to correct the return.",
+  ],
+  vatValuation: [
+    "VAT valuation",
+    "This is the sale amount for your VAT return, excluding VAT. You may need to report the sale even when no VAT is due. Freiberio suggests the monthly rate from Germany’s finance ministry (BMF), which can differ from your bank’s rate.",
+  ],
+  incomeValuation: [
+    "EÜR valuation",
+    "To calculate profit, Freiberio uses the euro value of the payment when you first had access to it. For a same-day conversion, the suggested value equals the bank credit plus any fee. The fee counts as a separate expense.",
+  ],
   expense: [
     "Expense",
     "A purchase you record in Freiberio with its supplier, cost, category, tax details and supporting documents. The payments you record determine whether it is unpaid, partially paid or paid.",
@@ -28,7 +48,7 @@ const definitions = {
   ],
   review: [
     "Tax review",
-    "You check how a record affects your tax preview. Saving a classification can leave this step open. Completing the review includes eligible amounts in the preview without filing a return.",
+    "Tax review lists saved records that still need checking. Classify new transactions in Bank first. Completing a review adds eligible amounts to your tax preview without filing a return.",
   ],
   matching: [
     "Matching status",

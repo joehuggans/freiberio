@@ -49,6 +49,28 @@ export function euros(amount: number, v: Valuation) {
     v.direction === "unitsPerEur",
   );
 }
+// Comparison only. Never feed a rounded reciprocal back into euros() or
+// persist it in place of the documented quotation.
+export function unitsForOneEuro(v: Valuation, locale: string) {
+  const quote = Number(v.rate);
+  const units = v.direction === "unitsPerEur" ? quote : 1 / quote;
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: 7 }).format(units);
+}
+
+// Switching the displayed currencies is a view preference. Preserve every
+// digit of a quoted rate, including trailing zeros. Only an edit replaces it.
+export function valuationRateInput(
+  value: Valuation | undefined, direction: Valuation["direction"], locale: string,
+) {
+  if (!value?.rate) return "";
+  if (value.direction === direction)
+    return locale.startsWith("de") ? value.rate.replace(".", ",") : value.rate;
+  if (!rateSchema.safeParse(value.rate).success) return "";
+  return new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 7, useGrouping: false,
+  }).format(1 / Number(value.rate));
+}
+
 export function settlement(
   gross: number,
   source: CurrencyCode,
@@ -71,9 +93,68 @@ export function settlement(
   if (net <= 0) throw new Error("Check the amount and rate.");
   return { before, net, fee: before - net };
 }
+
+export const bankRateMethod = z.enum(["statement", "calculated", "manual", "net"]);
+
+// The credited amount is net. A fee in the original currency reduces the
+// principal, while a fee in the receiving currency reduces the proceeds.
+// Keep all 12 available decimals and check that settlement rounds back exactly.
+export function rateFromAmounts(
+  gross: number,
+  source: CurrencyCode,
+  received: number,
+  target: CurrencyCode,
+  fee: number,
+  feeCurrency: CurrencyCode,
+): string | null {
+  if (
+    source === target || ![gross, received, fee].every(Number.isSafeInteger) ||
+    gross <= 0 || received <= 0 || fee < 0 ||
+    (feeCurrency !== source && feeCurrency !== target)
+  ) return null;
+  const principal = BigInt(gross) - (feeCurrency === source ? BigInt(fee) : 0n);
+  if (principal <= 0n) return null;
+  const proceeds = BigInt(received) + (feeCurrency === target ? BigInt(fee) : 0n);
+  const numerator = proceeds * 10n ** BigInt(currencyDigits(source) + 12);
+  const denominator = principal * 10n ** BigInt(currencyDigits(target));
+  const digits = ((numerator + denominator / 2n) / denominator).toString().padStart(13, "0");
+  const rate = (digits.slice(0, -12) + "." + digits.slice(-12)).replace(/\.?0+$/, "");
+  if (!rateSchema.safeParse(rate).success) return null;
+  try {
+    return settlement(gross, source, target, rate, fee, feeCurrency).net === received
+      ? rate : null;
+  } catch {
+    return null;
+  }
+}
+
 export const bmfSource =
   "https://www.bundesfinanzministerium.de/Datenportal/Daten/offene-daten/steuern-zoelle/umsatzsteuer-umrechnungskurse/datensaetze/uu-kurse-2026-csv.csv?__blob=publicationFile";
 export type Rates = Record<string, string>;
+// These are review suggestions only. A saved valuation takes precedence.
+// The settlement rate values the full GBP receipt *before* any fee. It is
+// not evidence of the receipt-day value if funds were converted later.
+export function suggestedSaleRates(
+  rates: Rates, vatDay: string, paid: string, converted: string,
+  rate: string, source: string,
+): Valuation[] {
+  const values: Valuation[] = [];
+  const month = vatDay.slice(0, 7);
+  const official = rates[month + "-GBP"];
+  if (vatDay && rateSchema.safeParse(official).success)
+    values.push({
+      purpose: "vat", currency: "GBP", date: vatDay, rate: official,
+      direction: "unitsPerEur", source: "BMF " + month,
+    });
+  if (paid && paid === converted && source.trim() && source.length <= 240 &&
+      rateSchema.safeParse(rate).success)
+    values.push({
+      purpose: "income", currency: "GBP", date: paid, rate,
+      direction: "eurPerUnit", source,
+    });
+  return values;
+}
+
 export function readBmf(text: string): Rates {
   const [title, header, ...rows] = text.trim().split(/\r?\n/);
   const months =
