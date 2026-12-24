@@ -6,6 +6,7 @@ import {
   rentEuerYear,
   yearEndConversionFee,
   expensePreview,
+  inputVatApplies,
   suggestedExpenseVatDate,
   impact,
   currentConfirmation,
@@ -37,6 +38,8 @@ import { type CurrencyCode, vatStatusOptions } from "@/lib/billing";
 import { type BankTransaction } from "@/lib/bank";
 import { ReceiptFile } from "./receipt-file";
 import { PurchaseVat } from "./purchase-vat";
+import { AdvancedPurchase, PurchaseSettings, ItemDeductions } from "./expense-settings";
+import { category2026 } from "@/lib/rules-2026";
 import { inspect } from "@/lib/vault/receipts";
 import { CategoryPicker } from "./category-picker";
 import { Dialog, revealField } from "./dialog";
@@ -112,7 +115,6 @@ export function ExpenseEditor({
     formatRate,
     formatCurrency,
     errorText,
-    currencyOptions,
     number,
   } = useLanguage();
   const [startingDraft] = useState(() => {
@@ -167,9 +169,11 @@ export function ExpenseEditor({
   const confirmed = !!saved && currentConfirmation(saved);
   const [invalidAmounts, setInvalidAmounts] = useState(0);
   const allocations = useMemo(() => expenseAllocations(data, d), [data, d]);
-  const hasInputSetting = (item: Item) =>
-    e.status === "REGULAR" &&
-    (isReverse(item.vat) || item.vat === "standard" || item.vat === "reduced");
+  const hasInputSetting = (item: Item) => inputVatApplies(item, e.status);
+  const linkedRows = Array.from(allocations.allocated.keys(), (id) => allocations.rows.get(id));
+  const matchingCurrency = linkedRows.length > 0 && linkedRows.every((row) =>
+    row && row.currencyCode === e.currency && (!row.original || row.original.currency === e.currency),
+  );
   const simpleBankRent =
     e.items.every((item) => item.category === "homeRent" && item.deduction === 10000) &&
     e.currency === "EUR" &&
@@ -543,17 +547,28 @@ export function ExpenseEditor({
           ? ".purchase-supplier"
           : ".item-amounts input";
       case "Choose a VAT treatment for each item.":
-        return '[data-vat="pending"] select';
+        return '[data-vat="pending"] .purchase-vat-reason' +
+          ', [data-vat="pending"]:not(:has(.purchase-vat-reason)) .purchase-vat-choice';
+      case "Check the reason for no VAT. Freiberio can’t complete tax review for imports or other special cases.":
+        return '[data-vat="import"] .purchase-vat-reason';
+      case "Check the foreign VAT on the invoice. Freiberio can’t include purchases with foreign VAT in the tax preview.":
+        return '[data-vat="foreign"] .purchase-vat-choice';
+      case "Check the reverse charge treatment. Freiberio can’t include domestic reverse charge purchases in the tax preview.":
+        return '[data-vat="domestic"] .purchase-vat-reason';
       case "Enter the rent period and due date to determine the EÜR year.":
         return ".rent-period-fields input[data-missing=true]";
       case "Enter the business-use percentage of your rent.":
         return ".rent-share-missing input";
       case "Check your VAT status.":
-        return ".finance-advanced select";
+        return ".purchase-status";
       case "Check partial input VAT entitlement.":
-        return ".finance-advanced input";
-      case "Check the category and business share. Restricted deductions and review categories require separate reporting.":
-        return ".category-trigger";
+        return '.vat-limit[data-partial="true"] input';
+      case "Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.":
+        return '.income-limit[data-limited="true"] input';
+      case "Enter the share you use for work. If the purchase is entirely private, classify it as personal in Bank.":
+        return '.missing-business-share input';
+      case "Check the expense category. Freiberio can’t include this category in the tax preview.":
+        return '[data-review-category="true"] .category-trigger';
       case "Check the document, supply date, receipt date and VAT period.":
         return ".tax-dates input[type=date]:not(:disabled), .tax-dates .invoice-verified";
       case "Check the VAT reporting period.":
@@ -799,6 +814,7 @@ export function ExpenseEditor({
                       split ? "finance-item purchase-item" : "purchase-item"
                     }
                     data-vat={item.vat}
+                    data-review-category={category2026[item.category] === "review"}
                     key={item.id}
                   >
                     {split && (
@@ -904,15 +920,27 @@ export function ExpenseEditor({
                           />
                         </div>
                       ) : (
-                        <Money
-                          label={t("Professional use") + " %"}
-                          currency="EUR"
-                          percent
-                          value={item.business}
-                          set={(business) => edit(item, { business })}
-                        />
+                        <div className={item.business ? undefined : "missing-business-share"}>
+                          <Money
+                            label={t("Professional use") + " %"}
+                            currency="EUR"
+                            percent
+                            describedBy={formId + "-business-" + item.id}
+                            value={item.business}
+                            set={(business) => edit(item, { business })}
+                          />
+                        </div>
                       )}
                     </div>
+                    {!homeRent && (
+                      <small className="item-breakdown" id={formId + "-business-" + item.id}>
+                        {item.business === 10000 || !v.gross
+                          ? t("Enter the share you use for work. Freiberio excludes the rest.")
+                          : t("Business {business} · Private {private}", {
+                              business: m(v.business), private: m(v.private),
+                            })}
+                      </small>
+                    )}
                     {homeRent && (
                       <div className="rent-period-fields finance-stack">
                         <div className="finance-grid">
@@ -956,11 +984,6 @@ export function ExpenseEditor({
                         {t("Net")} {m(v.net)} · {t("VAT")} {m(v.vat)}
                         {(!inclusive || split) &&
                           " · " + t("Gross") + " " + m(v.gross)}
-                        {item.business !== 10000 &&
-                          " · " +
-                            t("Professional amount") +
-                            " " +
-                            m(v.business)}
                         {v.reverse > 0 &&
                           " · " + t("Reverse charge VAT") + " " + m(v.reverse)}
                       </small>
@@ -1324,22 +1347,14 @@ export function ExpenseEditor({
                     )}
                   </label>
                   <small>
-                    {t(
-                      "Check the VAT status and entitlement in advanced settings.",
-                    )}{" "}
-                    {t(
-                      vatStatusOptions.find((v) => v.value === e.status)!.label,
-                    )}
-                    {e.status === "REGULAR" &&
-                      e.items.map((item, k) =>
-                        (isReverse(item.vat) || preview.items[k].input > 0) && (
-                          <span key={item.id}>
-                            {" · "}
-                            {split && t("Item") + " " + (k + 1) + " "}
-                            {number(item.input / 100)}%
-                          </span>
-                        ),
-                      )}
+                    {t("Your VAT status at purchase")} · {t(vatStatusOptions.find((v) => v.value === e.status)!.label)}
+                    {e.items.map((item, k) => hasInputSetting(item) && (
+                      <span key={item.id}>
+                        {" · "}
+                        {split && t("Item") + " " + (k + 1) + " "}
+                        {t("Input VAT entitlement")} {number(item.input / 100)}%
+                      </span>
+                    ))}
                   </small>
                   {confirmed && (
                     <small>
@@ -1370,10 +1385,10 @@ export function ExpenseEditor({
               </label>
             </details>
             {!simpleBankRent && (
-              <details
-                className="finance-advanced"
-                open={
+              <AdvancedPurchase
+                attention={
                   e.currency !== "EUR" ||
+                  e.status !== data.status ||
                   !["REGULAR", "SMALL_BUSINESS"].includes(e.status) ||
                   e.items.some(
                     (i) =>
@@ -1386,76 +1401,20 @@ export function ExpenseEditor({
                 <summary>
                   {t("Advanced settings")} · {e.currency} ·{" "}
                   {t(vatStatusOptions.find((v) => v.value === e.status)!.label)}
-                  {e.items.map((item, k) =>
-                    item.deduction !== 10000 || (hasInputSetting(item) && item.input !== 10000) ? (
-                      <span key={k}>
-                        {" "}
-                        · {t("Income tax deductibility")}{" "}
-                        {number(item.deduction / 100)}%
-                        {hasInputSetting(item) && (
-                          <> · {t("Input VAT entitlement")} {number(item.input / 100)}%</>
-                        )}
-                      </span>
-                    ) : null,
-                  )}
+                  {e.items.some((i) => i.deduction !== 10000 || (hasInputSetting(i) && i.input !== 10000)) &&
+                    <> · {t("Adjusted deductions")}</>}
                 </summary>
-                <div className="finance-grid">
-                  <label>
-                    {t("VAT status at purchase")}
-                    <select
-                      value={e.status}
-                      onChange={(ev) =>
-                        patch({ status: ev.target.value as Expense["status"] })
-                      }
-                    >
-                      {vatStatusOptions.map((v) => (
-                        <option value={v.value} key={v.value}>
-                          {t(v.label)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    {t("Currency")}
-                    <select
-                      disabled={fee}
-                      value={e.currency}
-                      onChange={(ev) =>
-                        switchCurrency(ev.target.value as CurrencyCode)
-                      }
-                    >
-                      {currencyOptions.map((v) => (
-                        <option key={v.value} value={v.value}>
-                          {v.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                </div>
-                {e.items.map((item, k) => (
-                  <div className="finance-grid" key={item.id}>
-                    {e.items.length > 1 && (
-                      <strong>
-                        {t("Item")} {k + 1}
-                      </strong>
-                    )}
-                    <Money
-                      label={t("Income tax deductibility") + " %"}
-                      currency="EUR"
-                      percent
-                      value={item.deduction}
-                      set={(deduction) => edit(item, { deduction })}
-                    />
-                    {hasInputSetting(item) && (
-                        <Money
-                          label={t("Input VAT entitlement") + " %"}
-                          currency="EUR"
-                          percent
-                          value={item.input}
-                          set={(input) => edit(item, { input })}
-                        />
-                      )}
-                  </div>
+                <PurchaseSettings
+                  expense={e}
+                  current={data.status}
+                  matchingCurrency={matchingCurrency}
+                  fee={fee}
+                  changeStatus={(status) => patch({ status })}
+                  changeCurrency={switchCurrency}
+                />
+                {e.items.map((item, index) => (
+                  <ItemDeductions key={item.id} expense={e} item={item}
+                    index={index} amounts={preview.items[index]} edit={edit} />
                 ))}
                 {fee && (
                   <small>
@@ -1474,7 +1433,7 @@ export function ExpenseEditor({
                     set={(valuations) => patch({ valuations })}
                   />
                 )}
-              </details>
+              </AdvancedPurchase>
             )}
             <details className="tax-impact">
               <summary>{t("Tax impact")}</summary>

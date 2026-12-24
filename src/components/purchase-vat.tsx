@@ -39,6 +39,7 @@ export function PurchaseVat({
       <label>
         {t("VAT treatment")}
         <select
+          className="purchase-vat-choice"
           value={noVat ? "exempt" : group}
           onChange={(ev) => {
             if (fee && ev.target.value === "exempt") {
@@ -65,6 +66,7 @@ export function PurchaseVat({
             group === "zero" ? "Reason for no VAT" : "Reverse charge treatment",
           )}
           <select
+            className="purchase-vat-reason"
             value={item.vat}
             onChange={(ev) => set(ev.target.value as Item["vat"])}
           >
@@ -80,13 +82,17 @@ export function PurchaseVat({
       {(reasons || group === "foreign") && (
         <small className="vat-guidance">
           {t(
-            item.vat === "small"
-              ? vatReasons.find((r) => r.value === "SMALL_BUSINESS")!.help
-              : group === "zero"
-                ? "Use the supplier’s reason. A bill without VAT may still require reverse charge."
-                : group === "reverse"
-                  ? "You account for German VAT. Select where the supplier is established."
-                  : "Foreign VAT cannot be claimed as German input VAT here.",
+            item.vat === "import"
+              ? item.category === "membership"
+                ? "Check whether the receipt shows membership dues, a donation or payment for a service. A foreign association alone doesn’t make this an import."
+                : "A supplier outside the EU alone doesn’t make this an import. For services, check whether reverse charge applies."
+              : item.vat === "small"
+                ? vatReasons.find((r) => r.value === "SMALL_BUSINESS")!.help
+                : group === "zero"
+                  ? "Use the supplier’s reason. A bill without VAT may still require reverse charge."
+                  : group === "reverse"
+                    ? "You account for German VAT. Select where the supplier is established."
+                    : "Foreign VAT cannot be claimed as German input VAT here.",
           )}
         </small>
       )}

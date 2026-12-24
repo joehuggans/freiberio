@@ -208,6 +208,7 @@ export function Money({
   set,
   optional,
   onValidityChange,
+  describedBy,
   disabled,
   percent = false,
   positive = false,
@@ -216,6 +217,7 @@ export function Money({
   label: string;
   currency: CurrencyCode;
   onValidityChange?: (valid: boolean) => void;
+  describedBy?: string;
   disabled?: boolean;
   percent?: boolean;
   positive?: boolean;
@@ -289,7 +291,7 @@ export function Money({
         }
         aria-label={label}
         aria-invalid={!valid}
-        aria-describedby={valid ? undefined : hintId}
+        aria-describedby={valid ? describedBy : hintId}
         ref={(input) => {
           input?.setCustomValidity(hint);
         }}

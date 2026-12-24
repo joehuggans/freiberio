@@ -28,6 +28,10 @@ export const supported = (date: string) =>
 export function isReverse(v: Item["vat"]) {
   return v === "eu" || v === "outside" || v === "domestic";
 }
+export function inputVatApplies(item: Item, status: Expense["status"]) {
+  return status === "REGULAR" &&
+    (isReverse(item.vat) || item.vat === "standard" || item.vat === "reduced");
+}
 export function impact(i: Item, status: Expense["status"]) {
   const rate =
     i.vat === "standard"
@@ -42,7 +46,7 @@ export function impact(i: Item, status: Expense["status"]) {
   const business = ratio(gross, i.business, 10000);
   const reverse = isReverse(i.vat) ? ratio(gross, rules.standard, 10000) : 0;
   const input =
-    status === "REGULAR" && i.vat !== "foreign"
+    inputVatApplies(i, status)
       ? ratio(vat + reverse, i.business * i.input, 100000000)
       : 0;
   const cost = business - (reverse ? 0 : input);
@@ -348,10 +352,12 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
     if (i.vat === "foreign" && !i.foreignRate)
       add("Enter the foreign VAT rate to save this purchase.");
     if (i.vat === "pending") add("Choose a VAT treatment for each item.");
-    if (i.vat === "import" || i.vat === "foreign" || i.vat === "domestic")
-      add(
-        "Import, foreign VAT and domestic reverse charge purchases require separate reporting.",
-      );
+    if (i.vat === "import")
+      add("Check the reason for no VAT. Freiberio can’t complete tax review for imports or other special cases.");
+    if (i.vat === "foreign")
+      add("Check the foreign VAT on the invoice. Freiberio can’t include purchases with foreign VAT in the tax preview.");
+    if (i.vat === "domestic")
+      add("Check the reverse charge treatment. Freiberio can’t include domestic reverse charge purchases in the tax preview.");
     if (i.category === "homeRent") {
       for (const payment of payments) {
         const year = rentEuerYear(i, payment.date);
@@ -361,13 +367,15 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
     }
     if (i.category === "homeRent" && !i.business)
       add("Enter the business-use percentage of your rent.");
-    if (i.deduction !== 10000 || (!i.business && i.category !== "homeRent") || line === "review")
-      add(
-        "Check the category and business share. Restricted deductions and review categories require separate reporting.",
-      );
+    if (i.deduction !== 10000)
+      add("Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.");
+    if (!i.business && i.category !== "homeRent")
+      add("Enter the share you use for work. If the purchase is entirely private, classify it as personal in Bank.");
+    if (line === "review")
+      add("Check the expense category. Freiberio can’t include this category in the tax preview.");
     if (
       (v.vat || rc) &&
-      e.status === "REGULAR" &&
+      inputVatApplies(i, e.status) &&
       i.input !== 0 &&
       i.input !== 10000
     )

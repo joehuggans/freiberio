@@ -3800,6 +3800,13 @@ button.unlock-link {
 .expense-upload.dragging {background:var(--accent);color:var(--accent-ink);}
 .receipt-preview {max-width:100%;margin:auto;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;}
 .finance-advanced .finance-grid {margin-block:12px;}
+.purchase-settings,.item-deductions {display:grid;min-width:0;gap:6px;margin-block:10px;font-size:.875rem;}
+.item-deductions {border-top:1px solid var(--line);padding-top:10px;}
+.finance-advanced :is(.purchase-settings,.item-deductions) .finance-grid {margin:0;}
+.purchase-settings .expense-link,.item-deductions .expense-link {min-height:32px;font-size:.84rem;}
+.purchase-settings small,.item-deductions small {font-size:.82rem;}
+.purchase-settings .finance-total,.item-deductions .finance-total {gap:3px 12px;}
+.item-deductions .finance-grid > div {min-width:0;}
 .payment-conversion {display:grid;gap:8px;min-width:0;}
 .conversion-choice {grid-column:1/-1;}
 .payment-details > .finance-info {margin-top:10px;}

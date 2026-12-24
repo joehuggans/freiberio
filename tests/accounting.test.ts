@@ -130,6 +130,50 @@ test("2026 category coverage, mixed rates and professional share", () => {
   );
   assert.equal(impact(d.expense.items[0], "SMALL_BUSINESS").input, 0);
 });
+test("professional use excludes private spending before any extra deduction limit", () => {
+  const d = example();
+  const item = d.expense.items[0];
+  item.business = 6000;
+  let p = expensePreview(d);
+  assert.equal(p.items[0].business, 7140);
+  assert.equal(p.items[0].input, 1140);
+  assert.equal(p.items[0].deductible, 6000);
+  assert.deepEqual(p.reasons, []);
+  item.deduction = 5000;
+  p = expensePreview(d);
+  assert.equal(p.items[0].deductible, 3000);
+  assert.equal(p.items[0].input, 1140);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /income tax deduction limit/);
+  assert.deepEqual(p.entries, []);
+});
+
+test("a January membership with import treatment points to VAT, not the year-end rule", () => {
+  const d = example();
+  d.expense.date = d.payments[0].date = "2026-01-21";
+  const item = d.expense.items[0];
+  item.category = "membership";
+  item.vat = "import";
+  let p = expensePreview(d);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /reason for no VAT/);
+  assert.deepEqual(p.entries, []);
+  assert.throws(() => writeData(start(), "/api/bank", save(d)));
+  item.input = 5000;
+  item.vat = "foreign";
+  item.foreignRate = 2000;
+  p = expensePreview(d);
+  assert.equal(p.reasons.length, 1);
+  assert.match(p.reasons[0], /foreign VAT/);
+  item.vat = "exempt";
+  assert.deepEqual(expensePreview(d).reasons, []);
+  item.vat = "standard";
+  assert.ok(expensePreview(d).reasons.includes("Check partial input VAT entitlement."));
+  d.expense.status = "SMALL_BUSINESS";
+  assert.deepEqual(expensePreview(d).reasons, []);
+  assert.equal(item.input, 5000);
+});
+
 test("home office rent preserves the gross payment and posts only the entered share", () => {
   const d = example();
   d.expense.external = false;

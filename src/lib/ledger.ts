@@ -32,7 +32,7 @@ export const purchaseVat = {
   eu: "EU service · reverse charge",
   outside: "Non-EU service · reverse charge",
   domestic: "Domestic reverse charge · § 13b",
-  import: "Non-EU goods or other purchase",
+  import: "Import of goods or other special case",
   foreign: "Foreign VAT",
 } as const satisfies Record<string, Message>;
 export const directTypes = {

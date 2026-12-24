@@ -92,7 +92,7 @@ export async function captureUX(
     await drawer.getByRole("button", { name: t("Change payment"), exact: true }).click();
     await drawer.locator(".bank-allocation").waitFor();
     await drawer.locator(".finance-advanced:not([open]) summary").click();
-    await drawer.locator(".finance-advanced input").last().focus();
+    await drawer.locator(".finance-advanced .purchase-status").focus();
     await page.keyboard.press("Shift+Tab");
     await page.mouse.move(10, 300);
     await page.mouse.wheel(0, 600);
