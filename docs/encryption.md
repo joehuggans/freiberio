@@ -1,6 +1,6 @@
 # Browser encryption
 
-Freiberio now requires encryption setup before opening any workspace view. This is an early-development implementation, not an independently audited security product. The README release warning still applies.
+Freiberio requires encryption setup before opening any workspace view. The design still needs [independent review and recovery testing](development-backlog.md#release-plan). Follow the [development warning](../README.md).
 
 ## What the server can see
 
@@ -47,7 +47,7 @@ Old database pages, binary logs and backups may contain plaintext. Handle their 
 - Server envelope: strict `freiberio-encrypted-workspace`, version `1`, with the above public metadata, salt, nonce and ciphertext. Unknown fields/versions are rejected. There is no server key escrow or server-side decryption path.
 - Remembered device key: AES-256-GCM over the random recovery secret, using a PBKDF2-HMAC-SHA-256 key with 600,000 iterations, random 16-byte salt and random 12-byte nonce. The authenticated context includes account, workspace and key ID. Wrapped data alone is stored in browser localStorage. The passphrase is never stored. This uses native Web Crypto to avoid shipping a separate cryptographic implementation; it is not memory-hard Argon2id. A weak passphrase can be attacked offline if the wrapped key is stolen.
 
-AES-256 is the symmetric choice for resistance to known quantum attacks; no public-key exchange is needed for this personal vault. This is not a claim that the whole application, user passphrases or browser delivery are “quantum-proof.” See [NIST's discussion of AES and Grover's algorithm](https://csrc.nist.gov/Projects/Post-Quantum-Cryptography/faqs) and [OWASP's password-derived key work factors](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Future sharing or public-key encrypted ingestion needs its own post-quantum protocol review.
+For background on the device passphrase work factor, see [OWASP's password storage guidance](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). Any future sharing or public-key ingestion design needs a separate security review.
 
 ## Architecture and limits
 
@@ -55,7 +55,9 @@ AES-256 is the symmetric choice for resistance to known quantum attacks; no publ
 
 `GET /api/vault` authenticates and returns only the current account's envelope. `PUT /api/vault` checks authentication, exact origin, bounded streaming body size, strict envelope shape, workspace binding and expected revision. A conditional database update admits only one competing save; conflicts return 409 rather than silently merging or overwriting another device. Normal writes cannot change key ID. Explicit lost-key recovery can replace it after account authentication; as with deletion, someone controlling the account can destroy access but cannot decrypt the prior vault without its key.
 
-The plaintext snapshot limit is 64 MiB with at most 100,000 records in each top-level collection; encrypted request bodies are bounded to 90 MiB. Full snapshots are downloaded and encrypted for updates. This is appropriate for the current small workspace but is not a scalable streaming banking ledger. Large histories and frequent concurrent edits will need versioned encrypted chunks or records. No offline write queue or automatic conflict merge is implemented. Editing requires a successful server save. Future fields must explicitly evolve the snapshot/backup format; never silently omit them.
+The plaintext snapshot limit is 64 MiB with at most 100,000 records in each top-level collection. Encrypted request bodies are bounded to 90 MiB. Each save encrypts the complete workspace snapshot. [Supporting documents](#supporting-documents) are stored separately. Editing requires a successful server save. There is no offline write queue or automatic conflict merge.
+
+Measure this design with the [planned capacity tests](development-backlog.md#release-plan) before deciding whether to split the snapshot. Changes must preserve authenticated data, revision checks, historical readers and [complete recovery](backups.md#infrastructure-recovery-drill).
 
 The old workspace, invoice, profile, dashboard and backup HTTP handlers return 410 after authentication. They cannot bypass setup, recreate plaintext rows, export business data or accept plaintext restores. Invoice existence is checked inside the unlocked browser because the server has no invoice index; supported invoice paths return the gate first, then a local not-found message when appropriate.
 

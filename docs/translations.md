@@ -31,4 +31,6 @@ Backup warnings, confirmations, previews, reminders and errors use the same Engl
 
 Encryption setup, key verification, data unlock passphrase unlock, key-loss recovery and encrypted backup controls must all use the same English/German catalogue. Recovery-key and encrypted-envelope formats are locale-independent. Never localize or log key material.
 
-Passkey sign-in, account management and email recovery use the same catalogue. The temporary password-transition controls and their translations have been removed. Account emails follow the request language cookie or `Accept-Language`; never include business records or encryption secrets in them. Authenticator prompts are provided by the browser/operating system and follow its language settings.
+Registration, password and passkey sign-in, account management and email recovery use the same catalogue. Account emails follow the request language cookie or `Accept-Language`. Keep business records and encryption secrets out of account mail. The browser or operating system supplies authenticator prompts.
+
+For each new [tax year](accounting.md#adding-a-tax-year), check both languages against the same expected field identifiers and amounts. Translate descriptions, period names, eligibility messages and exclusions. Changing language must preserve the selected year, calculations, saved evidence and invoice language. The [annual test plan](tax-year-testing.md) includes bilingual browser checks.

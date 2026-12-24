@@ -25,9 +25,11 @@ Initial development version of Freiberio.
 - English/German encrypted backups, optional unencrypted recovery exports, local validation/restore, key-loss recovery, download history and reminders.
 - Encryption architecture, recovery instructions, browser-delivery limitations and future bank-import trade-offs.
 
-- Expense tracking with encrypted supporting documents and portable backups.
-- Bank statement import, split allocations and full invoice payment matching.
-- Profit and VAT previews for selected confirmed 2026 records.
+- Freiberufler and EÜR scope in English and German, with an explicit declaration before registration and continued email recovery for existing accounts.
+- Dated business details and VAT settings. Existing invoice snapshots retain the original details.
+- Expense tracking with encrypted supporting documents and portable backups. Existing stock for resale remains readable and filterable. New professional expenses can use project materials.
+- Bank CSV import with saved mappings, import history, duplicate checks and split allocations. Plain EUR credits can settle partial or grouped EUR invoices.
+- Profit and VAT previews for selected confirmed 2026 records, including rule revisions, historical reference tests and review of records outside the supported year.
 - Local database setup from the Prisma schema for fresh DDEV installations.
 
 - Next.js routes for workspace sections and individual invoice drafts, with direct-link sign-in return, browser history and unsaved-change protection.
@@ -35,7 +37,7 @@ Initial development version of Freiberio.
 - Per-line VAT with 0%, 7% and 19% choices; required reasons for 0% and explicit handling of unfinished VAT settings. Saved historical percentages remain intact.
 - Drafts identified by client and creation date without a separate title or required invoice period; optional period filtering belongs to the billable-time picker.
 - Matching logo icons for browser tabs, Apple home screens, Android/maskable shortcuts, Windows tiles and Safari pinned tabs.
-- Invoice issuing and English or German PDF downloads for completed services.
+- Invoice issuing and English or German PDF downloads for completed services. Linked address corrections, cancellations and replacement drafts preserve the issued original.
 - Business profiles with invoice identity, tax references, optional bank details and billing defaults.
 - Client billing addresses and preferred currencies; hourly rates with project → client → business default precedence in the same currency.
 - Business addresses automatically use Germany; client countries remain selectable.

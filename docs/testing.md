@@ -1,5 +1,7 @@
 # Testing Freiberio
 
+The commands below run existing checks. The [release plan](development-backlog.md#release-plan) lists additional checks required before real use.
+
 ## Checks without a database
 
 With Node.js 24 and npm, run the [unit tests](../README.md#run-the-unit-tests). The [CI workflow](../.github/workflows/checks.yml) also generates the Prisma client, checks TypeScript and builds the app. For those additional checks, use a fresh checkout after `npm ci`.
@@ -55,7 +57,7 @@ BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/bank-browser.ts
 
 The [historical stock check](../tests/stock-browser.ts) uses a [fictional version 6 backup](../tests/fixtures/legacy-stock.json) created before the category was retired. It filters a mixed expense by its second line and checks that the original category stays visible without becoming available on another line.
 
-The [dated settings browser check](../tests/settings-history-browser.ts) saves an address and VAT change, checks the date boundary and manual override, and compares issued invoices, ledger and time records after encrypted round trip. The [historical tax suite](../tests/tax-history.test.ts) pins 2026 field identifiers and exact amounts independently of the production maps. Add fixtures for new releases. Keep prior expected figures intact and investigate any difference before release.
+The [dated settings browser check](../tests/settings-history-browser.ts) saves address and VAT changes, checks date boundaries and manual overrides, and compares issued invoices, ledger and time records after an encrypted round trip. Run `BANK_TEST_PROJECTS=1 node --import tsx tests/bank-browser.ts` to check the client filter, project defaults and sidebar shortcuts.
 
 The [categorisation scenarios](../tests/bank-categorisation-browser.ts) use a [fictional workspace](../tests/fixtures/bank-categorisation.ts). They exercise desktop keyboard controls, mobile touch, the Wolkenpost split, an instalment with two bank links, the converted invoice payment, failed saves, filters, partial balances and stale Undo. Set `BANK_TEST_SHORTCUTS=1` to run just these scenarios. The broader suite also covers category browsing, Escape and focus, statement imports, tax review and backup restoration. The [accounting](../tests/accounting.test.ts) and [sterling](../tests/sterling.test.ts) tests compare posting totals before and after changes.
 
@@ -75,7 +77,11 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 
 ## Accounting regression coverage
 
-The following cases are useful when extending [accounting tests](../tests/accounting.test.ts) and [currency conversion tests](../tests/sterling.test.ts). Some are still open. Document the fictional input, independently calculated result and actual postings by date. Verify the applicable tax year separately.
+**Current checks.** The [2026 reference books](../tests/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/accounting.test.ts), [receivables](../tests/receivables.test.ts), [invoice adjustments](../tests/invoice-adjustments.test.ts) and [currency conversion](../tests/sterling.test.ts) cover individual workflows.
+
+**Planned checks after every change.** The [full-year regression plan](tax-year-testing.md) adds repeatable, dated journeys for multiple professions and tax years to `npm test`. Run every retained year on every push and pull request. Run the longer browser and disaster recovery checks separately. The current suite and CI do not yet implement that plan.
+
+When extending coverage, record the fictional inputs, independent expected results and actual postings by date. Verify the applicable tax year separately.
 
 - Check [instalment rounding](accounting.md#amounts-and-instalments) after reopening a purchase. Switching between net and gross display must preserve payment allocations and confirmation.
 - For a [converted invoice payment](accounting.md#invoice-receipts-and-conversion), use different receipt, conversion and bank credit dates. Test both rate directions, an unknown fee, a one-cent mismatch, reversal, rematching and a later import of the source account. Each income and fee should appear only once.
@@ -88,6 +94,8 @@ The following cases are useful when extending [accounting tests](../tests/accoun
 Use distinctive fictional names, amounts, references, notes and files. In the isolated test environment verify that readable business content, filenames and documents stay out of server-bound payloads, logs, storage and diagnostic reports. Inventory required operational metadata separately. Check that the normal download path warns about readable files. Test account isolation with two fictional accounts using supported app interfaces.
 
 Save a workspace with attachments, lock it, reopen it and restore a portable encrypted backup into an empty disposable workspace. Compare normalised business records, relationships and original attachment bytes. Ignore randomised encryption output and export timestamps. Test wrong keys, damaged or missing files, cancelled restores, interrupted uploads and concurrent changes. Failures must leave the last valid workspace recoverable. Keep keys, traces and raw financial data out of reports.
+
+The separate [infrastructure recovery drill](backups.md#infrastructure-recovery-drill) must also restore the database and private file storage on a fresh instance.
 
 ## Core accounting
 

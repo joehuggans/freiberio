@@ -4,7 +4,7 @@ For a fresh checkout, start with the [local app instructions](../README.md#run-t
 
 ## Runtime and local environment
 
-The application uses Next.js App Router, React, TypeScript, Better Auth, Prisma and **MySQL 8**. The current lockfile resolves Next 16.5.1 and Prisma 7.10.1; Node 24 is selected by `.nvmrc`, `package.json` and DDEV. Prisma's `@prisma/adapter-mariadb` driver supports the MySQL database; the provider and connection URL remain MySQL. Database timestamps are UTC.
+The application uses Next.js App Router, React, TypeScript, Better Auth, Prisma and **MySQL 8**. Use Node 24 as selected by `.nvmrc`, `package.json` and DDEV. See the [lockfile](../package-lock.json) for exact dependency versions. Prisma uses `@prisma/adapter-mariadb` with the MySQL provider and connection URL. Database timestamps are UTC.
 
 The DDEV project `freiberio` runs at `https://freiberio.ddev.site`. `.ddev/config.next.yaml` exposes port 3000 and runs the development server. Preserve the existing database. Never reset a shared installation for tests.
 
@@ -38,31 +38,30 @@ See the [testing guide](testing.md) for unit, build, database and browser checks
 
 ## Code map
 
-| Area                                   | Primary files                                                                                                                     |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Auth and workspace isolation           | `src/lib/auth.ts`, `src/lib/workspace.ts`, `src/lib/db.ts`                                                                        |
-| Schema and local migrations            | `prisma/schema.prisma` (tracked), `prisma/migrations/` (SQL ignored)                                                               |
-| Tracker, reports, clients and projects | `src/components/workspace-app.tsx`, `src/lib/vault/workspace.ts`                                                              |
-| Signed-in homepage and estimates       | `src/components/home-dashboard.tsx`, `src/lib/vault/data.ts`, `src/lib/dashboard.ts`, `src/lib/tax-reminders.ts`        |
-| Timer/manual input                     | `src/components/time-entry-bar.tsx`, `src/lib/manual-time.ts`, `src/lib/validation.ts`                                            |
-| Business and client billing            | `src/components/business-profile.tsx`, `src/components/billing-fields.tsx`, `src/lib/billing.ts`, `src/lib/billing-validation.ts` |
-| Draft invoices and calculations        | `src/components/invoices.tsx`, `src/lib/vault/invoices.ts`, `src/lib/invoices.ts`                                             |
-| VAT choices and validation             | `src/components/invoice-vat-fields.tsx`, `src/lib/vat.ts`                                                                         |
-| Shared selectors and dialogs           | `src/components/select-field.tsx`, `src/components/dialog.tsx`                                                                    |
-| Account sign-in                        | `src/components/sign-in.tsx`, `src/app/signin/page.tsx`                                                                           |
-| Brand and device icons                 | `src/components/brand.tsx`, `scripts/generate-icons.mjs`, `public/icons/`, app icon/manifest files                                |
+| Area | Primary files |
+| --- | --- |
+| Auth and workspace isolation | `src/lib/auth.ts`, `src/lib/workspace.ts`, `src/lib/db.ts` |
+| Schema and local migrations | `prisma/schema.prisma` (tracked), `prisma/migrations/` (SQL ignored) |
+| Tracker, reports, clients and projects | `src/components/workspace-app.tsx`, `src/lib/vault/workspace.ts` |
+| Signed-in homepage and estimates | `src/components/home-dashboard.tsx`, `src/lib/vault/data.ts`, `src/lib/dashboard.ts`, `src/lib/tax-reminders.ts` |
+| Timer/manual input | `src/components/time-entry-bar.tsx`, `src/lib/manual-time.ts`, `src/lib/validation.ts` |
+| Business and client billing | `src/components/business-profile.tsx`, `src/components/billing-fields.tsx`, `src/lib/billing.ts`, `src/lib/billing-validation.ts` |
+| Invoice workflow | `src/components/invoices.tsx`, `src/lib/vault/invoices.ts`, `src/lib/invoice-issue.ts`, `src/lib/invoice-adjustment.ts`, `src/lib/invoice-pdf.ts` |
+| Bank and expenses | `src/lib/vault/bank.ts`, `src/lib/ledger.ts`, `src/lib/ledger-validation.ts` |
+| Year selection and tax preview | `src/lib/tax-rules.ts`, `src/lib/accounting.ts`, `src/lib/tax-overview.ts`, `src/components/taxes.tsx` |
+| Encrypted saves and files | `src/lib/vault/client.ts`, `src/lib/vault/receipts.ts`, `src/app/api/vault/` |
+| VAT choices and validation | `src/components/invoice-vat-fields.tsx`, `src/lib/vat.ts` |
+| Shared selectors and dialogs | `src/components/select-field.tsx`, `src/components/dialog.tsx` |
+| Account sign-in | `src/components/sign-in.tsx`, `src/app/signin/page.tsx` |
+| Brand and device icons | `src/components/brand.tsx`, `scripts/generate-icons.mjs`, `public/icons/`, app icon/manifest files |
 
 ## Account authentication
 
-New registrations must complete email verification first: only a valid single-use email link may create an account/session, followed by account access options and mandatory encryption setup. `/account` now omits passkey naming, test-sign-in, sign-in-again and sign-out controls; its navigation action is **Go to your workspace / Zu deinem Arbeitsbereich**. Recovery email controls disappear after verification. Multiple passkeys remain supported. The interface calls the browser-only encryption phrase **Data unlock passphrase / Passphrase zum Entsperren deiner Daten**; its purpose and device scope are explained on the unlock screen. No encryption format or key derivation changed with this wording.
+Read [account authentication and recovery](authentication.md) before changing sign-in. Registration requires a Freiberufler and EÜR self-declaration on both client and server, followed by a single-use email link before account or session creation. The first owner can register on an empty installation. Registration then closes unless `ALLOW_SIGNUP=true`. Check the policy at request and redemption time.
 
-Read [account authentication and recovery](authentication.md). Better Auth 1.7.30 and its matching passkey plugin provide discoverable WebAuthn sign-in with required user verification and exact origin/RP binding. The `/account` page manages passkeys and email verification independently of the encryption gate, with links from both locked and unlocked workspaces. Password sign-in requires a verified email; direct password signup remains blocked. Account access supports initial password setup and changes after a fresh sign-in. Email password reset uses a ten-minute single-use token, hashed at rest and carried in a browser fragment, and revokes sessions. `npm run account:reset-password` is a hidden-prompt terminal command restricted to exactly one verified account, for bootstrap/recovery when SMTP is unavailable. It revokes sessions and pending authentication links without touching passkeys or encrypted data. New accounts still verify email before account/session creation. Email-link recovery also revokes other account sessions and does not decrypt business data.
-
-DDEV captures account messages in local Mailpit. Configure SMTP outside DDEV. Use only fictional credentials in automated tests and keep encryption keys out of authentication requests.
+Keep account access separate from mandatory [workspace initialization](encryption.md#workspace-initialization). Preserve verified-email-only password access, fresh-session checks, passkey verification, session revocation and the guarded [sole-owner reset](authentication.md#sole-owner-terminal-reset-without-smtp). Account recovery cannot decrypt the workspace. Use fictional accounts and [local Mailpit](smtp.md#1-try-it-now-with-mailpit) for tests.
 
 ## Routing
-
-Registration closes after the first account is created, unless `ALLOW_SIGNUP=true` explicitly enables it. Both the sign-in page and the server-side account-creation hook enforce this setting; an empty database still allows initial owner setup.
 
 Workspace pages use real Next.js routes under the `(workspace)` route group:
 
@@ -119,7 +118,7 @@ See [the invoicing roadmap](invoicing-roadmap.md) for detailed decisions, refere
 
 ## Signed-in home overview
 
-Home highlights time ready to invoice, draft count and the next deadline. Expand the calculation details, drafts and reminders for more information. Business profile → Tax details now saves a VAT frequency: Monthly, Quarterly or Yearly. Existing and new profiles start at “Not set yet”; the homepage links to the setting and includes only income-tax dates until a frequency is chosen. The Home sidebar link and default sign-in destination are `/`; time tracking remains at `/tracker`.
+Home highlights time ready to invoice, drafts and upcoming deadlines. VAT reminders depend on the saved filing frequency. Until that is set, Home shows only income-tax dates and links to Tax details. The default destination is `/`. Time tracking is at `/tracker`.
 
 The unlocked browser computes the dashboard from the complete decrypted snapshot and bounds the requested reporting period to at most 367 days. Aggregates cover all matching entries, including archived projects, rather than the tracker's first page. The old dashboard HTTP endpoint is retired. Month/year boundaries follow the browser's local timezone and entry start dates. Running timers and non-billable time do not contribute to earnings. Earnings use current project → client → business rates, retain exact seconds, round once per project, keep currencies separate and explicitly flag missing rates. These are estimates before VAT, not paid income or immutable invoice amounts. Zero is a valid rate. Draft amounts remain their saved snapshots; they are displayed separately and are never added to earnings. “Ready to invoice” covers all completed Billable entries not already reserved in a draft.
 
@@ -127,7 +126,7 @@ Reports shows **Unbilled, including drafts** for the selected period and filters
 
 The home overview refreshes each minute, on window focus, cross-tab storage updates and the workspace refresh button. Failed refreshes keep any prior figures with a visible stale-data warning and retry action; initial loading and empty workspaces have distinct states.
 
-The reminders cover the next VAT item and the next income-tax item, ordered by date. Expand the reminders for later dates and deadline assumptions. VAT advance returns follow the saved monthly/quarterly frequency; all three configured frequencies also include the annual VAT return. Yearly excludes advance VAT returns. The annual reminder is a filing deadline, not a payment due date. Income-tax advances and the standard annual income-tax return remain candidates. The Germany badge has been removed. The historical local migration `20261213220000_vat_frequency` added `BusinessProfile.vatFrequency`; this field now lives inside the encrypted snapshot and the legacy table has been removed. SQL remains ignored; after generating the Prisma client for a schema change, restart the running dev process so its cached client picks up the new field.
+Reminders show the next VAT and income-tax dates. Monthly and quarterly settings include advance VAT returns as well as the annual filing deadline. Yearly settings include only the annual VAT filing deadline. The annual reminder does not establish a payment due date. Income-tax advances and the standard annual income-tax return remain candidates. A calendar date in a future year does not imply support for that year's calculations.
 
 Tax reminders are an in-app calendar, not email/push notifications or a filing/payment record. Dates use the current Berlin calendar day, advance to the next occurrence, and account for weekends and nationwide public holidays. Regional holidays, individual notices, adviser filing deadlines and permanent VAT extensions need individual checking; the UI explains these limits and links to official guidance. The rules were checked on 13 December 2026 against [§ 18 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18.html) (monthly/quarterly VAT), [§ 37 EStG](https://www.gesetze-im-internet.de/estg/__37.html) (income-tax advances), [§ 149 AO](https://www.gesetze-im-internet.de/ao_1977/__149.html) (standard mandatory self-filed annual returns), [§ 108 AO](https://www.gesetze-im-internet.de/ao_1977/__108.html) (deadline shifts), and [§ 46 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__46.html) (VAT extensions). Recheck current rules before release or changing this logic.
 
@@ -141,19 +140,13 @@ The public homepage is separate from the app. The sign-in page keeps the languag
 
 ## Encryption and workspace backups
 
-Read [the encryption design](encryption.md) before changing any persistence or business-data flow. Setup is mandatory for every account. Keys are generated/imported in the browser; only a passphrase-wrapped device key may persist in browser storage. Decrypted snapshots stay in memory and lock on reload, sign-out, manual lock and 24 hours without interaction.
+Read the [encryption design](encryption.md) and [backup procedures](backups.md) before changing persistence. Business logic runs in the unlocked browser. `src/lib/vault/client.ts` dispatches operations locally. The server stores authenticated ciphertext and synchronization metadata. Account metadata remains readable. Keys, unlock passphrases and plaintext business records stay out of server requests.
 
-`src/lib/vault/crypto.ts` uses native Web Crypto: 256-bit random recovery secrets, per-write HKDF-SHA-256 keys and AES-256-GCM. The versioned envelope authenticates workspace/key IDs and revision. Device wrapping uses PBKDF2-HMAC-SHA-256 at 600,000 iterations. Account/auth metadata is still readable. Browser delivery, device compromise, weak passphrases and rollback across fresh sessions remain limitations; do not claim independent auditing or universal quantum security.
+Preserve mandatory browser setup, verified recovery keys, device-local wrapping, single initialization, workspace isolation, revision checks and the retired plaintext endpoints. Test changes with old payloads and complete [backups with files](backups.md#backups-with-files). Downloaded PDFs, CSVs, plaintext exports and old database copies can expose readable records.
 
-`src/lib/vault/client.ts` dispatches business requests locally to `workspace.ts`, `invoices.ts` and `data.ts`. Network requests go to `/api/vault` with ciphertext only. `EncryptedWorkspace` stores a strict envelope, key ID and monotonically increasing revision. Conditional updates reject competing saves. The old workspace/invoice/profile/dashboard/backup HTTP endpoints return 410 after authentication; never reopen them for convenience.
+Bank imports use `src/lib/bank-csv.ts`, `src/lib/bank.ts` and the local write handler in `src/lib/vault/bank.ts`. Import one account per UTF-8 CSV with a header, up to 5 MiB and 10,000 rows. See [mapping, overlap checks and import history](accounting.md#statement-import-and-payments) and [payload versions](backups.md#accounts-and-invoice-history). Preserve account IDs, source facts and invoice numbering across imports and upgrades.
 
-See [workspace initialization](encryption.md#workspace-initialization). New accounts build an empty snapshot locally with `createEmptyWorkspace()`, verify a generated key and an encrypt/decrypt roundtrip, then upload only an envelope to `POST /api/vault/setup`. The unique workspace ID prevents repeated/concurrent setup from overwriting an existing vault. `GET /api/vault/setup` returns 405. No server API accepts or returns business plaintext. Keep mandatory setup and independent backup/key-loss recovery; do not restore the retired conversion path. Old database pages and backups are not securely erased by deleting rows or tables.
-
-The unlocked header links to the encrypted download button on `/backups`. It reads account-specific local history of download starts and marks a reminder due after 30 days or when there is no history. Selecting the link never starts a download. The `/backups` screen defaults to encrypted download, retains optional plaintext exports and validates restored data in the browser before encrypting under the destination key. The current backup download and explicit replacement confirmation remain required. IDs stay inside isolated encrypted snapshots and no longer require remapping. The locked screen offers explicit replacement from a plaintext export after losing all keys. Only exported records can be recovered. Limits remain 64 MiB plaintext and 100,000 rows per top-level collection; encrypted request bodies are capped at 90 MiB. See [backup instructions](backups.md).
-
-Bank imports use `src/lib/bank-csv.ts`, `src/lib/bank.ts`, and the local write handler in `src/lib/vault/bank.ts`. Import one account per UTF-8 CSV with a header, up to 5 MiB and 10,000 rows. Map the booking date, description and signed amount or credit/debit columns. Choose a fixed currency or map the currency column. Review dates, signs and decimal separators before confirming. The [overlap checks](accounting.md) reserve exact transaction IDs per account, then compare the remaining occurrences across ID mappings. Only identical rows without IDs can skip review in this second step. Select the same account ID for overlapping files. Expenses require payload version 6 and invoice adjustments require at least version 7. CSV imports and profile saves use version 8. The importer resolves header names in `src/lib/import-profiles.ts`. Import receipts in `src/lib/import-history.ts` track only newly inserted transaction IDs. All changes preserve invoice numbering. See [backups](backups.md) for the retirement of pre-release transaction annotations.
-
-See [expenses, bank reconciliation and 2026 tax forms](accounting.md) for the fixed bilingual catalogue, form mappings, provisional treatment, currency valuations and deferred work. The accounting summary separates unfinished bank rows from saved records awaiting tax review. Home and the sidebar link to both lists across all years. The sidebar counts come from the same summary cached per unlocked snapshot. Use `BANK_TEST_PROJECTS=1 node --import tsx tests/bank-browser.ts` to check the client filter, project defaults and sidebar shortcuts. Overview filters both by year and preserves the VAT period on review links. Bank and Expenses link to the same review list. A bank row links to its related pending records using a transaction fragment. Older `/taxes#review` bookmarks open the review page. The [overview](../src/lib/tax-overview.ts) derives estimates from the existing confirmed postings in the unlocked browser. Blank VAT stays unknown. Filtered money in and out totals include transfers and personal transactions and keep currencies separate. Issued invoices derive their paid status from payment allocations. The original issue snapshot stays unchanged. Run `BANK_TEST_MATRIX=1 node --import tsx tests/bank-browser.ts` on the host for fictional desktop and narrow-screen verification in both languages.
+The [tax overview](../src/lib/tax-overview.ts) derives estimates from confirmed postings in the unlocked browser. Home and the sidebar share counts for unclassified bank rows and records awaiting review across all years. The [Taxes screen](accounting.md#taxes) filters by year and preserves the VAT period in review links. Blank VAT stays unknown. Invoice settlement follows allocations and leaves issued snapshots unchanged.
 
 Bank, Expenses and Taxes share the native drawer and local draft guard. Keep the form and attached footer submitters together when changing save behaviour. The [browser checks](testing.md#bank-and-expense-browser-checks) cover layouts, keyboard and touch, reminder history and cross-account isolation.
 
@@ -161,9 +154,4 @@ DDEV mounts a private named volume for [encrypted supporting documents](encrypti
 
 ## Remaining release work
 
-- [ ] Independently verify the supported corrections and cancellations in [accounting](accounting.md).
-- [ ] Independently review invoice requirements and PDF output, including long invoices, character coverage, currencies and VAT wording.
-- [ ] Complete the [privacy and security backlog](development-backlog.md), including independent review, dependency checks, isolated integration tests and backup restoration.
-- [ ] Test database upgrades, deployment and recovery with the encrypted schema and receipt storage. Verify [repository safeguards](development-backlog.md#repository-settings-to-verify) before deployment.
-
-Further accounting work includes partial FX payments, period locks, further corrections and [annual EÜR preparation](accounting.md#planned-elster-submission-assistant).
+Use the [release plan](development-backlog.md#release-plan) for priorities, acceptance criteria and production safeguards. The [full-year test design](tax-year-testing.md) explains how future tests should replay business events after every change. Check the [2027 source review](accounting.md#preparing-2027) and [annual checklist](accounting.md#adding-a-tax-year) before enabling another year. The current preview remains limited to 2026.

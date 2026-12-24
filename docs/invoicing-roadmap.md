@@ -1,23 +1,19 @@
 # Invoicing roadmap
 
-All invoice features must support English and German. See [the translation guide](translations.md).
+Freiberio supports Freiberufler in Germany who use EÜR. Their clients can be based worldwide. All invoice features must support [English and German](translations.md). See the [release plan](development-backlog.md#release-plan) for the sequence of independent review, testing and deployment.
 
 ## Multi-currency billing
 
-Freiberio supports only Freiberufler in Germany who use EÜR. Their clients can be based worldwide.
+Keep the billing currency, payment, bank credit and tax valuations separate. An invoice issued in GBP retains its original amounts after payment in EUR. Record the rate direction, date, source and purpose of each valuation. A later rate refresh must leave issued invoices and recorded receipts unchanged. A client's country alone cannot determine VAT treatment.
 
-- For hourly services, preserve the agreed rate and invoice amount in the billing currency. For example, an invoice issued in GBP retains its GBP amounts after payment in EUR.
-- Record the actual bank receipt, identifiable fees and conversion information separately. Allow for partial payments, grouped receipts and conversion after payment. A conversion can cover multiple payments.
-- Distinguish an accounting/tax conversion from an actual bank conversion. Preserve amounts, currency, rate direction, date, source and purpose. A later rate refresh must not rewrite an issued invoice or an already recorded receipt.
-- Review German tax conversion and recognition rules when implementing reporting. Actual bank receipts do not automatically replace every required tax valuation. The BMF publishes monthly VAT conversion rates; a generic live FX API is not the universal source for tax reports.
-- A UK address alone must not automatically determine an invoice's VAT treatment. Business/consumer status and the transaction require separate handling.
+A plain EUR bank credit can settle part of one or more EUR invoices. Converted credits and credits with fees still require one full settlement. The [2026 GBP example](accounting.md#confirming-a-gbp-receipt-in-2026) covers the supported conversion and fee checks. Partial or grouped foreign settlements are future work.
 
 ## Current implementation scope
 
 - Business identity, German address (country stored automatically as DE), tax references, optional payment details, payment terms and a default hourly rate/currency. Client countries remain selectable.
 - Client invoice recipient names, billing addresses, billing email, tax references and preferred billing currency.
 - Client and project hourly rates stored in integer minor units with their currency. Rate precedence is project → client → business default, skipping rates in a different currency. A blank rate inherits the next matching rate; zero is an explicit zero rate. Inherited rates remain dynamic until they are copied into a draft; saved draft lines retain their own quantities, rates and amounts.
-- GBP is the starting billing currency. Other supported currencies can be selected; changing currency never silently converts or relabels a saved rate.
+- GBP is the starting billing currency. Changing currency never silently converts or relabels a saved rate.
 - Draft invoices from completed Billable entries or manual lines, grouped by project/rate or shown individually. Each draft uses one currency. No separate draft title or invoice period is required. The Billable time picker shows all completed Billable entries by default and offers an optional period filter. This filter is separate from future invoice issue dates, due dates and service dates. Existing saved period values are retained for compatibility.
 - Drafts snapshot descriptions, tracked durations, quantities, rates and VAT. Linked time is reserved against duplicate billing, remains Billable, and cannot be edited or deleted until removed from the draft. Removing a line or deleting its draft releases the time.
 - Per-line VAT offers 0%, 7% and 19%. There is no custom-rate entry field. Store the chosen numeric rate rather than a live reference, so supported rates can change later without rewriting saved invoices. A saved percentage outside the current choices remains visible as a saved rate and is preserved when editing other fields. An unfinished draft may leave VAT unset; this is distinct from 0% and leaves the final total undetermined.
@@ -29,7 +25,7 @@ Freiberio supports only Freiberufler in Germany who use EÜR. Their clients can 
 
 ## Issuing and PDF export
 
-Implemented for testing on 16 December 2026. **Keep the release warning.** The current workflow covers invoices for completed professional services. Review real examples with a qualified tax adviser before relying on this output.
+Available for testing with fictional invoices for completed professional services. Keep the [development warning](../README.md) until the release checks are complete.
 
 1. In Business profile → Billing, check the prefix, year, minimum digits, next number and optional logo. The default is `INV-YYYY-0001`. The workspace uses a single increasing counter across years, even after prefix or padding changes. Choose a starting value above numbers already used in other systems. [BMF guidance, section 14.5 paragraphs 10–11](https://amtliche-handbuecher.bundesfinanzministerium.de/usth/2024/A-Umsatzsteuergesetz/IV-Steuer-und-Vorsteuer/Paragraf-14/ae-14-5.html) permits alphanumeric series and gaps. Uniqueness matters. Other workspaces, previous billing tools and lost records cannot be checked automatically.
 2. Select completed Billable entries for one client and currency in Tracker or Reports and choose Create invoice. The unsaved draft opens with individual lines. Alternatively use the existing time picker for grouped lines. Saving reserves the time. Releasing it from a draft keeps it Billable.
@@ -41,28 +37,18 @@ The application checks common fields under [§ 14 UStG](https://www.gesetze-im-i
 
 **Format matters.** A plain PDF is a “sonstige Rechnung”. Confirm recipient consent for electronic PDF delivery and check any structured invoice requirement. For domestic B2B sales the general transition runs through 2026. The 2027 extension has a prior-year turnover threshold of EUR 800,000. Exceptions and public-sector rules need separate review. See the [BMF e-invoice FAQ](https://www.bundesfinanzministerium.de/Content/DE/FAQ/e-rechnung.html). This workflow does not produce XRechnung or ZUGFeRD, provide compliant long-term archiving or certify tax compliance.
 
-Past due filters exclude settled invoices. Receipt allocations reference the stable invoice ID and can use its number as a payment reference. Derive settlement from separate payment records, preserving the original invoice currency and totals even for partial payments, grouped receipts, fees and conversions.
+Past due filters exclude settled invoices. Payment allocations reference the stable invoice ID. **More actions** supports a buyer street-address correction, cancellation or cancellation with a linked replacement draft. The original remains downloadable. A cancellation does not issue a bank refund. See [adjustments and their tax limitations](accounting.md#issued-documents-and-receipts).
 
 ## First-deployment requirement
 
-Full PDF export remains mandatory before deploying to freiberio.de. Check the supported invoices against the intended customer scenarios, including legal review, payment instructions, multilingual content and pagination. The application remains in development.
+Full PDF export is required before the first deployment. The implementation is available for testing. Check original, corrected and cancelled documents independently for numbering, recipient details, adjustments, VAT wording, currencies, payment instructions, multilingual content, embedded characters and pagination. Retain the actual PDFs used in the test. Check that they agree with the original snapshot after a settings change and encrypted restore.
 
 ## Next invoicing work
 
-- [x] Draft invoices from completed billable entries and manual line items, using a single invoice currency.
-- [x] Per-line VAT choices, numeric rate snapshots and required explanations for 0% treatment.
-- [x] Confirm seller/customer details and transaction-specific VAT treatment before issuing.
-- [x] Add unique invoice numbering and immutable snapshots of parties, rates, amounts and currency when issuing.
-- [x] Keep invoice/payment states distinct from a time entry's Billable / Non-billable / Billed status.
-- [x] **Before first deployment:** fully exportable invoice PDFs.
-- [ ] Add linked cancellations and corrections before using the workflow for real billing.
-- [ ] Evaluate structured e-invoice requirements and formats separately.
-- [x] Match one full issued invoice to a credit, retaining the original GBP amount and actual EUR receipt and fees.
-- [ ] Extend sales settlements to manual, partial and grouped receipts.
-- [x] Record actual conversions separately from dated tax valuations. Offer BMF monthly VAT rates and manual entry.
-- [x] Support [reviewed single GBP receipts converted to EUR](accounting.md#confirming-a-gbp-receipt-in-2026) and eligible linked fees in the 2026 preview.
-- [ ] Verify remaining foreign purchase, mixed, partial and cross-year tax scenarios.
-- [x] Add bank CSV import before deciding on an automatic bank connection provider.
+- [ ] Verify the existing correction and replacement workflows, including a paid cancellation, a later refund and the effect on each VAT period. Add a way to resolve the outstanding tax review.
+- [ ] Determine required structured e-invoice formats and test receipt, validation, retention and issue for the supported scenarios. Check what happens when PDF alone is unsuitable.
+- [ ] Verify brought-forward balances, manual receipts, foreign purchases and mixed, partial or grouped foreign settlements before extending support.
+- [ ] Include invoice-to-payment reconciliation, changed rates, adjustments and cross-year cases in the [full-year scenarios](tax-year-testing.md#profiles-to-cover).
 
 ## References
 
@@ -74,11 +60,8 @@ Full PDF export remains mandatory before deploying to freiberio.de. Check the su
 - [UStG section 14a: additional invoice requirements](https://www.gesetze-im-internet.de/ustg_1980/__14a.html)
 - [UStG section 4: exemptions](https://www.gesetze-im-internet.de/ustg_1980/__4.html)
 - [UStG section 19: small-business exemption](https://www.gesetze-im-internet.de/ustg_1980/__19.html)
-- [GPL v3 licence text](https://opensource.org/license/gpl-3.0)
-- [Deferred privacy safeguards](development-backlog.md)
+- [Release and security checks](development-backlog.md)
 
 ## Encryption and future bank imports
 
-The unlocked browser maps CSV columns and matches transactions to invoices and expenses before saving the encrypted workspace. Dedicated bank integrations and CAMT.053 imports remain future work. See [bank statements and future connections](encryption.md#bank-statements-and-future-connections).
-
-Unattended bank synchronization needs a separate privacy decision. A connector fetching readable bank transactions can see those incoming records, while the current server cannot decrypt existing invoices or match them in the background. Review provider permissions, token storage, browser constraints and where matching occurs before implementing an API connection. Do not silently give a server the workspace key or promise zero-access background reconciliation. Large bank histories may also require encrypted records/chunks instead of the current whole-workspace snapshot.
+Statement matching runs in the unlocked browser. CAMT.053 imports and live bank connections remain future work. See the [privacy requirements for bank integrations](encryption.md#bank-statements-and-future-connections).

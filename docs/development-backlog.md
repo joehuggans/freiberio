@@ -1,18 +1,74 @@
 # Development backlog
 
+## Release plan
+
+**Development only. Use fictional data.** The [README](../README.md#what-works-today) describes what can be tested now. The steps below describe what still needs to happen. Keep the warning until the release checks are complete. Record each result against a commit, with the environment, reviewer, evidence and unresolved exceptions. Keep private evidence outside the repository.
+
+**Freigabeplan.** Vor dem Einsatz mit echten Daten müssen wir die Buchungshistorie, die Steuerberechnungen und Rechnungen unabhängig prüfen lassen sowie Datenschutz, Datensicherung und Wiederherstellung testen. Als Nächstes planen wir wiederholbare Jahrestests und die getrennte Prüfung der Steuerregeln für 2027. Bis dahin bleibt die Steuervorschau auf 2026 beschränkt.
+
+### 1. Establish the financial baseline
+
+- [ ] Independently calculate the [first complete 2026 example](tax-year-testing.md#worked-example-for-2026). Replay one practice through the normal browser-side operations, compare every VAT period, annual VAT and EÜR, then restore and compare again.
+- [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) to different VAT statuses, client locations, payment patterns, assets and year boundaries. Run all deterministic years with the normal tests after every change, including non-accounting changes. Require the result before merge.
+- [ ] Complete the [2027 source review](accounting.md#preparing-2027) in parallel. Until calculations are verified, allow recording and review for unsupported years without offering unverified totals.
+
+**Done when** a deliberately misplaced payment or altered cent fails the correct period and field, and a clean run reproduces every reviewed historical result.
+
+### 2. Preserve accounting history and resolve corrections
+
+- [ ] Record who changed what, when and why, with prior versions and links to supporting evidence. Cover imports, expenses, payments, valuations, allocations, evidence, undo and reversals. Provide a readable history inside the encrypted workspace. Review traceability with a qualified adviser against [§ 146 AO](https://www.gesetze-im-internet.de/ao_1977/__146.html).
+- [ ] Resolve the current [invoice adjustment limitation](accounting.md#issued-documents-and-receipts). Distinguish an address correction from a change in amount or VAT. Show outstanding credits and refunds and let users resolve the affected periods without clearing unrelated checks.
+- [ ] Follow the [submission sequence](accounting.md#implementation-sequence-for-submission-tracking). Preserve exact submitted figures and lock each return separately. Check every write and restore. Route a later change through a linked amendment showing the original, proposed amounts and differences.
+- [ ] Compare [rule revisions](accounting.md#corrections-to-released-rules) on the same saved facts. Request review only where a change affects the result.
+
+**Done when** a late bill, altered instalment, undo, old backup or new rule cannot silently change a recorded submission. An independent reviewer can trace an amended amount back to the original document.
+
+### 3. Verify invoices and tax results
+
+- [ ] Arrange independent review with a German tax professional. Compare complete fictional years against the applicable forms and guidance, including cent rounding, VAT timing, foreign services, depreciation, year-end payments and exclusions. Resolve differences before enabling each year.
+- [ ] Complete the [invoice release checks](invoicing-roadmap.md#first-deployment-requirement) for original and adjusted documents. Review numbering, payment instructions, currencies, VAT wording, character coverage, long PDFs, replacements, cancellations and actual refunds in both languages.
+- [ ] Determine required inbound and outbound structured invoice scenarios. Implement and validate the formats needed for the intended launch scope, including an assessment of XRechnung and ZUGFeRD. Identify unsupported cases before issue. Retain the original documents.
+- [ ] Make each unresolved tax item actionable. Explain what is missing, what is excluded and what must be handled separately. Prepare an accountant export with records, evidence and traceable figures. Warn before exporting readable data.
+
+**Done when** reviewers can reconcile the supported forms to source records and the application clearly identifies incomplete cases. The scope must distinguish a worksheet, a recorded external submission and electronic filing.
+
+### 4. Prove security, upgrades and recovery
+
+Start this work alongside the financial checks. Complete it before hosting real records.
+
+- [ ] Complete the [security checklist](#privacy-and-security-safeguards) and arrange independent review of authentication, workspace isolation, encryption, key handling, browser code delivery and production configuration. Check security headers, trusted proxies, shared request limits, [mail abuse controls](smtp.md#4-limit-account-email) and log redaction. Restrict access during initial owner registration.
+- [ ] Define the [database upgrade path](development.md#existing-databases). Rehearse a fresh install, an upgrade from each supported version, interruption and rollback. Validate older encrypted payloads and document inventories. Keep newer data readable during recovery.
+- [ ] Automate restricted, encrypted backups of MySQL and private receipt storage together. Agree the acceptable recovery time and data loss. Restore onto a clean server and record measured results. Separately rehearse a new device with a user-held recovery key and [portable backup](backups.md#backups-with-files).
+- [ ] Agree privacy notices, account metadata handling, export, retention, legal holds, deletion, incident response and a private support route. Explain the consequences of losing every usable key.
+
+**Done when** the recovery drills preserve complete files, invoice numbers, history, tax figures and account isolation. Verify failed saves and restores leave the previous workspace usable. Resolve release-blocking review findings and repeat affected tests.
+
+### 5. Test day-to-day use and capacity
+
+- [ ] Walk through registration, key verification, business and VAT settings, the first client and invoice, statement matching, expenses, tax review and backup without developer assistance. Test both languages, mobile and desktop, keyboard, screen readers, zoom, focus and contrast.
+- [ ] Test expired sessions, interrupted uploads, slow connections, simultaneous tabs, stale revisions and missing evidence. Explain what was saved and how to retry safely.
+- [ ] Measure unlock, save, import, reports, export and restore with several years of fictional data. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Test small devices and slow uploads. Set performance budgets from the results before changing the encrypted storage design.
+- [ ] Show remaining [document capacity](encryption.md#supporting-documents) before users reach the byte or object limit. Test approaching, reaching and exceeding both limits, including recovery with a full inventory.
+
+**Done when** the complete workflow is reproducible in English and German, users can recover from ordinary errors and no limit causes silent data loss.
+
+### 6. Pilot and release
+
+- [ ] Start with a supervised, fictional-data pilot after the preceding checks. Include users with different VAT reporting frequencies. Trace a service from time entry through billing and payment, correct a prior period, prepare the year and restore on a fresh device.
+- [ ] Resolve pilot failures and add regression cases. Before admitting real records, document the independent reviews, allowed use cases, unsupported cases, recovery results and approval to proceed.
+- [ ] Rehearse a controlled release with health, mail, capacity and backup monitoring, private incident reporting and a tested rollback. Publish the exact supported scope, year, release notes and recovery instructions. Recheck the README warning at release.
+
+**Done when** a release owner can demonstrate the full workflow and restoration, explain the remaining limits and identify who handles a failed deployment or incorrect calculation.
+
 ## Privacy and security safeguards
 
-Freiberio requires [browser encryption](encryption.md) and supports [backup recovery](backups.md), passkeys, verified-email password access and [account recovery](authentication.md). Independent security review and review of web code delivery remain release requirements.
-
-**Status: deferred.** Revisit the unchecked items before production hosting or accepting real financial records.
+Freiberio requires [browser encryption](encryption.md) and supports [backup recovery](backups.md) and [account authentication](authentication.md). The following checklist tracks the outstanding production safeguards.
 
 ### Existing safeguards
 
-The following safeguards are part of the repository.
-
-- Git ignores local environment files, private keys, database dumps, backups, logs and all SQL files, including migration SQL. The example environment file and `prisma/schema.prisma` remain tracked.
+- Git ignores local environment files, private keys, database dumps, backups, logs and SQL files, including migration SQL. The example environment file and `prisma/schema.prisma` remain tracked.
 - The current CI workflow uses dummy build credentials, a read-only token and actions pinned to full commit SHAs. It does not use production credentials or deploy the application.
-- Cross-workspace ciphertext access and mandatory initialization tests now live in `tests/encryption-integration.ts`; browser data/transport tests cover the former plaintext operations. The current CI workflow runs unit tests, type checks and build, but not the local database integration suites.
+- [Local integration tests](../tests/encryption-integration.ts) cover cross-workspace ciphertext access and mandatory initialization. CI currently runs unit tests, type checks and a production build. Adding isolated database and browser checks remains open.
 
 ### Repository settings to verify
 
@@ -63,9 +119,8 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 ### 5. Maintain the safeguards
 
 - [ ] Add durable development and publishing instructions to `AGENTS.md` when implementing this work; include staged-file review, synthetic fixtures and credential handling.
-- [ ] Enable dependency alerts and security-update PRs; review code scanning and private vulnerability reporting. Resolve the previously identified dependency advisory before production launch, using a reviewed compatible update.
-
-  Check the installed Prisma dependency chain against [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw) and review any required update before release.
+- [ ] Enable dependency alerts and security-update PRs. Review code scanning and private vulnerability reporting.
+- [ ] Check the locked Prisma dependency chain against [GHSA-7589-6fvf-x4pw](https://github.com/advisories/GHSA-7589-6fvf-x4pw). The reviewed lockfile includes `effect@3.20.0`. Verify the dependency tree after a compatible update and repeat the application checks. A version match alone does not establish exposure in Freiberio.
 - [ ] Document credential rotation and incident handling. If a secret is published, revoke or rotate it first, inspect use, then clean exposed files/logs/history as appropriate. Deleting a commit does not invalidate a credential or remove copies in forks.
 - [ ] Revisit access permissions and these checks when adding collaborators or changing deployment workflows. Record completed work and verification here.
 
@@ -77,27 +132,13 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 - [Next.js: environment variables](https://nextjs.org/docs/app/guides/environment-variables)
 - [Next.js: the public-bundle implications of the env configuration](https://nextjs.org/docs/app/api-reference/config/next-config-js/env)
 
-## Freiberufler and EÜR scope
+## Deferred work
 
-- [x] Retire **Stock for resale** from new expenses, search and suggestions. Keep existing entries readable and filterable, preserve their tax mapping and retain **Project materials**.
-- [ ] Review the [current coverage gaps](accounting.md#scope-of-the-preview) for VAT-exempt professional services. Cover invoicing, external income, cash receipts, expense input VAT, mixed treatments and the correct VAT and EÜR fields together. Test against the relevant rules before enabling automatic confirmation.
+Keep the first release focused on Freiberufler in Germany using EÜR. Continue to test the boundaries of unsupported cases.
 
-## Accounting history, period locks and corrections
-
-The [2026 rules and profile history](accounting.md#tax-rule-revisions) are implemented. The [submission workflow](accounting.md#implementation-sequence-for-submission-tracking), [rule correction policy](accounting.md#corrections-to-released-rules) and [annual release checklist](accounting.md#adding-a-tax-year) describe the remaining development work.
-
-- [ ] Implement before-and-after comparisons for each rules revision, with selective review of affected open records and linked amendments for submitted returns.
-- [ ] Verify and register each future year separately. Keep the 2026 reference cases unchanged.
-
-Deferred on 20 December 2026. The current [Bank and Expenses](accounting.md) workflow retains selected confirmation, edit and reversal snapshots inside the encrypted workspace. These do not provide a complete audit trail or protect filed periods.
-
-- [ ] Capture creation and modification timestamps, the responsible user, reasons, links and prior values for every accounting event, including evidence changes, imports, payments, matching, valuation and confirmation.
-- [ ] Define a user-visible history with immutable submitted snapshots, tax rule revisions, supporting document versions, and the changes since each submission.
-- [ ] Track open, prepared, submitted and locked periods independently for EÜR, VAT advances and annual VAT. Check affected dates on imports, edits, payment allocations, reversals, corrections and backup replacement. Prevent silent changes to locked periods.
-- [ ] Lock each return and its period when submission is recorded. Keep previews and prepared drafts editable. Preserve the submission time, frequency, source versions and submitted figures. Check deletion, undo, reclassification, frequency changes and cross-period effects as well as direct edits. Route changes through a linked amendment showing differences from the original. Never silently move a late entry to the next open period. Test these safeguards on import and restore too. See [period locks and corrections](accounting.md#period-locks-and-corrections).
-- [ ] Support documented reopening, cancellation, replacement and adjustment entries with links back to the original. Show which returns and amounts need correction, including cross-period VAT and asset effects.
-- [ ] Agree original retention, legal holds, controlled deletion and retrieval, then test coordinated database and encrypted file recovery. Review retention and traceability requirements before real-world use.
-- [ ] Review each new tax year and unsupported cases against primary sources. Include pooling, special depreciation, asset disposals, cross-year timing, advances, international income valuation and grouped invoice receipts.
+- [ ] Review [VAT-exempt professional services](accounting.md#vat-exempt-professional-services) as one change covering invoicing, mixed treatments, external and direct income, cash receipts, input VAT and tax fields. Implementation remains deferred.
+- [ ] Evaluate additional foreign currency settlements, asset pooling, special depreciation, disposals and further year-end cases only with verified rules and independent examples.
+- [ ] Assess the [ELSTER worksheet assistant](accounting.md#planned-elster-submission-assistant) separately from recording a submission. Automatic filing, [live bank connections](encryption.md#bank-statements-and-future-connections), receipt recognition and native apps are outside the first release.
 
 ## Hosted document storage
 
