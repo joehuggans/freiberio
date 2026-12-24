@@ -47,6 +47,10 @@ When registration is open, follow these steps.
 
 An invalid, expired or reused link must not create an account. Passkey registration requires an authenticated session. Registration still closes after the first account unless `ALLOW_SIGNUP=true`; the database hook enforces this again when an email link is redeemed, including competing first-account registrations. Do not add a direct unverified-account signup path.
 
+Account creation requires a link issued under the current confirmation policy. Better Auth hashes the entire token, including its version. Anyone with a pending registration link from before this change must confirm the intended use and request a new link. The version check runs only on account creation. Valid recovery links for existing accounts continue to work until used or expired.
+
+**Neue Konten.** Bei der Registrierung bestätigst du selbst, dass du in Deutschland freiberuflich tätig bist und deinen Gewinn per EÜR ermittelst. Erst wenn du dem Link in der E-Mail folgst, wird das Konto angelegt. Stammt dein Registrierungslink aus der Zeit vor Einführung dieser Bestätigung, fordere nach der Bestätigung einen neuen Link an. Gültige Anmeldelinks für bestehende Konten funktionieren weiterhin.
+
 ## Account recovery and passkey management
 
 **Lost your passkey? Email me a sign-in link** sends a ten-minute, single-use link only to an existing verified account address. Unknown addresses, unverified existing accounts and closed-registration requests receive the same generic response. A short response-time floor reduces trivial timing differences; it is not a guarantee of constant-time network delivery. Tokens are hashed in the verification table and consumed atomically by Better Auth. Successful email sign-in revokes other account sessions and opens Account access, where a replacement passkey can be registered.

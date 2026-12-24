@@ -11,7 +11,9 @@ npm run typecheck
 npm run build
 ```
 
-The first command creates local configuration only if `.env` is missing. These checks do not start a MySQL server or test sign-in, persistence or browser behaviour.
+The first command creates local configuration only if `.env` is missing. These checks do not start a MySQL server. The [registration test](../tests/registration.test.ts) in `npm test` exercises Better Auth handlers with in-memory storage and simulated mail, including pending links issued before confirmation became mandatory.
+
+Run `npm run test:registration` on a host with Brave or set `PASSKEY_TEST_BROWSER` to a Chromium executable. It renders the English and German forms with first-account, open and closed registration policies and intercepts all requests. It needs no running app, database or mailbox.
 
 ## Database and integration checks
 
@@ -42,6 +44,7 @@ Run the following from the repository root with the existing local DDEV site run
 
 ```sh
 BANK_TEST_MATRIX=1 BANK_TEST_HISTORY=1 node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_STOCK=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/bank-browser.ts
@@ -49,6 +52,8 @@ BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/bank-browser.ts
 ```
+
+The [historical stock check](../tests/stock-browser.ts) uses a [fictional version 6 backup](../tests/fixtures/legacy-stock.json) created before the category was retired. It filters a mixed expense by its second line and checks that the original category stays visible without becoming available on another line.
 
 The [dated settings browser check](../tests/settings-history-browser.ts) saves an address and VAT change, checks the date boundary and manual override, and compares issued invoices, ledger and time records after encrypted round trip. The [historical tax suite](../tests/tax-history.test.ts) pins 2026 field identifiers and exact amounts independently of the production maps. Add fixtures for new releases. Keep prior expected figures intact and investigate any difference before release.
 

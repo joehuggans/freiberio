@@ -1,4 +1,5 @@
 import { checkSettingsHistory } from "./settings-history-browser";
+import { checkStockFilter, stockWorkspace } from "./stock-browser";
 import { goToSection } from "./workspace-navigation";
 import { checkProjects, addProjectExamples } from "./projects-browser";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
@@ -60,6 +61,7 @@ async function main() {
       ["en", true],
     ] as const;
     const cases =
+      process.env.BANK_TEST_STOCK ||
       process.env.BANK_TEST_HISTORY ||
       process.env.BANK_TEST_PROJECTS ||
       process.env.BANK_TEST_CORE ||
@@ -108,16 +110,18 @@ async function main() {
       };
       const files = new Map<string, Buffer>();
       const ux = process.env.BANK_TEST_UX;
-      const backup = process.env.BANK_TEST_CORE
-        ? coreWorkspace()
-        : shortcuts
-          ? categorisationWorkspace(
-              ux ? await paperReceipt(key, meta, files) : undefined,
-              process.env.BANK_TEST_SPLITS
-                ? await paperReceipt(key, meta, files)
-                : undefined,
-            )
-          : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      const backup = process.env.BANK_TEST_STOCK
+        ? stockWorkspace()
+        : process.env.BANK_TEST_CORE
+          ? coreWorkspace()
+          : shortcuts
+            ? categorisationWorkspace(
+                ux ? await paperReceipt(key, meta, files) : undefined,
+                process.env.BANK_TEST_SPLITS
+                  ? await paperReceipt(key, meta, files)
+                  : undefined,
+              )
+            : issuedWorkspace(["GBP", "GBP", "EUR"]);
       if (process.env.BANK_TEST_PROJECTS) addProjectExamples(backup);
       if (process.env.BANK_TEST_INCOME && narrow) {
         const credit = backup.transactions!.find((row) => row.description === "Sale")!;
@@ -188,7 +192,7 @@ async function main() {
       await context.route("**/api/reference/vat-rates", (route) =>
         route.fulfill({ json: { "2026-12-GBP": "0.8" } }),
       );
-      await page.goto(origin + "/bank");
+      await page.goto(origin + (process.env.BANK_TEST_STOCK ? "/expenses" : "/bank"));
       await page.getByLabel("Recovery key", { exact: true }).fill(secret);
       await page
         .getByLabel("Remember an encrypted key on this device", { exact: true })
@@ -214,6 +218,14 @@ async function main() {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         );
+      if (process.env.BANK_TEST_STOCK) {
+        await checkStockFilter(page, locale);
+        assert.equal(stored.revision, 1);
+        assert.deepEqual(pageErrors, []);
+        console.log("Historical stock filter passed", locale, narrow ? "mobile" : "desktop");
+        await context.close();
+        continue;
+      }
       if (process.env.BANK_TEST_HISTORY) {
         await checkSettingsHistory(page, locale, narrow, backup, () => decryptWorkspace(key, stored));
         assert.equal(stored.revision, 3);

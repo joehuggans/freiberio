@@ -139,11 +139,11 @@ export function SignIn({
         {notice && <p role="status">{errorText(notice)}</p>}
         {!emailAvailable && <p className="field-note">{t("Email links are currently unavailable. Sign in with your password or a registered passkey.")}</p>}
         {mode !== "password" && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("password")}>{t("Back to sign-in")}</button>}
-        {allowSignup && !firstUser && !signup && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("signup")}>{t("New here? Create an account")}</button>}
-        {firstUser && (
+        {allowSignup && !signup && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("signup")}>{t("New here? Create an account")}</button>}
+        {firstUser && signup && (
           <p className="auth-note">
             {t(
-              "This will be your private workspace. Registration closes once your account is created.",
+              "This will be your private workspace. By default, registration closes once your account is created.",
             )}
           </p>
         )}

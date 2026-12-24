@@ -208,7 +208,7 @@ async function main() {
         await unlockOther();
         // Real unsaved form edits retain the native confirmation.
         await other.locator('a[href="/business-profile"]').first().click();
-        const legalName = other.getByLabel("Full legal name / registered business name", { exact: true });
+        const legalName = other.getByLabel("Full legal name", { exact: true });
         await legalName.fill("Unsaved fictional name");
         await other.getByText("Unsaved changes", { exact: true }).waitFor();
         await other.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

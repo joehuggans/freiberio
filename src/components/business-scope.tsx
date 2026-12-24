@@ -7,7 +7,7 @@ export function BusinessScope() {
     <p className="business-scope">
       {t(supportedAudience)}{" "}
       <a href="https://www.gesetze-im-internet.de/estg/__18.html" target="_blank" rel="noopener noreferrer" hrefLang="de">
-        {t("Which activities qualify under § 18 EStG? (in German)")}
+        {t("Which activities qualify under § 18(1) no. 1 EStG? (in German)")}
       </a>
     </p>
   );

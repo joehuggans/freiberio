@@ -60,10 +60,7 @@ export const emptyBusinessProfile: BusinessProfile = {
 
 const profileInputs = {
   details: z.strictObject({
-    legalName: text(200).min(
-      1,
-      "Enter your full legal name or registered business name.",
-    ),
+    legalName: text(200).min(1, "Enter your full legal name."),
     tradingName: text(200),
     email: text(254).refine(
       (v) => !v || z.email().safeParse(v).success,

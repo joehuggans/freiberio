@@ -5,6 +5,8 @@
 
 Freiberio is a free, open-source workspace exclusively for **Freiberufler in Germany** who calculate profit using the **Einnahmenüberschussrechnung (EÜR)**. The term refers to professional activities under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Commercial activities (Gewerbe) and corporations are outside the supported scope. Registration asks you to confirm this yourself. Freiberio cannot determine your tax classification.
 
+**Für wen ist Freiberio gedacht?** Ausschließlich für Freiberufler in Deutschland im Sinne von [§ 18 Abs. 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html), die ihren Gewinn per Einnahmenüberschussrechnung (EÜR) ermitteln. Gewerbliche Tätigkeiten und Kapitalgesellschaften sind ausgeschlossen. Bei der Registrierung bestätigst du selbst, wie du Freiberio nutzen möchtest. Freiberio prüft deine steuerliche Einstufung nicht. **Die Anwendung ist noch in Entwicklung. Verwende nur fiktive Daten.** Beachte die [Grenzen der Steuervorschau bei steuerfreien Leistungen](docs/accounting.md#steuerfreie-berufliche-leistungen).
+
 Freiberio connects the hours you track to the invoice you issue and the payment on your bank statement. You can also record expenses, keep receipts and trace a figure in a tax worksheet back to the transactions behind it.
 
 The app works in English and German. You can choose the invoice language independently, so you can work in German and download an English PDF.
@@ -18,7 +20,7 @@ The app works in English and German. You can choose the invoice language indepen
 | Time and projects | Track time with a timer or enter it manually. Set hourly rates by business, client or project. Filter reports and export CSV. | Earnings estimates stay separate by currency. |
 | [Invoices](docs/invoicing-roadmap.md#issuing-and-pdf-export) | Turn billable time into a draft, check VAT, issue a numbered invoice and download a PDF. | Only completed services are covered. Issued invoices are read-only. Corrections, cancellations and structured e-invoices are pending. |
 | [Expenses and payments](docs/accounting.md#statement-import-and-payments) | Attach encrypted receipts, import bank CSVs, split debits across expenses and match payments to invoices. | One incoming credit can settle one full invoice. Partial and grouped invoice payments and live bank connections are pending. |
-| [German tax preview](docs/accounting.md#taxes) | Review profit and VAT estimates for selected, confirmed 2026 records. Inspect individual worksheet lines. | Coverage is incomplete. Freiberio cannot prepare a complete return or submit anything to ELSTER. |
+| [German tax preview](docs/accounting.md#taxes) | Review profit and VAT estimates for selected, confirmed 2026 records. Inspect individual worksheet lines. | [VAT-exempt professional services](docs/accounting.md#vat-exempt-professional-services) are excluded. Freiberio cannot prepare a complete return or submit anything to ELSTER. |
 
 Before release, the project still needs independent security and invoice review, broader accounting checks, and a tested process for database upgrades, deployment and recovery. See the [release checklist](docs/development.md#remaining-release-work) and [changelog](CHANGELOG.md).
 

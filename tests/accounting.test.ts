@@ -12,6 +12,11 @@ import {
   summary,
   directPreview,
 } from "../src/lib/accounting";
+import { externalInvoiceSchema, incomeTypes } from "../src/lib/external-invoice";
+import { filterCategoryIds } from "../src/lib/category-search";
+import { encryptWorkspace, generateRecoveryKey, importRecoveryKey } from "../src/lib/vault/crypto";
+import { unpack } from "../src/lib/vault/receipts";
+import legacyStock from "./fixtures/legacy-stock.json";
 import {
   newExpense,
   feeStatementIndex,
@@ -25,7 +30,7 @@ import {
   type Draft,
   type ExpensePayment,
 } from "../src/lib/ledger";
-import { parseWorkspaceBackup } from "../src/lib/workspace-backup";
+import { parseWorkspaceBackup, type WorkspaceBackup } from "../src/lib/workspace-backup";
 import { taxOverview } from "../src/lib/tax-overview";
 import { bankWrite } from "../src/lib/vault/bank";
 import { dashboardPeriod } from "../src/lib/dashboard";
@@ -95,34 +100,87 @@ const save = (draft: Draft, revision = 1) => ({
   revision,
   confirm: "confirm",
 });
-test("legacy stock survives restore and edits, but cannot be assigned to new lines", () => {
+test("legacy stock survives plaintext and encrypted restore, edits and Undo", async () => {
+  // A version 6 snapshot saved before retirement. The stock line follows
+  // a materials line, so filtering must inspect more than the first item.
+  const { backup } = await unpack(JSON.stringify(legacyStock));
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const envelope = await encryptWorkspace(key, backup, {
+    workspaceId: "historical-expenses", keyId: uuid(), revision: 1,
+  });
+  const { backup: restored } = await unpack(JSON.stringify(envelope), key);
+  assert.deepEqual(restored, legacyStock);
+  const ledger = restored.ledger!;
+  const draft = structuredClone(draftOf(ledger, ledger.expenses[0]));
+  const fields = (data: WorkspaceBackup) => summary(finance(data), "", 2026).fields
+    .map(({ form, line, field, amount }) => ({ form, line, field, amount }));
+  const original = fields(restored);
+  assert.deepEqual(draft.expense.items.map((item) => item.category), ["materials", "stock"]);
+  assert.ok(filterCategoryIds(ledger.expenses).includes("stock"));
+  assert.equal(original.find((f) => f.line === 29 && f.field === 100)?.amount, 20000);
+  assert.equal(original.find((f) => f.form === "UStVA" && f.field === 66)?.amount, 3800);
+  draft.expense.notes = "Additional filing note";
+  const edited = bankWrite(restored, { ...save(draft, ledger.revision), confirm: "keep" }).backup;
+  assert.deepEqual(fields(edited), original);
+  draft.expense.items.reverse();
+  const reordered = bankWrite(edited, save(draft, edited.ledger!.revision)).backup;
+  assert.deepEqual(fields(reordered), original);
+  draft.expense.items[0].category = "materials";
+  const { backup: revised, result } = bankWrite(reordered, save(draft, reordered.ledger!.revision));
+  assert.ok(!filterCategoryIds(revised.ledger!.expenses).includes("stock"));
+  draft.expense.items[0].category = "stock";
+  assert.throws(() => bankWrite(revised, save(draft, revised.ledger!.revision)), /category is no longer available/);
+  const undone = bankWrite(revised, result.undo).backup;
+  assert.deepEqual(undone.ledger!.expenses, reordered.ledger!.expenses);
+  assert.deepEqual(fields(undone), original);
+});
+
+test("new expenses, copied lines and duplicate IDs cannot introduce stock", () => {
   const d = example();
   d.expense.items[0].category = "stock";
   const retired = /category is no longer available/;
   assert.throws(() => writeData(start(), "/api/bank", save(d)), retired);
 
-  const backup = writeData(start(), "/api/bank", save(example())).backup;
-  backup.ledger!.expenses[0].items[0].category = "stock";
-  const restored = parseWorkspaceBackup(JSON.parse(JSON.stringify(backup)));
+  const restored = parseWorkspaceBackup(legacyStock);
   const ledger = restored.ledger!;
-  const draft = structuredClone(draftOf(ledger, ledger.expenses[0]));
-  assert.equal(draft.expense.items[0].category, "stock");
-  const stockAmount = (data: typeof restored) =>
-    summary(finance(data), "").fields.find((f) => f.line === 29 && f.field === 100)?.amount;
-  assert.equal(stockAmount(restored), 10000);
-  draft.expense.reference = "Updated reference";
-  const edited = writeData(restored, "/api/bank", save(draft, ledger.revision)).backup;
-  assert.equal(stockAmount(edited), 10000);
-  const copy = structuredClone(draft);
-  copy.expense.items[0].id = uuid();
-  assert.throws(() => writeData(edited, "/api/bank", {
-    ...save(copy, edited.ledger!.revision), confirm: "keep",
-  }), retired);
-  draft.expense.items[0].category = "materials";
-  const revised = writeData(edited, "/api/bank", save(draft, edited.ledger!.revision)).backup;
-  assert.equal(revised.ledger!.expenses[0].items[0].category, "materials");
-  draft.expense.items[0].category = "stock";
-  assert.throws(() => writeData(revised, "/api/bank", save(draft, revised.ledger!.revision)), retired);
+  const draft = draftOf(ledger, ledger.expenses[0]);
+  const [materials, stock] = draft.expense.items;
+  for (const confirm of ["confirm", "review", "keep"]) {
+    const submit = (changes: Partial<Draft["expense"]>) => writeData(restored, "/api/bank", {
+      ...save(draft, ledger.revision), confirm, expense: { ...draft.expense, ...changes },
+    });
+    assert.throws(() => submit({ id: uuid() }), retired);
+    assert.throws(() => submit({ items: [materials, { ...stock, id: uuid() }] }), retired);
+    assert.throws(() => submit({ items: [{ ...materials, category: "stock" }, stock] }), retired);
+    assert.throws(() => submit({ items: [{ ...stock, amount: materials.amount }, stock] }),
+      /Check payment amounts, document links and classifications/);
+  }
+  assert.deepEqual(restored, legacyStock);
+});
+
+test("other exemptions remain pending for expenses and unsupported for external or direct income", () => {
+  const draft = example();
+  draft.expense.status = "OTHER_EXEMPT";
+  assert.throws(() => bankWrite(start(), save(draft)), /Check your VAT status/);
+  const saved = bankWrite(start(), { ...save(draft), confirm: "review" }).backup;
+  assert.deepEqual(summary(finance(saved), "").fields, []);
+  assert.throws(() => bankWrite(saved, {
+    action: "confirm", ids: [draft.expense.id], revision: saved.ledger!.revision,
+  }), /Check your VAT status/);
+  const invoice = {
+    number: "A", client: "Example", date: day, serviceDate: day, currency: "EUR",
+    total: 11900, kind: "standard", status: "REGULAR", vatMinor: 1900,
+  };
+  assert.ok(externalInvoiceSchema.safeParse(invoice).success);
+  assert.ok(!externalInvoiceSchema.safeParse({ ...invoice, status: "OTHER_EXEMPT" }).success);
+  assert.ok(!externalInvoiceSchema.safeParse({ ...invoice, kind: "exempt", vatMinor: null }).success);
+  for (const kind of incomeTypes) {
+    const result = directPreview({
+      kind, amount: 11900, reference: "A", vatDate: day, vatMinor: kind === "standard" ? 1900 : null,
+    }, { ...row, amountMinor: 11900 }, "OTHER_EXEMPT");
+    assert.ok(result.reason);
+    assert.deepEqual(result.entries, []);
+  }
 });
 
 test("2026 category coverage, mixed rates and professional share", () => {

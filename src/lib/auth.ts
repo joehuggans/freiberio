@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -11,6 +12,9 @@ import { authLocale, canSendSignInEmail } from "./auth-policy";
 import { authMailConfigured, sendAuthEmail } from "./auth-mail";
 
 const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000");
+// Better Auth hashes the whole token, so a link issued before named requests
+// required confirmation cannot acquire this version at redemption.
+const linkVersion = "v2.";
 
 export const auth = betterAuth({
   appName: "Freiberio",
@@ -51,6 +55,7 @@ export const auth = betterAuth({
     magicLink({
       expiresIn: 600,
       storeToken: "hashed",
+      generateToken: () => linkVersion + randomBytes(32).toString("base64url"),
       // The database creation hook also checks registration at redemption time.
       disableSignUp: false,
       sendMagicLink: async ({ email, url, metadata }, ctx) => {
@@ -158,9 +163,10 @@ export const auth = betterAuth({
     user: {
       create: {
         before: async (user, ctx) => {
-          // The verified link carries the original name. A recovery request
-          // has none, so it cannot register someone if the account disappears.
-          if (ctx?.path !== "/magic-link/verify" || !user.emailVerified || !user.name.trim())
+          // Only new, named requests passed the declaration step. Existing
+          // accounts can still redeem older links without creating a user.
+          if (ctx?.path !== "/magic-link/verify" || !user.emailVerified || !user.name.trim() ||
+              typeof ctx.query?.token !== "string" || !ctx.query.token.startsWith(linkVersion))
             return false;
           if (process.env.ALLOW_SIGNUP === "true") return { data: user };
           if ((await db.user.count()) > 0)
