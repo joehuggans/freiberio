@@ -43,6 +43,7 @@ import { PreviewActions, saveWithoutConfirming } from "./preview-actions";
 import {
   Money,
   PostingEstimate,
+  YearEndCheck,
   Valuations,
   useVatRates,
   reviewMessage,
@@ -395,36 +396,37 @@ function RecordedSale({
               income={valuations.find((v) => v.purpose === "income" && v.date === details.date)} />
           )}
           {boundary && (
-            <div className="review-check">
-              <label className="inline-check">
-                <input type="checkbox" checked={oneOff} aria-describedby={formId + "-year-end"}
-                  onChange={(event) => { setOneOff(event.target.checked); setReviewed(false); }} />
-                {t("This was a one-off payment")}
-              </label>
-              <small id={formId + "-year-end"}>
-                {t("Regular payments around New Year can fall in a different tax year. Leave this unchecked for recurring payments, such as a monthly retainer, or if you’re unsure.")}
-              </small>
-            </div>
+            <YearEndCheck
+              date={nearBoundary(details.date) ? details.date : conversionDate}
+              paymentDate={details.date}
+              checked={oneOff}
+              onChange={(value) => { setOneOff(value); setReviewed(false); }}
+            />
           )}
           {suggest && !preview.reason && (
-            <div className="review-check">
+            <section className="review-check conversion-check">
+              <strong>{t("Check the conversion")}</strong>
+              <p id={formId + "-conversion"}>{t("The client paid {paid}. Your bank shows {received}. Check the VAT period and both valuations above.", {
+                paid: formatRate(payment.amount, invoice.currency),
+                received: formatRate(row.amountMinor, row.currencyCode),
+              })}</p>
+              {preview.entries.some((entry) => entry.difference) && (
+                <p>{t("Check the exchange gain or loss in the breakdown too.")}</p>
+              )}
               <label className="inline-check">
                 <input type="checkbox" checked={reviewed} aria-describedby={formId + "-conversion"}
                   onChange={(ev) => setReviewed(ev.target.checked)} />
-                {t("I’ve checked this conversion")}
+                {t("I’ve checked the figures. This conversion covers only invoice {number}.", {
+                  number: invoice.number,
+                })}
               </label>
-              <small id={formId + "-conversion"}>
-                {t(preview.entries.some((entry) => entry.difference)
-                  ? "Check both valuations, the VAT period and the exchange gain or loss. Make sure the conversion covers only this invoice."
-                  : "Check both valuations and the VAT period. Make sure the conversion covers only this invoice.")}
-              </small>
-            </div>
+            </section>
           )}
           <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
         </>
       )}
       {validFee && validDates && preview.reason &&
-        !(boundary && preview.reason === "Review the year-end allocation for recurring payments.") && (
+        !(boundary && preview.reason === "Check whether this invoice payment was due on a regular schedule.") && (
         <p className="posting-warning">{t(reviewMessage(preview.reason))}</p>
       )}
       <button

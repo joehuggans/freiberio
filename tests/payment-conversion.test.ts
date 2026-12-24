@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finance } from "../src/lib/ledger-validation";
 import { summary } from "../src/lib/accounting";
-import { rateFromAmounts, settlement, suggestedSaleRates, euros } from "../src/lib/exchange";
+import { draftOf } from "../src/lib/ledger";
+import { rateFromAmounts, settlement, suggestedSaleRates, euros, unitsForOneEuro, valuationRateInput } from "../src/lib/exchange";
 import { bankWrite } from "../src/lib/vault/bank";
 import { parseWorkspaceBackup } from "../src/lib/workspace-backup";
 import { issuedWorkspace } from "./fixtures/issued-workspace";
@@ -169,4 +170,64 @@ test("VAT suggestions follow the reporting month and income requires same-day co
   assert.equal(suggestedSaleRates(rates, day, day, "2026-03-05", "1.16", "Bank").length, 1);
   assert.deepEqual(suggestedSaleRates({}, day, day, "2026-03-05", "1.16", "Bank"), []);
   assert.deepEqual(suggestedSaleRates({}, day, day, day, "", "Bank"), []);
+  assert.equal(unitsForOneEuro(values[0], "en-GB"), "0.8");
+  assert.equal(unitsForOneEuro(values[1], "en-GB"), "0.862069");
+  assert.equal(unitsForOneEuro(values[1], "de-DE"), "0,862069");
+  assert.equal(valuationRateInput(values[0], "eurPerUnit", "en-GB"), "1.25");
+  assert.equal(valuationRateInput(values[1], "unitsPerEur", "en-GB"), "0.862069");
+  assert.equal(valuationRateInput(values[1], "unitsPerEur", "de-DE"), "0,862069");
+  assert.equal(valuationRateInput({ ...values[1], rate: "1.160000" }, "eurPerUnit", "de-DE"), "1,160000");
+  assert.equal(valuationRateInput(undefined, "eurPerUnit", "en-GB"), "");
+  assert.equal(values[1].rate, "1.16");
+  assert.equal(values[1].direction, "eurPerUnit");
+  assert.equal(euros(100000, values[1]), 116000);
+});
+
+test("year-end fee review is independent of the invoice and requires evidence and a per-conversion charge", () => {
+  for (const [date, currency, fee] of [
+    ["2026-01-02", "GBP", 500], ["2026-01-10", "EUR", 580],
+    ["2026-12-22", "GBP", 500], ["2026-12-31", "EUR", 580],
+  ] as const) {
+    const b = pendingReceipt(date);
+    const c = b.ledger!.conversions[0];
+    const linked = bankWrite(b, {
+      action: "reviewSale", revision: b.ledger!.revision, id: c.id, vatDate: date,
+      confirmed: true, oneOff: true, fxReviewed: true,
+      correction: { fee, feeCurrency: currency, rate: "1.16", rateMethod: "calculated", source: c.source },
+      valuations: suggestedSaleRates({ [date.slice(0, 7) + "-GBP"]: "0.8" }, date, date, date, "1.16", c.source),
+    }).backup;
+    const ledger = linked.ledger!;
+    const draft = structuredClone(draftOf(ledger, ledger.expenses[0]));
+    const pending = summary(finance(linked), "").pending;
+    assert.equal(pending.length, 1);
+    assert.ok(pending[0].reasons.includes("Check whether this fee was charged for just this conversion."));
+    assert.ok(!pending[0].reasons.includes("Review the year-end allocation for recurring payments."));
+    const request = { ...draft, action: "expense", documents: [], revision: ledger.revision, confirm: "confirm" };
+    draft.expense.oneOffConversionFee = true;
+    assert.throws(() => bankWrite(linked, request));
+    draft.expense.feeStatementKept = true;
+    delete draft.expense.oneOffConversionFee;
+    assert.throws(() => bankWrite(linked, request));
+    const waiting = bankWrite(linked, { ...request, confirm: "review" }).backup;
+    assert.throws(() => bankWrite(waiting, {
+      action: "confirm", ids: [draft.expense.id], revision: waiting.ledger!.revision,
+    }));
+    draft.expense.oneOffConversionFee = true;
+    const done = bankWrite(linked, request).backup;
+    const report = summary(finance(done), "");
+    assert.deepEqual(report.pending, []);
+    assert.deepEqual(report.fields.filter((f) => f.field === 183).map((f) => [f.date, f.amount]), [[date, 580]]);
+    assert.deepEqual(done.ledger!.conversions, ledger.conversions);
+    const restored = parseWorkspaceBackup(JSON.parse(JSON.stringify(done)));
+    assert.ok(restored.ledger!.expenses[0].oneOffConversionFee);
+    delete restored.ledger!.expenses[0].oneOffConversionFee;
+    assert.throws(() => parseWorkspaceBackup(restored));
+    const reopen = bankWrite(done, {
+      ...request, revision: done.ledger!.revision, confirm: "review",
+      expense: { ...draft.expense, oneOffConversionFee: undefined },
+    }).backup;
+    assert.equal(reopen.ledger!.expenses[0].confirmed, false);
+    assert.equal(reopen.ledger!.conversions[0].confirmed, true);
+    assert.ok(!summary(finance(reopen), "").fields.some((f) => f.field === 183));
+  }
 });

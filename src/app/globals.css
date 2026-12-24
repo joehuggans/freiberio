@@ -3786,11 +3786,28 @@ button.unlock-link {
 .review-check .inline-check {align-items:flex-start;font-weight:600;white-space:normal;}
 .review-check input[type=checkbox] {margin:2px 0 0;}
 .review-check small {margin-inline-start:25px;line-height:1.45;}
+.year-end-check, .conversion-check {
+  gap:8px;
+  padding-block:14px 4px;
+  border-top:1px solid var(--line);
+  overflow-wrap:anywhere;
+}
+.year-end-check p, .conversion-check p {margin:0;font-size:.875rem;line-height:1.45;color:var(--muted);}
+.year-end-check .inline-check, .conversion-check .inline-check {line-height:1.45;}
+.year-end-check input[type=checkbox], .conversion-check input[type=checkbox] {flex-shrink:0;}
 .sale-valuation {border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;min-width:0;}
 .sale-valuation > summary {cursor:pointer;font-weight:600;overflow-wrap:anywhere;}
 .sale-valuation > summary small {display:block;margin:4px 0 0 16px;font-weight:400;color:var(--muted);}
 .sale-valuation > p {font-size:.875rem;margin:10px 0;}
 .sale-valuation .finance-grid {min-width:0;}
+.sale-valuation > summary .valuation-comparison {color:var(--text);font-variant-numeric:tabular-nums;}
+.sale-valuation .valuation-source {font-size:.875rem;}
+.rate-equation {grid-column:1/-1;display:grid;gap:6px;min-width:0;}
+.rate-equation .finance-total {gap:4px 10px;}
+.rate-equation .expense-link {display:flex;align-items:center;gap:6px;min-height:30px;font-size:.82rem;}
+.rate-equation-line {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;font-size:.9rem;font-variant-numeric:tabular-nums;}
+.rate-equation-line input {min-width:0;font:inherit;}
+.rate-equation small {line-height:1.45;}
 .sale-valuation input {min-width:0;}
 .payment-conversion .finance-advanced > summary {margin:4px 0;}
 .payment-source {display:grid;gap:4px;align-self:center;overflow-wrap:anywhere;}

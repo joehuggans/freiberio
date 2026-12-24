@@ -160,6 +160,16 @@ export function assetSchedule(asset: Asset, cost: number) {
 export function nearBoundary(day: string) {
   return day.slice(5) <= "01-10" || day.slice(5) >= "12-22";
 }
+// Only the fee generated for a single conversion has a fixed, linked
+// payment. A category label alone cannot establish that relationship.
+export function yearEndConversionFee({ expense, payments }: Draft) {
+  const [payment] = payments;
+  return payments.length === 1 && payment.method === "conversion" &&
+    payment.amount === expense.total && payment.currency === expense.currency &&
+    expense.items.length === 1 && expense.items[0].category === "conversion" &&
+    nearBoundary(payment.date);
+}
+
 // Both payment and contractual due date must fall in the same year-end window.
 export function rentEuerYear(item: Item, paidOn: string): number | null {
   if (!paidOn) return null;
@@ -324,7 +334,11 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
     add(
       "Only wholly business, exempt GBP fees dated on conversion are supported. Verify the fee statement first.",
     );
-  if (!rentOnly && payments.some((p) => nearBoundary(p.date))) add(yearEnd);
+  if (!rentOnly && payments.some((p) => nearBoundary(p.date))) {
+    if (!yearEndConversionFee(d)) add(yearEnd);
+    else if (!e.oneOffConversionFee)
+      add("Check whether this fee was charged for just this conversion.");
+  }
   const paid = progress(payments, e.total).paid;
   if (paid > e.total) add("Payment exceeds the remaining balance.");
   for (const [index, i] of e.items.entries()) {
@@ -524,7 +538,8 @@ function sterlingPreview(
   if (!supported(invoice.serviceDate) || (c.vatDate && !supported(c.vatDate)))
     return hold(unknown);
   if (c.fee === null) return hold("Check the conversion fee before completing tax review.");
-  if ((nearBoundary(p.date) || nearBoundary(c.date)) && !c.oneOff) return hold(yearEnd);
+  if ((nearBoundary(p.date) || nearBoundary(c.date)) && !c.oneOff)
+    return hold("Check whether this invoice payment was due on a regular schedule.");
   const income = c.valuations.find((v) => v.purpose === "income");
   const tax = c.valuations.find((v) => v.purpose === "vat");
   if (

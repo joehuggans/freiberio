@@ -89,6 +89,7 @@ export const expenseSchema = z.strictObject({
   reference: text,
   external: z.boolean(),
   feeStatementKept: z.literal(true).optional(),
+  oneOffConversionFee: z.literal(true).optional(),
   documents: z.array(id).max(100),
   notes: z.string().max(5000),
   items: z.array(itemSchema).min(1).max(500),

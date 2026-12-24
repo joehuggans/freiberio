@@ -1077,6 +1077,9 @@ async function main() {
         const fxBreakdown = modal.locator(".conversion-breakdown");
         const receiptRate = earn.getByLabel(t("Exchange rate"), { exact: true });
         await fxBreakdown.getByText(t("Converted amount before fees")).waitFor();
+        await earn.locator(".rate-equation-line").getByText("1 EUR =").waitFor();
+        await earn.getByRole("button", { name: t("Swap currencies") }).click();
+        await earn.locator(".rate-equation-line").getByText("1 GBP =").waitFor();
         await receiptRate.fill("1.15");
         const gain = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange gain") });
         await gain.getByText("+ " + money(1000)).waitFor();
@@ -1084,13 +1087,13 @@ async function main() {
         const loss = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange loss") });
         await loss.getByText("− " + money(1000)).waitFor();
         await earn.getByLabel(t("Rate source"), { exact: true }).fill("Fictional 5 Dec");
-        const checkDifference = modal.getByText(t("Check both valuations, the VAT period and the exchange gain or loss. Make sure the conversion covers only this invoice."));
+        const checkDifference = modal.getByText(t("Check the exchange gain or loss in the breakdown too."));
         await checkDifference.waitFor();
         await receiptRate.fill("1.16");
         assert.equal(await gain.count(), 0);
         assert.equal(await loss.count(), 0);
         assert.equal(await checkDifference.count(), 0);
-        await modal.getByText(t("Check both valuations and the VAT period. Make sure the conversion covers only this invoice.")).waitFor();
+        await modal.getByText(t("The client paid {paid}. Your bank shows {received}. Check the VAT period and both valuations above.", { paid: formatRate(100000, "GBP", locale), received: money(115420) })).waitFor();
         assert.equal(await button(t("Complete tax review")).count(), 0);
         await modal.locator('input[type="checkbox"]').check();
         await fits();

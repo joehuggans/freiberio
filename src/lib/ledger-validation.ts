@@ -21,6 +21,7 @@ import {
   directPreview,
   invoicePreview,
   nearBoundary,
+  yearEndConversionFee,
 } from "./accounting";
 import { rules2026 } from "./rules-2026";
 import { convert, rateFromAmounts, settlement, euros } from "./exchange";
@@ -294,6 +295,7 @@ export function validateLedger(data: Finance) {
     );
     requireValid(!e.external || e.reference.length);
     requireValid(!e.feeStatementKept || exemptFee(e));
+    requireValid(!e.oneOffConversionFee || (fees.has(e.id) && yearEndConversionFee(draft)));
     requireValid(
       e.valuations.every(
         (v) => v.currency === e.currency && euros(e.total, v) > 0,

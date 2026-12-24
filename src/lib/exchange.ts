@@ -49,6 +49,28 @@ export function euros(amount: number, v: Valuation) {
     v.direction === "unitsPerEur",
   );
 }
+// Comparison only. Never feed a rounded reciprocal back into euros() or
+// persist it in place of the documented quotation.
+export function unitsForOneEuro(v: Valuation, locale: string) {
+  const quote = Number(v.rate);
+  const units = v.direction === "unitsPerEur" ? quote : 1 / quote;
+  return new Intl.NumberFormat(locale, { maximumSignificantDigits: 7 }).format(units);
+}
+
+// Switching the displayed currencies is a view preference. Preserve every
+// digit of a quoted rate, including trailing zeros. Only an edit replaces it.
+export function valuationRateInput(
+  value: Valuation | undefined, direction: Valuation["direction"], locale: string,
+) {
+  if (!value?.rate) return "";
+  if (value.direction === direction)
+    return locale.startsWith("de") ? value.rate.replace(".", ",") : value.rate;
+  if (!rateSchema.safeParse(value.rate).success) return "";
+  return new Intl.NumberFormat(locale, {
+    maximumSignificantDigits: 7, useGrouping: false,
+  }).format(1 / Number(value.rate));
+}
+
 export function settlement(
   gross: number,
   source: CurrencyCode,

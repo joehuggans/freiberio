@@ -1425,6 +1425,15 @@ test("fee evidence is limited to complete bank debits or retained statements for
   const kept = bankWrite(data, save(d)).backup;
   assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(kept))).ledger!.expenses[0].feeStatementKept);
   assert.equal(evidence(e), "Fee statement kept separately");
+  const unrelated = structuredClone(kept);
+  unrelated.ledger!.expenses[0].oneOffConversionFee = true;
+  assert.throws(() => parseWorkspaceBackup(unrelated));
+  const standalone = feeDraft("conversion");
+  standalone.expense.date = standalone.payments[0].date = "2026-01-04";
+  standalone.expense.oneOffConversionFee = true;
+  standalone.expense.feeStatementKept = true;
+  assert.ok(expensePreview(standalone).reasons.includes("Review the year-end allocation for recurring payments."));
+  assert.throws(() => bankWrite(data, save(standalone)));
   assert.equal(categoryChange(e.items[0], "office", e.status).vat, "pending");
   assert.equal(categoryChange(newItem(11900), "processing", e.status).vat, undefined);
   e.items[0].vat = "standard";

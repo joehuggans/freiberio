@@ -4,6 +4,7 @@ import { Paperclip } from "lucide-react";
 import {
   categoryChange,
   rentEuerYear,
+  yearEndConversionFee,
   expensePreview,
   suggestedExpenseVatDate,
   impact,
@@ -44,6 +45,7 @@ import { PreviewActions, saveWithoutConfirming } from "./preview-actions";
 import { Payments, makePayment, attach } from "./expense-payments";
 import {
   PostingEstimate,
+  YearEndCheck,
   InvalidAmounts,
   Money,
   reviewMessage,
@@ -272,6 +274,7 @@ export function ExpenseEditor({
             "documents",
             "external",
             "feeStatementKept",
+            "oneOffConversionFee",
             "reference",
             "invoiceChecked",
           ].includes(k),
@@ -529,6 +532,8 @@ export function ExpenseEditor({
   }, [formId, section]);
   function check(reason: (typeof preview.reasons)[number]) {
     switch (reason) {
+      case "Check whether this fee was charged for just this conversion.":
+        return ".year-end-check input";
       case "Confirm that you kept the fee statement or add evidence.":
         return ".fee-statement-choice, input[type=file]";
       case "Missing evidence":
@@ -1205,12 +1210,20 @@ export function ExpenseEditor({
                   {t("Conversion fee in EUR")} · {formatRate(feeValue, "EUR")}
                   <small>
                     {t(
-                      "Check that the fee is exempt and the EUR amount agrees with your statement.",
+                      "Freiberio subtracts the bank credit from the amount before fees. Check the original GBP fee and its VAT treatment on your conversion statement.",
                     )}
                   </small>
                 </div>
               )}
             </section>
+            {yearEndConversionFee(d) && (
+              <YearEndCheck
+                fee
+                date={d.payments[0].date}
+                checked={!!e.oneOffConversionFee}
+                onChange={(checked) => patch({ oneOffConversionFee: checked || undefined })}
+              />
+            )}
             <Payments
               key={e.currency}
               data={data}
