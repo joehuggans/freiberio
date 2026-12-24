@@ -6,6 +6,14 @@ import type { Message } from "@/lib/i18n";
 import { useLanguage } from "./language-provider";
 
 const definitions = {
+  vatExpense: [
+    "VAT reporting period",
+    "This is the return in which the purchase appears. For ordinary input VAT, Freiberio uses the later of the supply date and the day you received the invoice. Reverse charge has its own timing rules. If you already filed for that period, check whether you need to correct the return.",
+  ],
+  vatIncome: [
+    "VAT reporting period",
+    "This is the return in which the sale appears. Freiberio suggests the service date for a matched invoice and the transaction date for other income. Check which applies to your VAT accounting method. If you already filed for that period, check whether you need to correct the return.",
+  ],
   expense: [
     "Expense",
     "A purchase you record in Freiberio with its supplier, cost, category, tax details and supporting documents. The payments you record determine whether it is unpaid, partially paid or paid.",

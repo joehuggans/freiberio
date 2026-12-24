@@ -37,6 +37,7 @@ import { useFinanceDialogs } from "./finance-dialogs";
 import { reviewMessage } from "./finance-controls";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
 import { WorkspaceTabs } from "./workspace-tabs";
 import { WorkspaceLink } from "./navigation";
 
@@ -160,6 +161,7 @@ const forms = {
 } as const;
 
 function TaxCard({
+  frequency,
   form,
   fields,
   open,
@@ -167,6 +169,7 @@ function TaxCard({
   selector,
   children,
 }: {
+  frequency: Finance["vatFrequency"];
   form: Field["form"];
   fields: TaxFields;
   open: OpenRecord;
@@ -174,7 +177,7 @@ function TaxCard({
   selector?: ReactNode;
   children: ReactNode;
 }) {
-  const { t, formatRate, formatDay } = useLanguage();
+  const { t, formatRate, formatDay, dateLocale } = useLanguage();
   const [expanded, setExpanded] = useState(false);
   const { title, prepare, Icon, name, help } = forms[form];
   const detailsId = useId();
@@ -249,7 +252,8 @@ function TaxCard({
                       {c.label} {c.difference && t("Exchange difference")}
                     </span>
                     <span>
-                      {formatDay(c.date)} · {formatRate(c.amount, "EUR")}
+                      {form === "EÜR" ? formatDay(c.date) : formatVatPeriod(c.date, frequency, dateLocale)}
+                      {" · "}{formatRate(c.amount, "EUR")}
                     </span>
                     <ArrowRight size={15} aria-hidden />
                   </button>
@@ -803,7 +807,7 @@ export function Taxes({
                     </p>
                   )}
                 </div>
-                <TaxCard form="EÜR" fields={income.fields} open={open}>
+                <TaxCard frequency={data.vatFrequency} form="EÜR" fields={income.fields} open={open}>
                   <dl className="tax-figures">
                     <Figure
                       label={"Business profit"}
@@ -833,6 +837,7 @@ export function Taxes({
                 </TaxCard>
                 {report.period && (
                   <TaxCard
+                    frequency={period.startsWith("Q") ? "QUARTERLY" : "MONTHLY"}
                     form="UStVA"
                     fields={report.period.fields}
                     vat={report.period.totals}
@@ -844,6 +849,7 @@ export function Taxes({
                 )}
                 {annual && (
                   <TaxCard
+                    frequency={data.vatFrequency}
                     form="USt 2 A"
                     fields={annual.fields}
                     vat={annual.totals}

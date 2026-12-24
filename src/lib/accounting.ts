@@ -237,6 +237,30 @@ export function conversionFees({ ledger, rows }: Finance) {
   }
   return values;
 }
+// Use the same timing rules for the editor suggestion and the monthly checks.
+function expenseVatDay(e: Expense, vat: Item["vat"]) {
+  if (!e.serviceDate) return null;
+  if (!isReverse(vat))
+    return e.received ? [e.received, e.serviceDate].sort()[1] : null;
+  if (vat === "eu") return e.serviceDate;
+  if (!e.date) return null;
+  const limit = new Date(e.serviceDate + "T00:00:00Z");
+  if (!Number.isFinite(limit.getTime())) return null;
+  limit.setUTCMonth(limit.getUTCMonth() + 2, 0);
+  return [e.date, limit.toISOString().slice(0, 10)].sort()[0];
+}
+
+export function suggestedExpenseVatDate(e: Expense) {
+  let day: string | null = null;
+  for (const item of e.items) {
+    if (!isReverse(item.vat) && !impact(item, e.status).input) continue;
+    const expected = expenseVatDay(e, item.vat);
+    if (!expected || (day && day.slice(0, 7) !== expected.slice(0, 7))) return null;
+    day = expected;
+  }
+  return day;
+}
+
 export function expensePreview(d: Draft, feeValue?: number) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
@@ -342,27 +366,19 @@ export function expensePreview(d: Draft, feeValue?: number) {
           (i.vat === "outside" && e.date < e.serviceDate)
         )
           add(check);
-        const limit = new Date(e.serviceDate + "T00:00:00Z");
-        if (!Number.isFinite(limit.getTime())) {
+        const expected = expenseVatDay(e, i.vat);
+        if (!expected) {
           add(unknown);
           continue;
         }
-        limit.setUTCMonth(limit.getUTCMonth() + 2, 0);
-        const expected =
-          i.vat === "eu"
-            ? e.serviceDate
-            : [e.date, limit.toISOString().slice(0, 10)].sort()[0];
         if (e.vatDate.slice(0, 7) !== expected.slice(0, 7))
-          add("Check the VAT reporting date.");
+          add("Check the VAT reporting period.");
         vat(i.vat === "eu" ? "euBase" : "otherBase", v.net, e.vatDate);
         vat(i.vat === "eu" ? "euTax" : "otherTax", v.reverse, e.vatDate);
         vat("reverseInput", v.input, e.vatDate);
       } else {
-        if (
-          e.vatDate.slice(0, 7) !==
-          [e.serviceDate, e.received].sort()[1].slice(0, 7)
-        )
-          add("Check the VAT reporting date.");
+        if (e.vatDate.slice(0, 7) !== expenseVatDay(e, i.vat)?.slice(0, 7))
+          add("Check the VAT reporting period.");
         vat("input", v.input, e.vatDate);
       }
       if (e.serviceDate && payments.some((p) => p.date < e.serviceDate!))
@@ -466,7 +482,7 @@ export function directPreview(
     return hold(check);
   else {
     if (!c.reference || !c.vatDate)
-      return hold("Check the document and reporting date.");
+      return hold("Check the document and VAT reporting period.");
     if (nearBoundary(r.date)) return hold(yearEnd);
     if (c.kind === "standard" || c.kind === "reduced") {
       const rate = rules[c.kind];

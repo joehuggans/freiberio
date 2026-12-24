@@ -105,6 +105,45 @@ export async function checkCategorisation(
       amount,
     ]);
   const initial = await snapshot();
+  // BANK_TEST_VAT=1 BANK_TEST_MATRIX=1 covers all four profile settings.
+  if (process.env.BANK_TEST_VAT) {
+    const frequency = initial.businessProfile!.vatFrequency;
+    const [expected, other] = frequency === "YEARLY" ? ["2026", "2025"]
+      : frequency === "QUARTERLY" ? ["2026-Q4", "2026-Q3"] : ["2026-12", "2026-11"];
+    if (narrow) await page.evaluate(() => document.documentElement.style.fontSize = "125%");
+    await action("Sale", "Record business income");
+    const control = modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true });
+    assert.equal(await control.inputValue(), expected);
+    if (frequency === "MONTHLY")
+      assert.equal(await control.locator("option:checked").innerText(), "Dezember 2026");
+    assert.equal(await modal.getByText(t("Showing months until you set your VAT frequency in Business profile.")).count(),
+      frequency === "NOT_SET" ? 1 : 0);
+    await control.scrollIntoViewIfNeeded();
+    await fits();
+    await modal.getByRole("button", {
+      name: t("Explain {term}", { term: t("VAT reporting period") }),
+    }).click();
+    await modal.locator(".term-definition:popover-open").waitFor();
+    await page.keyboard.press("Escape");
+    await control.selectOption(other);
+    const category = modal.getByRole("combobox", { name: t("Category"), exact: true });
+    await category.selectOption("personal");
+    assert.equal(await control.count(), 0);
+    await category.selectOption("standard");
+    assert.equal(await control.inputValue(), other);
+    await modal.locator(".vat-period-field .expense-link").click();
+    assert.equal(await control.inputValue(), expected);
+    await save("Save for review");
+    const sale = (await snapshot()).ledger!.classifications.find((c) => c.bankId === initial.transactions![5].id);
+    assert.equal(sale?.vatDate, "2026-12-10");
+    await action("Sale", "Edit classification");
+    assert.equal(await control.inputValue(), expected);
+    await control.selectOption(other);
+    await control.selectOption(expected);
+    await button("Cancel").click();
+    await modal.waitFor({ state: "hidden" });
+    return;
+  }
   const original = await totals();
   const debit = row("Wolkenpost");
   await debit.waitFor();
@@ -374,7 +413,7 @@ export async function checkCategorisation(
   };
   assert.equal(await vat.inputValue(), "");
   await modal.getByLabel(t("Document reference")).fill("DEMO-2026-003");
-  await modal.getByLabel(t("VAT reporting date")).fill("2026-12-10");
+  assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
   await vat.fill("90.25");
   assert.ok(await button("Complete tax review").isEnabled());
   await vat.selectText();
@@ -401,6 +440,7 @@ export async function checkCategorisation(
   await vat.fill("90,25");
   await save("Complete tax review");
   assert.equal((await sale())!.vatMinor, 9025);
+  assert.equal((await sale())!.vatDate, "2026-12-10");
   assert.equal((await sale())!.confirmed, true);
   await reopen();
   assert.equal(await vat.inputValue(), locale === "de" ? "90,25" : "90.25");
@@ -577,7 +617,7 @@ export async function checkCategorisation(
   await modal.getByLabel(t("Fee currency")).selectOption("GBP");
   await modal.getByLabel(t("Fee"), { exact: true }).fill("5");
   await button("Match invoice").click();
-  await modal.getByLabel(t("VAT reporting date")).waitFor();
+  assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
   const rematched = await snapshot();
   assert.equal(
     rematched.ledger!.expenses.length,

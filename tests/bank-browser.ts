@@ -60,6 +60,7 @@ async function main() {
     const cases =
       process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
+      process.env.BANK_TEST_VAT ||
       process.env.BANK_TEST_UX ||
       process.env.BANK_TEST_DRAWERS ||
       process.env.BANK_TEST_SPLITS
@@ -112,6 +113,11 @@ async function main() {
                 : undefined,
             )
           : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      if (process.env.BANK_TEST_VAT) {
+        backup.businessProfile!.vatFrequency = narrow
+          ? locale === "de" ? "MONTHLY" : "NOT_SET"
+          : locale === "en" ? "YEARLY" : "QUARTERLY";
+      }
       let stored = await encryptWorkspace(key, backup, meta);
       await context.route("**/api/vault", async (route) => {
         if (route.request().method() === "PUT") {
@@ -314,7 +320,9 @@ async function main() {
                 ? "Drawer motion passed"
                 : process.env.BANK_TEST_SPLITS
                   ? "Bank splits passed"
-                  : "Bank shortcuts passed",
+                  : process.env.BANK_TEST_VAT
+                    ? "VAT periods passed " + backup.businessProfile!.vatFrequency
+                    : "Bank shortcuts passed",
           locale,
           narrow ? "mobile" : "desktop",
         );
@@ -447,7 +455,6 @@ async function main() {
       for (const field of [
         "Supply date",
         "Invoice received",
-        "VAT reporting date",
       ] as const)
         await page.getByLabel(t(field), { exact: true }).fill("2026-12-03");
       await page
@@ -1031,7 +1038,7 @@ async function main() {
         await modal
           .getByRole("button", { name: t("Match invoice"), exact: true })
           .click();
-        await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
+        assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
         const earn = modal
           .locator("details")
           .filter({ hasText: t("EÜR valuation") });
@@ -1119,7 +1126,7 @@ async function main() {
         .locator(".tax-review-row")
         .filter({ hasText: backup.invoices[2].issued!.number });
       await unconfirmed.click();
-      await modal.getByLabel(t("VAT reporting date")).fill("2026-12-01");
+      assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
       await save(t("Complete tax review"));
       await unconfirmed.waitFor({ state: "hidden" });
       await taxTab("Overview").click();

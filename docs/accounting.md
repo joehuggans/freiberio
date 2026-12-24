@@ -16,6 +16,14 @@ The year selector offers 2026 and other years represented in the workspace. Only
 
 Yearly filing hides the periodic section. Small businesses normally see only income tax unless their records raise a VAT issue such as a reverse charge purchase. Each **Prepare** button opens a worksheet in form order. Expand a line to inspect dated contributions and open their sources. No data goes to ELSTER.
 
+### VAT reporting period
+
+The business profile controls how the editor groups VAT dates. Monthly filers see a month and year, quarterly filers see a quarter and year, and yearly filers see a year. An unset frequency shows months with a reminder. Changing the frequency only regroups dates. It never rewrites the ledger or changes the EÜR payment date.
+
+For ordinary input VAT the suggestion uses the later of supply and invoice receipt. Reverse charge uses the same timing rules as the tax preview. Lines requiring different months have no single suggestion. Matched sales start from the service date and other income from the transaction date. Review the suggestion against the supporting documents and accounting method. The question mark beside the field explains the basis. A suggested period does not confirm a record or file a return.
+
+The ledger and backups still store ISO dates. An existing date takes priority on opening. A selection reuses a matching original or source day where available, otherwise the first day of the selected period represents the choice. This marker is not a new supply, receipt or payment date. Month-specific checks and currency valuations still apply within quarters and years. No submission status is inferred and late entries never roll forward automatically.
+
 ## Recording an expense
 
 1. Open **Expenses** to enter a purchase independently, or start with a debit on **Bank**. Hover over the row, tab through it or tap the three dots. Choose **Create expense**, **Link to an existing expense** or **Mark as personal**. Find transfers, VAT payments, refunds and personal taxes under **More actions**.
@@ -157,6 +165,8 @@ Unsupported years, payments near year end, other foreign valuations, unresolved 
 ## Period locks and corrections
 
 Current checks protect the issued snapshot and reject stale workspace and ledger revisions. The encrypted history records previous expense and classification versions, sale reviews, statement removals and reversals. New history entries carry the local ledger revision. The history is part of a replaceable snapshot. It cannot prove a complete audit trail or that a return was filed.
+
+Planned behaviour when submission tracking is added: preparing or previewing a return keeps it editable. Recording submission must atomically lock the exact return and period, with its filing time, reporting frequency and source snapshot. Keep advance returns, annual VAT and EÜR independent. If an edit would change any submitted amount, show the affected return and require a linked correction. Never move a late item into an open period automatically.
 
 Before filing support, persist immutable return versions with period, form, rules revision, exact source versions, valuation inputs, contributions and submitted amounts. Validate every write and restore against locked periods, including changes to evidence, payment ordering, invoice links and conversions that can change earlier postings. Reference the original entry from a reversal or correction and the prior submission from an amended return. Preserve the existing separation of issued document, payment, settlement, bank links and tax dates. A future amendment should retain both the submitted figures and the resulting differences. Locking, exemptions to locks and an independent rollback check remain open work.
 

@@ -5,6 +5,7 @@ import {
   categoryChange,
   rentEuerYear,
   expensePreview,
+  suggestedExpenseVatDate,
   impact,
   currentConfirmation,
   conversionFees,
@@ -48,6 +49,8 @@ import {
 } from "./finance-controls";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
+import { VatPeriodField } from "./vat-period-field";
 import { useUnsavedChanges } from "./navigation";
 
 function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
@@ -99,6 +102,7 @@ export function ExpenseEditor({
 }) {
   const {
     t,
+    dateLocale,
     formatDay,
     formatRate,
     formatCurrency,
@@ -106,7 +110,13 @@ export function ExpenseEditor({
     currencyOptions,
     number,
   } = useLanguage();
-  const [d, change] = useState(initial);
+  const [startingDraft] = useState(() => {
+    const e = initial.expense;
+    const day = e.vatDate ? null : suggestedExpenseVatDate(e);
+    return day ? { ...initial, expense: { ...e, vatDate: day } } : initial;
+  });
+  const [d, change] = useState(startingDraft);
+  const manualPeriod = useRef(false);
   const [deleting, setDeleting] = useState(section === "delete");
   // A basis switch changes the display only. Preserve the authoritative amount
   // (even when no whole-cent net amount can reproduce the original gross).
@@ -177,6 +187,7 @@ export function ExpenseEditor({
     feeValue,
   );
   const needsDates = preview.vatDates.length > 0;
+  const suggestedDay = needsDates ? suggestedExpenseVatDate(e) : null;
   const breakdown = preview.items.map((v, k) => {
     const asset = d.assets.find((a) => a.itemId === e.items[k].id);
     return {
@@ -212,7 +223,7 @@ export function ExpenseEditor({
   );
   const created = !saved;
   const dirty =
-    (d !== initial && JSON.stringify(d) !== JSON.stringify(initial)) ||
+    (d !== startingDraft && JSON.stringify(d) !== JSON.stringify(startingDraft)) ||
     files.length > 0 ||
     checking;
   const unchanged =
@@ -250,6 +261,18 @@ export function ExpenseEditor({
       preview.total.gross === e.total
     )
       expense.items = [{ ...e.items[0], amount: p.total, inclusive: true }];
+    // Retain a saved day within the right month and any explicit override.
+    if (p.vatDate === undefined && !manualPeriod.current) {
+      const next = suggestedExpenseVatDate(expense);
+      const followsSuggestion = suggestedDay &&
+        e.vatDate?.slice(0, 7) === suggestedDay.slice(0, 7);
+      if (next && (!e.vatDate || (followsSuggestion && next !== suggestedDay))) {
+        expense.vatDate = next;
+      } else if (followsSuggestion && !next && (p.received === null || p.serviceDate === null)) {
+        // A date input can be empty while the user is typing its replacement.
+        expense.vatDate = null;
+      }
+    }
     // Keep the new debit split in sync until a payment or allocation is edited separately.
     let payments = d.payments;
     if (
@@ -459,14 +482,7 @@ export function ExpenseEditor({
   const attention =
     preview.reasons.includes(
       "Check the document, supply date, receipt date and VAT period.",
-    ) || preview.reasons.includes("Check the VAT reporting date.");
-  const taxDates = Array.from(
-    new Set(
-      preview.vatDates.filter(
-        (value): value is string => !!value,
-      ),
-    ),
-  );
+    ) || preview.reasons.includes("Check the VAT reporting period.");
   const jump = (selector: string) => {
     const target = document
       .getElementById(formId)
@@ -507,8 +523,9 @@ export function ExpenseEditor({
       case "Check the category and business share. Restricted deductions and review categories require separate reporting.":
         return ".category-trigger";
       case "Check the document, supply date, receipt date and VAT period.":
-      case "Check the VAT reporting date.":
         return ".tax-dates input[type=date]:not(:disabled), .tax-dates .invoice-verified";
+      case "Check the VAT reporting period.":
+        return ".tax-dates select:not(:disabled), .tax-dates .invoice-verified";
       case "Enter the foreign VAT rate to save this purchase.":
         return '[data-vat="foreign"] .item-amounts label:nth-child(4) input';
       case "Payment exceeds the remaining balance.":
@@ -1167,8 +1184,7 @@ export function ExpenseEditor({
                 <summary>
                   {t("Tax details")} ·{" "}
                   {t(stillConfirmed ? "Confirmed" : "Needs review")}
-                  {taxDates.length > 0 &&
-                    " · " + taxDates.map((day) => formatDay(day)).join(" / ")}
+                  {e.vatDate && " · " + formatVatPeriod(e.vatDate, data.vatFrequency, dateLocale)}
                 </summary>
                 <div className="finance-stack">
                   <label className="inline-check">
@@ -1177,6 +1193,7 @@ export function ExpenseEditor({
                       checked={sameDates}
                       onChange={(ev) => {
                         setSameDates(ev.target.checked);
+                        if (ev.target.checked) manualPeriod.current = false;
                         if (ev.target.checked)
                           patch({
                             serviceDate: e.date || null,
@@ -1192,7 +1209,6 @@ export function ExpenseEditor({
                   <div className="finance-grid">
                     {(
                       [
-                        ["vatDate", "VAT reporting date"],
                         ["serviceDate", "Supply date"],
                         ["received", "Invoice received"],
                       ] as const
@@ -1210,6 +1226,20 @@ export function ExpenseEditor({
                       </label>
                     ))}
                   </div>
+                  <VatPeriodField
+                    frequency={data.vatFrequency}
+                    value={e.vatDate}
+                    original={initial.expense.vatDate}
+                    reference={e.date || initial.expense.date}
+                    suggestion={suggestedDay}
+                    source="purchase"
+                    showMonth={e.items.some((i) => isReverse(i.vat)) || e.currency !== "EUR"}
+                    disabled={sameDates}
+                    onChange={(vatDate) => {
+                      manualPeriod.current = vatDate !== suggestedDay;
+                      patch({ vatDate });
+                    }}
+                  />
                   {suggested && created && (
                     <small>
                       {t(
@@ -1415,7 +1445,7 @@ export function ExpenseEditor({
                 );
               })}
               <small>{t("Estimates before payment timing and review.")}</small>
-              <PostingEstimate entries={preview.entries} />
+              <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
             </details>
             {initial.expense.confirmed && !confirmed && (
               <p className="posting-warning">

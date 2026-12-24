@@ -31,6 +31,7 @@ import { ReceiptFile } from "./receipt-file";
 import { WorkspaceLink } from "./navigation";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
 import type { Actions } from "./finance-controls";
 import type { BankWorkflow } from "./bank-tax";
 
@@ -649,7 +650,7 @@ export function BankRow({
                     )}
                     {direct.vatDate && (
                       <span>
-                        {t("VAT reporting date")} · {formatDay(direct.vatDate)}
+                        {t("VAT reporting period")} · {formatVatPeriod(direct.vatDate, data.vatFrequency, dateLocale)}
                       </span>
                     )}
                     <small>

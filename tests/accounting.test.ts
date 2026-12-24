@@ -8,6 +8,7 @@ import {
   assetSchedule,
   impact,
   expensePreview,
+  suggestedExpenseVatDate,
   summary,
   directPreview,
 } from "../src/lib/accounting";
@@ -155,6 +156,35 @@ test("home office rent preserves the gross payment and posts only the entered sh
   assert.equal(categoryChange(i, "rent", d.expense.status).vat, "pending");
   i.vat = "standard";
   assert.throws(() => writeData(start(), "/api/bank", save(d)));
+});
+
+test("VAT suggestions follow the monthly checks and leave conflicting items for review", () => {
+  const d = example();
+  const e = d.expense;
+  e.date = "2026-03-16";
+  e.serviceDate = "2026-01-31";
+  e.received = "2026-04-04";
+  const item = e.items[0];
+  assert.equal(suggestedExpenseVatDate(e), e.received);
+  e.serviceDate = "2026-05-01";
+  assert.equal(suggestedExpenseVatDate(e), e.serviceDate);
+  e.serviceDate = "2026-01-31";
+  e.received = null;
+  assert.equal(suggestedExpenseVatDate(e), null);
+  e.received = "2026-04-04";
+  item.vat = "eu";
+  assert.equal(suggestedExpenseVatDate(e), "2026-01-31");
+  item.vat = "outside";
+  assert.equal(suggestedExpenseVatDate(e), "2026-02-28");
+  item.vat = "domestic";
+  e.date = "2026-02-15";
+  assert.equal(suggestedExpenseVatDate(e), e.date);
+  e.items.push({ ...newItem(1190), vat: "standard", category: "office" });
+  assert.equal(suggestedExpenseVatDate(e), null);
+  e.items.pop();
+  item.vat = "exempt";
+  assert.equal(suggestedExpenseVatDate(e), null);
+  assert.equal(e.vatDate, "2026-04-04");
 });
 
 test("only input VAT and reverse charge activate expense VAT dates", () => {
@@ -728,7 +758,7 @@ test("non-EU reverse charge separates both VAT legs and requires the statutory r
   const d = example();
   d.expense.items[0].vat = "outside";
   assert.ok(
-    expensePreview(d).reasons.includes("Check the VAT reporting date."),
+    expensePreview(d).reasons.includes("Check the VAT reporting period."),
   );
   d.expense.vatDate = day;
   const p = expensePreview(d);

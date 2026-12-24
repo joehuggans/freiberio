@@ -3704,6 +3704,13 @@ button.unlock-link {
 .expense-link:hover {text-decoration:underline;}
 .expense-row .bank-positive {color:var(--positive);}
 .finance-grid[hidden] {display:none;}
+.vat-period-field {display:grid;min-width:0;gap:4px;align-self:start;}
+.vat-period-field select {width:100%;min-width:0;}
+.finance-grid.income-vat {align-items:start;}
+.income-vat > label {padding-top:3px;}
+.vat-period-field small > span {display:block;}
+.vat-period-field small:empty {display:none;}
+.vat-period-field .expense-link {justify-self:start;text-align:start;}
 .hw-select__menu .hw-select__group-heading {padding:10px 12px 6px;font-weight:600;color:var(--muted);font-size:.83rem;}
 
 .finance-stack, .finance-item, .finance-linked, .finance-picker {

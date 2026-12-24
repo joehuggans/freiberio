@@ -28,6 +28,7 @@ import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
 import { parseInteractiveAmount, statementParty, type BankTransaction } from "@/lib/bank";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
+import { VatPeriodField } from "./vat-period-field";
 import { useUnsavedChanges } from "./navigation";
 import { ExpenseEditor } from "./expense-editor";
 import { makePayment, attach } from "./expense-payments";
@@ -122,7 +123,9 @@ function RecordedSale({
     setReviewed(false);
   }
   const [reviewed, setReviewed] = useState(!!conversion.fxReviewed);
-  const [vatDate, setDate] = useState(conversion.vatDate);
+  const [selectedDate, setDate] = useState(conversion.vatDate);
+  const vatApplies = invoice.status === "REGULAR";
+  const vatDate = selectedDate ?? (vatApplies ? invoice.serviceDate : null);
   const [valuations, setRates] = useState(conversion.valuations);
   const preview = invoicePreview(
     invoice,
@@ -139,7 +142,7 @@ function RecordedSale({
   );
   const changed =
     reviewed !== !!conversion.fxReviewed ||
-    vatDate !== conversion.vatDate ||
+    selectedDate !== conversion.vatDate ||
     JSON.stringify(valuations) !== JSON.stringify(conversion.valuations) ||
     details.date !== payment.date ||
     details.conversionDate !== conversion.date ||
@@ -261,21 +264,25 @@ function RecordedSale({
           )}
         </>
       )}
-      {invoice.status !== "SMALL_BUSINESS" && (
-        <label>
-          {t("VAT reporting date")} ·{" "}
-          {t("Service completed on {date}", {
-            date: formatDay(invoice.serviceDate),
-          })}
-          <input
-            type="date"
-            value={vatDate ?? ""}
-            onChange={(ev) => {
-              setDate(ev.target.value || null);
+      {vatApplies && (
+        <div className="finance-stack">
+          <small>{t("Service completed on {date}", { date: formatDay(invoice.serviceDate) })}</small>
+          <VatPeriodField
+            frequency={data.vatFrequency}
+            value={vatDate}
+            original={conversion.vatDate}
+            suggestion={invoice.serviceDate}
+            reference={invoice.serviceDate}
+            payment={invoice.lines.some((line) => line.reason === "REVERSE_CHARGE_EU")
+              ? undefined : details.date}
+            source="invoice"
+            showMonth={sterling}
+            onChange={(day) => {
+              setDate(day);
               setReviewed(false);
             }}
           />
-        </label>
+        </div>
       )}
       <Valuations
         currency={invoice.currency}
@@ -305,7 +312,7 @@ function RecordedSale({
       {preview.reason && (
         <p className="posting-warning">{t(reviewMessage(preview.reason))}</p>
       )}
-      <PostingEstimate entries={preview.entries} />
+      <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
       <button
         type="button"
         className="expense-link"
@@ -1046,9 +1053,14 @@ export function Classification({
         confirmed: false,
       },
   );
-  const [entry, update] = useState(initialEntry);
+  const [draftEntry, update] = useState(initialEntry);
+  const [incomeDay, setIncomeDay] = useState(initialEntry.vatDate ?? row.date);
+  const showPeriod = !outgoing && draftEntry.status === "REGULAR" &&
+    ["standard", "reduced", "eu", "domestic", "export"].includes(draftEntry.kind);
+  const entry = showPeriod ? { ...draftEntry, vatDate: incomeDay } : draftEntry;
   const [validAmount, setValidAmount] = useState(true);
-  const edited = !sameClassification(entry, initialEntry);
+  const edited = !sameClassification(entry, showPeriod && !initialEntry.vatDate
+    ? { ...initialEntry, vatDate: row.date } : initialEntry);
   useUnsavedChanges(
     mode === "direct" && !draft && edited && !actions.busy,
     t("Discard unsaved changes?"),
@@ -1610,7 +1622,7 @@ export function Classification({
                   className="button secondary"
                   disabled={actions.busy}
                   onClick={() =>
-                    save({ ...entry, kind: "personal", confirmed: false })
+                    save({ ...entry, kind: "personal", vatDate: null, vatMinor: null, confirmed: false })
                   }
                 >
                   {t("Mark as personal")}
@@ -1777,6 +1789,7 @@ export function Classification({
                       update({
                         ...entry,
                         status: ev.target.value as Classification["status"],
+                        vatDate: initialEntry.vatDate,
                       })
                     }
                   >
@@ -1809,40 +1822,36 @@ export function Classification({
                 />
               </label>
             )}
-            {!outgoing &&
-              ["standard", "reduced", "eu", "domestic", "export"].includes(
-                entry.kind,
-              ) && (
-                <div className="finance-grid">
-                  <label>
-                    {t("VAT reporting date")}
-                    <input
-                      type="date"
-                      value={entry.vatDate ?? ""}
-                      onChange={(ev) =>
-                        update({ ...entry, vatDate: ev.target.value || null })
-                      }
-                    />
-                  </label>
-                  {sales && (
-                    <Money
-                      key={entry.kind}
-                      optional
-                      label={t("VAT")}
-                      value={entry.vatMinor}
-                      currency={row.currencyCode}
-                      onValidityChange={setValidAmount}
-                      set={(vatMinor) => update({ ...entry, vatMinor })}
-                    />
-                  )}
-                </div>
-              )}
+            {showPeriod && (
+              <div className="finance-grid income-vat">
+                <VatPeriodField
+                  frequency={data.vatFrequency}
+                  value={entry.vatDate}
+                  original={initialEntry.vatDate}
+                  reference={row.date}
+                  suggestion={row.date}
+                  source="bank"
+                  onChange={setIncomeDay}
+                />
+                {sales && (
+                  <Money
+                    key={entry.kind}
+                    optional
+                    label={t("VAT")}
+                    value={entry.vatMinor}
+                    currency={row.currencyCode}
+                    onValidityChange={setValidAmount}
+                    set={(vatMinor) => update({ ...entry, vatMinor })}
+                  />
+                )}
+              </div>
+            )}
             {preview?.reason && (
               <p className="posting-warning">
                 {t(reviewMessage(preview.reason))}
               </p>
             )}
-            {!personal && preview && <PostingEstimate entries={preview.entries} />}
+            {!personal && preview && <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />}
             <DrawerActions>
               <PreviewActions
                 actions={actions}

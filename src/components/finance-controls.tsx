@@ -9,9 +9,10 @@ import {
 } from "react";
 import { workspaceRequest } from "@/lib/vault/client";
 import { parseInteractiveAmount } from "@/lib/bank";
-import { type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
+import { type VatFrequency, type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
 import { type Valuation, type Rates, rateSchema, euros } from "@/lib/exchange";
 import { useLanguage } from "./language-provider";
+import { formatVatPeriod } from "@/lib/vat-period";
 import { exitDrawer, type DrawerRef } from "./dialog";
 import { useNavigationGuard, useUnsavedChanges } from "./navigation";
 import type { Message } from "@/lib/i18n";
@@ -21,8 +22,8 @@ import type { Field } from "@/lib/accounting";
 
 // Keep a readable preview before confirmation, without repeating the same
 // VAT entry on both the periodic and annual forms.
-export function PostingEstimate({ entries }: { entries: Field[] }) {
-  const { t, formatRate, formatDay } = useLanguage();
+export function PostingEstimate({ entries, frequency }: { entries: Field[]; frequency: VatFrequency }) {
+  const { t, formatRate, formatDay, dateLocale } = useLanguage();
   if (!entries.length) return null;
   return (
     <details className="posting-estimate">
@@ -33,7 +34,7 @@ export function PostingEstimate({ entries }: { entries: Field[] }) {
           <div className="finance-total" key={index}>
             <span>
               {t(p.difference ? "Exchange difference" : fieldDescription(p))} ·{" "}
-              {formatDay(p.date)}
+              {p.form === "UStVA" ? formatVatPeriod(p.date, frequency, dateLocale) : formatDay(p.date)}
             </span>
             <strong>{formatRate(p.amount, "EUR")}</strong>
           </div>
@@ -57,7 +58,7 @@ export function reviewMessage(reason: Message): Message {
     case "Review the asset, business use and depreciation.":
       return "Check the asset name, acquisition date and depreciation. Mixed-use and reverse charge assets require separate reporting.";
     case "Check the document, supply date, receipt date and VAT period.":
-      return "Check the invoice and entitlement, then confirm the supply, invoice receipt and VAT dates under additional information.";
+      return "Check the invoice and VAT entitlement. Confirm the supply date, invoice receipt date and VAT reporting period under Tax details.";
     case "Check advance payments separately.":
       return "Check the payment and service dates. Report advance payments separately.";
     case "Check your VAT status.":
