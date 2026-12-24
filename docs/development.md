@@ -154,4 +154,4 @@ DDEV mounts a private named volume for [encrypted supporting documents](encrypti
 
 ## Remaining release work
 
-Use the [release plan](development-backlog.md#release-plan) for priorities, acceptance criteria and production safeguards. The [full-year test design](tax-year-testing.md) explains how future tests should replay business events after every change. Check the [2027 source review](accounting.md#preparing-2027) and [annual checklist](accounting.md#adding-a-tax-year) before enabling another year. The current preview remains limited to 2026.
+Use the [release plan](development-backlog.md#release-plan) for priorities, acceptance criteria and production safeguards. The [annual regression guide](tax-year-testing.md) explains how the 2026 architect test replays dated events and how to add more cases. Check the [2027 source review](accounting.md#preparing-2027) and [annual checklist](accounting.md#adding-a-tax-year) before enabling another year. The current preview remains limited to 2026.

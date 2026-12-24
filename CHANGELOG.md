@@ -6,6 +6,8 @@ Initial development version of Freiberio.
 
 ### Added
 
+- A fictional 2026 architect year checks quarterly VAT, annual VAT and EÜR after changes. A [browser replay](docs/testing.md#accounting-regression-coverage) exercises invoice approval and tax review in English and German.
+
 - Reload confirmations are limited to unsaved forms; saved workspaces reload without a misleading unsaved-changes warning. Manual locking immediately displays the unlock screen, including during pending saves. Unlock instructions now describe opening encrypted data on this device, with separate recovery-key guidance during setup. The unlock form supports Enter and password-manager autofill submission while keeping the passphrase browser-only.
 
 - Larger time-entry Start/Add/Stop buttons with responsive spacing; automatic reload/close/inactivity locks now affect only their own tab, while explicit lock and sign-out still propagate.

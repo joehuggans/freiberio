@@ -1,0 +1,329 @@
+# Fictional practice. Amounts in EUR, timestamps in UTC. The viewer shows Berlin time.
+# Editing guide in docs/tax-year-testing.md. Keep the expected figures separate.
+profile: architect
+year: 2026
+start: 2025-12-31 12:00
+business:
+  name: Ada Beispiel
+  street: Testweg 1
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Architekturbüro
+  hourlyRate: 250
+  service: Design consultation
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: 19
+
+clients:
+  - { name: Testkunde 1, street: Musterweg 2, project: Garden pavilion }
+  - { name: Testkunde 2, street: Musterweg 3, project: Studio extension }
+  - { name: Testkunde 3, street: Musterweg 4, project: Library renovation }
+
+# Enter the declared amount separately. Also try entering just the bank payments.
+annualReview: { declaredAdvances: 3762, paymentsOnly: 2394 }
+
+# January shows optional overrides for the defaults above. VAT amounts are in euros.
+# Each month bills the recorded visits on one project. Bank amounts come from
+# the fictional statement, independently of what the invoice calculator produces.
+activities:
+  # January
+  - { at: 2026-01-02 09:00, action: open-practice }
+  - at: 2026-01-11 07:00
+    action: purchase
+    category: materials
+    reference: materials-1
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-01-11 08:00, action: work, project: Garden pavilion, hours: 2, description: Design consultation }
+  - { at: 2026-01-12 08:00, action: work, project: Garden pavilion, hours: 2 }
+  - { at: 2026-01-13 11:00, action: draft-invoice, client: Testkunde 1, groupBy: project }
+  - { at: 2026-01-14 10:00, action: issue-invoice }
+  - at: 2026-01-20 09:00
+    action: receive-payment
+    invoice: INV-2026-0001
+    reference: sale-1
+    amount: 1190
+    description: Honorar
+  - { at: 2026-01-21 08:00, action: import-statement, account: Architekturbüro }
+  - { at: 2026-01-21 09:00, action: confirm-expenses }
+  - { at: 2026-01-21 12:00, action: match-payment }
+  - { at: 2026-01-22 10:00, action: confirm-sale, vatDate: 2026-01-12 }
+  - { at: 2026-01-31 14:00, action: close-month }
+
+  # February
+  - at: 2026-02-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-2
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-02-11 08:00, action: work, project: Studio extension, hours: 2 }
+  - { at: 2026-02-12 08:00, action: work, project: Studio extension, hours: 2 }
+  - { at: 2026-02-13 11:00, action: draft-invoice }
+  - { at: 2026-02-14 10:00, action: issue-invoice }
+  - { at: 2026-02-20 09:00, action: receive-payment, reference: sale-2, amount: 1190 }
+  - { at: 2026-02-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-02-21 09:00, action: confirm-expenses }
+  - { at: 2026-02-21 12:00, action: match-payment }
+  - { at: 2026-02-22 10:00, action: confirm-sale, vatDate: 2026-02-12 }
+  - { at: 2026-02-28 14:00, action: close-month }
+
+  # March
+  - at: 2026-03-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-3
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-03-11 08:00, action: work, project: Library renovation, hours: 2 }
+  - { at: 2026-03-12 08:00, action: work, project: Library renovation, hours: 2 }
+  - { at: 2026-03-13 11:00, action: draft-invoice }
+  - { at: 2026-03-14 10:00, action: issue-invoice }
+  - { at: 2026-03-20 09:00, action: receive-payment, reference: sale-3, amount: 1190 }
+  - { at: 2026-03-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-03-21 09:00, action: confirm-expenses }
+  - { at: 2026-03-21 12:00, action: match-payment }
+  - { at: 2026-03-22 10:00, action: confirm-sale, vatDate: 2026-03-12 }
+  - { at: 2026-03-31 14:00, action: close-month }
+
+  # April
+  - at: 2026-04-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-4
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-04-09 09:00, action: pay-tax, type: vat, reference: tax-4, period: Q1, amount: 513 }
+  - { at: 2026-04-11 08:00, action: work, project: Garden pavilion, hours: 4 }
+  - { at: 2026-04-12 08:00, action: work, project: Garden pavilion, hours: 4 }
+  - { at: 2026-04-13 11:00, action: draft-invoice }
+  - { at: 2026-04-14 10:00, action: issue-invoice }
+  - { at: 2026-04-20 09:00, action: receive-payment, reference: sale-4, amount: 2380 }
+  - { at: 2026-04-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-04-21 09:00, action: confirm-expenses }
+  - { at: 2026-04-21 11:00, action: classify-taxes }
+  - { at: 2026-04-21 12:00, action: match-payment }
+  - { at: 2026-04-22 10:00, action: confirm-sale, vatDate: 2026-04-12 }
+  - { at: 2026-04-30 14:00, action: close-month }
+
+  # May
+  - at: 2026-05-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-5
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-05-11 08:00, action: work, project: Studio extension, hours: 4 }
+  - { at: 2026-05-12 08:00, action: work, project: Studio extension, hours: 4 }
+  - { at: 2026-05-13 11:00, action: draft-invoice }
+  - { at: 2026-05-14 10:00, action: issue-invoice }
+  - { at: 2026-05-20 09:00, action: receive-payment, reference: sale-5, amount: 2380 }
+  - { at: 2026-05-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-05-21 09:00, action: confirm-expenses }
+  - { at: 2026-05-21 12:00, action: match-payment }
+  - { at: 2026-05-22 10:00, action: confirm-sale, vatDate: 2026-05-12 }
+  - { at: 2026-05-31 14:00, action: close-month }
+
+  # June
+  - at: 2026-06-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-6
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-06-11 08:00, action: work, project: Library renovation, hours: 4 }
+  - { at: 2026-06-12 08:00, action: work, project: Library renovation, hours: 4 }
+  - { at: 2026-06-13 11:00, action: draft-invoice }
+  - { at: 2026-06-14 10:00, action: issue-invoice }
+  - { at: 2026-06-20 09:00, action: receive-payment, reference: sale-6, amount: 2380 }
+  - { at: 2026-06-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-06-21 09:00, action: confirm-expenses }
+  - { at: 2026-06-21 12:00, action: match-payment }
+  - { at: 2026-06-22 10:00, action: confirm-sale, vatDate: 2026-06-12 }
+  - { at: 2026-06-30 10:00, action: restore-backup }
+  - { at: 2026-06-30 14:00, action: close-month }
+
+  # July
+  - at: 2026-07-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-7
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-07-09 09:00, action: pay-tax, type: vat, reference: tax-7, period: Q2, amount: 1083 }
+  - { at: 2026-07-11 08:00, action: work, project: Garden pavilion, hours: 3 }
+  - { at: 2026-07-12 08:00, action: work, project: Garden pavilion, hours: 3 }
+  - { at: 2026-07-13 11:00, action: draft-invoice }
+  - { at: 2026-07-14 10:00, action: issue-invoice }
+  - { at: 2026-07-20 09:00, action: receive-payment, reference: sale-7, amount: 1785 }
+  - { at: 2026-07-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-07-21 09:00, action: confirm-expenses }
+  - { at: 2026-07-21 11:00, action: classify-taxes }
+  - { at: 2026-07-21 12:00, action: match-payment }
+  - { at: 2026-07-22 10:00, action: confirm-sale, vatDate: 2026-07-12 }
+  - { at: 2026-07-31 14:00, action: close-month }
+
+  # August
+  - at: 2026-08-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-8
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-08-11 08:00, action: work, project: Studio extension, hours: 3 }
+  - { at: 2026-08-12 08:00, action: work, project: Studio extension, hours: 3 }
+  - { at: 2026-08-13 11:00, action: draft-invoice }
+  - { at: 2026-08-14 10:00, action: issue-invoice }
+  - { at: 2026-08-20 09:00, action: receive-payment, reference: sale-8, amount: 1785 }
+  - { at: 2026-08-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-08-21 09:00, action: confirm-expenses }
+  - { at: 2026-08-21 12:00, action: match-payment }
+  - { at: 2026-08-22 10:00, action: confirm-sale, vatDate: 2026-08-12 }
+  - { at: 2026-08-31 14:00, action: close-month }
+
+  # September
+  - at: 2026-09-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-9
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-09-11 08:00, action: work, project: Library renovation, hours: 3 }
+  - { at: 2026-09-12 08:00, action: work, project: Library renovation, hours: 3 }
+  - { at: 2026-09-13 11:00, action: draft-invoice }
+  - { at: 2026-09-14 10:00, action: issue-invoice }
+  - { at: 2026-09-20 09:00, action: receive-payment, reference: sale-9, amount: 1785 }
+  - { at: 2026-09-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-09-21 09:00, action: confirm-expenses }
+  - { at: 2026-09-21 12:00, action: match-payment }
+  - { at: 2026-09-22 10:00, action: confirm-sale, vatDate: 2026-09-12 }
+  - { at: 2026-09-30 14:00, action: close-month }
+
+  # October
+  - at: 2026-10-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-10
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-10-09 09:00, action: pay-tax, type: vat, reference: tax-10, period: Q3, amount: 798 }
+  - { at: 2026-10-11 08:00, action: work, project: Garden pavilion, hours: 5 }
+  - { at: 2026-10-12 08:00, action: work, project: Garden pavilion, hours: 5 }
+  - { at: 2026-10-13 11:00, action: draft-invoice }
+  - { at: 2026-10-14 10:00, action: issue-invoice }
+  - { at: 2026-10-20 09:00, action: receive-payment, reference: sale-10, amount: 2975 }
+  - { at: 2026-10-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-10-21 09:00, action: confirm-expenses }
+  - { at: 2026-10-21 11:00, action: classify-taxes }
+  - { at: 2026-10-21 12:00, action: match-payment }
+  - { at: 2026-10-22 10:00, action: confirm-sale, vatDate: 2026-10-12 }
+  - { at: 2026-10-31 14:00, action: close-month }
+
+  # November
+  - at: 2026-11-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-11
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-11-11 08:00, action: work, project: Studio extension, hours: 5 }
+  - { at: 2026-11-12 08:00, action: work, project: Studio extension, hours: 5 }
+  - { at: 2026-11-13 11:00, action: draft-invoice }
+  - { at: 2026-11-14 10:00, action: issue-invoice }
+  - { at: 2026-11-20 09:00, action: receive-payment, reference: sale-11, amount: 2975 }
+  - { at: 2026-11-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-11-21 09:00, action: confirm-expenses }
+  - { at: 2026-11-21 12:00, action: match-payment }
+  - { at: 2026-11-22 10:00, action: confirm-sale, vatDate: 2026-11-12 }
+  - { at: 2026-11-30 14:00, action: close-month }
+
+  # December
+  - at: 2026-12-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-12
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: 2026-12-11 08:00, action: work, project: Library renovation, hours: 5 }
+  - { at: 2026-12-12 08:00, action: work, project: Library renovation, hours: 5 }
+  - { at: 2026-12-13 11:00, action: draft-invoice }
+  - { at: 2026-12-14 10:00, action: issue-invoice }
+  - { at: 2026-12-20 09:00, action: receive-payment, reference: sale-12, amount: 2975 }
+  - { at: 2026-12-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-12-21 09:00, action: confirm-expenses }
+  - { at: 2026-12-21 12:00, action: match-payment }
+  - { at: 2026-12-22 10:00, action: confirm-sale, vatDate: 2026-12-12 }
+  - { at: 2026-12-31 10:00, action: restore-backup }
+  - { at: 2026-12-31 14:00, action: close-month }
+
+  # Recheck the prior year without enabling 2027 calculations.
+  - { at: 2027-01-15 10:00, action: review-year }
+
+# Additional test runs change just these facts. Moving a purchase moves its
+# delivery, evidence and bank debit together, including the month of import.
+variants:
+  delayedPurchase: { reference: materials-3, moveTo: 2026-04-02 07:00 }
+  earlyPayment: { reference: materials-1, moveTo: 2026-01-05 07:00 }
+  missingReceipt: { reference: materials-12, removeAt: 2027-01-16 10:00, reattachAt: 2027-01-17 10:00 }
+
+  # Extra transactions for a separate run. The ordinary year stays unchanged.
+  mixed:
+    - at: 2026-01-11 07:10
+      action: purchase
+      category: software
+      reference: app
+      supplier: 'Test; "Studio" & Office'
+      net: 50
+      vat: 9.50
+      receipt: true
+    - at: 2026-01-11 07:20
+      action: purchase
+      category: reading
+      reference: book
+      supplier: Testverlag
+      net: 20
+      vat: 1.40
+      vatTreatment: reduced
+    - at: 2026-01-11 07:30
+      action: purchase
+      category: insurance
+      reference: policy
+      supplier: Testversicherung
+      net: 40
+      vat: 0
+      vatTreatment: exempt
+    - at: 2026-01-11 07:40
+      action: purchase
+      category: computer
+      reference: pc
+      supplier: Testcomputer
+      net: 1000
+      vat: 190
+      asset: { name: Laptop, method: it, years: 1, standalone: true }
+    - { at: 2026-04-09 10:00, action: pay-tax, type: personal, amount: 82, reference: private-tax }

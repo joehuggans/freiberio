@@ -1,32 +1,66 @@
-# Full-year tax regression plan
+# Full-year tax regression tests
 
-**Planned work.** Freiberio currently previews selected confirmed 2026 records. The existing [tax history tests](../tests/tax-history.test.ts) check specific examples and unsupported years. The full-year scenarios and the additional CI requirements below are proposals. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
+**First case available.** The [architect's calendar](../tests/annual/architect-2026.yaml) covers the active 2026 release, `DE-2026.2`. The [expected figures](../tests/annual/architect-2026-expected.yaml) are calculated separately from Freiberio. Independent review of the arithmetic and professional review of the assumptions remain open. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
 
-**Ziel.** Nach jeder Änderung sollen dieselben fiktiven Geschäftsjahre erneut durchlaufen werden. Für jedes freigegebene Steuerjahr vergleichen wir die Umsatzsteuer-Voranmeldungen, die Umsatzsteuer-Jahreserklärung und die Anlage EÜR mit unabhängig berechneten Sollwerten. Bisher gibt es nur eine Vorschau für ausgewählte Fälle aus 2026. Die Jahrestests und die Berechnungen für 2027 sind geplant.
+**Jahrestest 2026.** Der erste Test begleitet ein fiktives Architekturbüro von Dezember 2025 bis Januar 2027. Er prüft die vier Umsatzsteuer-Voranmeldungen, die Umsatzsteuer-Jahreserklärung und die Anlage EÜR. Mit `npm run test:annual:show -- --locale=de` lassen sich die Rechnungsfreigabe und die Steuerübersicht im Browser verfolgen. Die übrigen Vorgänge laufen im Hintergrund. Die unabhängige fachliche Prüfung der Annahmen steht noch aus. Für 2027 gibt es weiterhin keine Steuerberechnung.
 
 ## Run after every change
 
-A simulated year advances by dated business events. It needs no waiting, network access, live rates, production data or real filing.
+The [financial tests](../tests/annual.test.ts) use a controlled clock. The [practice driver](../tests/annual/practice.ts) advances it before each operation and rejects events out of order. Both runs use the same [local workspace operations](../src/lib/vault/data.ts) as the unlocked app. They need no live rates, production data or real filing.
 
-| When | Required coverage once implemented |
+| When | Coverage |
 | --- | --- |
-| Local development | Include every deterministic full-year case in `npm test`. Allow a developer to rerun one failing profile, year and revision for diagnosis. Run the full set before merging. |
-| Every push and pull request | Run the same financial suite for every supported year and retained revision, including changes outside accounting. Require a passing result on the exact commit before merge. Fail if a required profile, period, expected file or year is missing or skipped. |
-| Scheduled and before release | Replay representative years through the actual English and German UI, local email, disposable database and encrypted storage. Add the long-running recovery, concurrency, accessibility and performance checks. Block release on unexplained differences. |
+| Local development | `npm test` includes the year. Run `npm run test:annual` in isolation or `npm run test:annual:watch` to rerun on source and test edits. |
+| Every branch push and pull request | [CI](../.github/workflows/checks.yml) runs the financial suite and the [browser replay](testing.md#accounting-regression-coverage) in English and German. The same workflow covers version tags, releases and manual runs. |
+| Before release, still planned | Require a passing result on the exact commit before merge. Run longer full-app journeys with local email, disposable database and encrypted storage. Add recovery, concurrency, accessibility and performance checks. |
 
-[CI today](../.github/workflows/checks.yml) runs `npm test` on pull requests, pushes to `main`, version tags, published releases and manual runs. Add branch push coverage when the suite lands. Measure runtime and split by profile or year across workers if needed. Keep the financial checks on every change.
+## Editing the architect year
 
-## What to build first
+Open [architect-2026.yaml](../tests/annual/architect-2026.yaml) and find the month you want to change. Choose an action and supply its details in YAML. For example, this software purchase in `variants.mixed` uses the same handler as the architect's project materials.
 
-1. **Start with one small, auditable year.** Write out the fictional source documents, bank rows and expected amounts in the [worked example](#worked-example-for-2026). Have a second person verify the arithmetic and a German tax professional review the assumptions before accepting the baseline.
-2. **Replay the work in order.** Use the same local [workspace operations](../src/lib/vault/data.ts) as the unlocked app. Set up a profile, create projects, enter time, issue invoices, import statements, attach evidence, match payments and confirm records. Never insert final tax postings to make a test pass.
-3. **Compare at each checkpoint.** Check monthly activity, each applicable VAT period, year end and the following January. Reconcile invoices, payment allocations, expense balances and outstanding work before comparing [worksheet fields](#what-to-compare). Introduce one known error in a test copy to prove the comparison catches it.
-4. **Reopen the books.** Back up and restore at midyear and year end. Compare the restored results with an uninterrupted replay. Repeat selected journeys in a browser using generated test keys and fictional documents. Keep keys, decrypted records, evidence and authentication links out of logs and CI artifacts.
-5. **Expand across profiles and years.** Keep small unit tests for precise failures. Add annual scenarios for interactions that only appear over time. Each regression found in practice gets a minimal fictional example and, where useful, a step in the relevant year.
+```yaml
+- at: 2026-01-11 07:10
+  action: purchase
+  category: software
+  reference: app
+  supplier: 'Test; "Studio" & Office'
+  net: 50
+  vat: 9.50
+  receipt: true
+```
+
+Keep actions in time order in UTC. The visible replay shows Berlin time. Use a unique `reference` for every bank transaction. Enter amounts in euros with a decimal point and at most two decimal places. The [loader](../tests/annual/scenario.ts) converts them to integer cents. This calendar uses one project, one invoice and one full EUR settlement per month.
+
+| Action | What to set |
+| --- | --- |
+| `purchase` | Choose a [selectable category](../src/lib/expense-categories.ts) such as `materials`, `software` or `reading`. Historical `stock` is excluded. Enter the supplier, net price and **VAT amount in euros**. The bank debit is their sum. `vatTreatment` defaults to `standard`. Use `reduced` for 7% or `exempt`, `small` or `private` for zero VAT. |
+| `work` | Set a project from the client list and a duration in `hours`. The timer records the visit. An optional `description` overrides the practice's default service. |
+| `draft-invoice` | Group visits by `project` (default) or set `groupBy: entry` for separate lines. Optional `client` must match the project. Set `notes` or override the invoice rate with `vatPercent`. The worked example assumes 19% on all sales. |
+| `receive-payment` | Enter the fictional bank credit as `amount`, independently of the invoice calculation. Optional `invoice` checks the issued number. Check the amount again if hours or rates change. |
+| `pay-tax` | Set `type: vat` with a `period` such as `Q1`, or `type: personal` without a period. Enter the amount paid. |
+| `import-statement` | Import that month's transactions using the practice's account or override `account`. Set `includePreviousPayment: true` to repeat the previous credit on the same account. Each bank action can supply a statement `description`. |
+
+Add as many purchases and tax payments as needed before the import. After import, use one `confirm-expenses` for the month's purchases and one `classify-taxes` if there were tax payments. Purchases include an encrypted receipt by default. With `receipt: false`, a purchase that needs evidence stays in review. Supply `asset` details for equipment that requires them. For `homeRent`, use `vatTreatment: exempt` and supply `rentPeriod` and `rentDueDate` when needed. The usual expense confirmation rules apply.
+
+Run `ddev npm run test:annual` or `npm run test:annual`. Check differences against the fictional records and the [worked example](#worked-example-for-2026). The [expected results](../tests/annual/architect-2026-expected.yaml) have their own journal. Match each `source` to its bank reference and independently calculate the EÜR `field`, deduction and input VAT for `purchases`, the field and amount for `taxPayments`, and the affected totals. Never copy the app's output into the expectations.
+
+The additional financial run under `variants.mixed` adds software, a book, insurance, a laptop and a personal tax payment to the same calendar. The separate `mixed` expectations add €1,110 in deductions and €200.90 in input VAT. Annual VAT falls to €3,561.10 and profit to €19,857.10. The personal payment leaves profit unchanged. A separate billing check uses `januaryLines` to verify each visit when January's invoice has two lines.
+
+Both drivers use the same [action handlers](../tests/annual/run-scenario.ts). The browser receives the validated calendar, while Playwright checks the visible results separately. When controls change, update the [browser steps](../tests/annual-browser.ts) or [component setup](../tests/annual/browser-page.tsx). Keep selectors and translated interface text out of the calendar.
+
+**Jahresablauf bearbeiten.** In [architect-2026.yaml](../tests/annual/architect-2026.yaml) stehen die Tätigkeiten nach Monaten geordnet. Zeiten sind in UTC angegeben, Beträge in Euro mit Dezimalpunkt. Für Einkäufe wählst du bei `purchase` die Kategorie unter `category`. Trage in `net` den Nettobetrag und in `vat` den Umsatzsteuerbetrag in Euro ein. Bei `receipt: false` fehlt der Beleg. Einkäufe mit Belegpflicht bleiben dann offen. Unter `variants.mixed` findest du weitere Beispiele für den separaten Finanztest. Mit `groupBy: entry` rechnest du Einsätze einzeln ab. Bei `pay-tax` benötigt nur `type: vat` ein Quartal. Prüfe die getrennten [Sollwerte](../tests/annual/architect-2026-expected.yaml) anhand der Belege und der unabhängigen Berechnung.
+
+## How the replay works
+
+1. **Start empty.** Create the profile, three fictional clients and three projects. Each month record two timed visits at €250 per hour, group the completed work into a draft and issue an invoice. The two visits each last two, four, three and five hours in Q1 through Q4 respectively. Work and payments stay within the same Berlin day as their stated dates.
+2. **Follow the money.** Attach an encrypted fictional XML receipt to each materials bill. Import a monthly CSV that overlaps the previous statement, check repeat previews, allocate payments and confirm the tax treatment. No test inserts final tax postings.
+3. **Close each month.** Check billed time, invoice numbers, sales, settled balances, unreviewed records and cumulative EÜR. Check every quarter at close and again at year end. Compare field sets, amounts in cents, source references and recognition dates. A January 2027 review must still show the same 2026 results. Neither 2025 nor 2027 gets a worksheet.
+4. **Reopen the books.** Repeat with in-memory encrypted backup and restore at the end of June and December. Check the whole workspace and receipt bytes before continuing from the restored state. Use fresh test keys for every replay. Keep keys, decrypted records and evidence out of logs and artifacts.
+5. **Exercise the interface.** In [the browser](../tests/annual/browser-page.tsx), Playwright advances the clock between operations. It checks service and invoice dates, approves all twelve invoices with their PDF previews, opens the quarterly and annual worksheets and enters the declared advances. Other operations run directly through local code. A form redesign should usually affect only the [browser interactions](../tests/annual-browser.ts). Change the independent expectations only after reviewing a change in the facts or rules.
 
 ## Worked example for 2026
 
-**Proposed test data, pending review.** A self-employed architect in Germany uses EÜR, regular VAT and quarterly advance returns. The practice starts with no opening balances. Each month it completes one domestic service, issues the invoice and receives the full amount in that month. It also receives and pays one documented bill for €100 of project materials plus €19 VAT. Assume 19% VAT on every sale, full business use and full input VAT deduction in the same month. There are no other transactions or adjustments.
+**Fictional data, pending review.** A self-employed architect in Germany uses EÜR, regular VAT and quarterly advance returns. The practice starts with no opening balances. Each month it completes one domestic service, issues the invoice and receives the full amount in that month. It also receives and pays one documented bill for €100 of project materials plus €19 VAT. Assume 19% VAT on every sale, full business use and full input VAT deduction in the same month. There are no other transactions or adjustments.
 
 | 2026 | Net service fee each month | Quarterly net sales | Output VAT | Input VAT | VAT due |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -45,6 +79,8 @@ The statement shows VAT payments of €513 in April, €1,083 in July and €798
 
 **Check that the test can fail.** In a separate variant, move the March materials purchase, supply, receipt of the invoice and payment together to April. Keep all other facts fixed. Q1 input VAT falls to €38 and VAT due rises to **€532**. Q2 input VAT rises to €76 and VAT due falls to **€1,064**. Annual VAT and EÜR profit stay the same. A comparison of annual totals alone would miss this change.
 
+**Check exclusions.** The baseline pays the January bill on January 11. Moving it to January 5 must trigger the app's year-end review. Removing the December receipt must exclude that bill from the confirmed figures and withhold the annual balance until evidence is restored and the expense reconfirmed.
+
 The official [2026 forms and guidance](accounting.md#form-definitions-and-assumptions) and [ELSTER's annual VAT instructions](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ust_ufa_50_2026) are the starting points for review. The example uses whole euros. Add separate cent-rounding cases before drawing conclusions about agreement between annual and period totals.
 
 ## Profiles to cover
@@ -53,7 +89,7 @@ Each case assumes an eligible professional activity under [§ 18(1) no. 1 EStG](
 
 | Fictional practice | Events to replay | What the case must catch |
 | --- | --- | --- |
-| Architect | Quarterly domestic billing and project materials | The worked example, tax payments and missing evidence |
+| Architect | Monthly domestic billing, quarterly VAT and project materials | The worked example, tax payments and missing evidence |
 | Consulting engineer | Monthly VAT, retainer invoices for completed work, two EUR accounts, private transfers | Missing months, duplicate CSV rows, transfers counted as income |
 | Translator | Domestic, EU business and non-EU engagements with explicit treatment | Incorrect place-of-supply assumptions, wrong form fields or VAT periods |
 | Interpreter using the Kleinunternehmer scheme | Small invoices, foreign software services and a documented status change in a separate variant | Unwarranted input deduction, omitted reverse charge, retroactive changes to prior sales |

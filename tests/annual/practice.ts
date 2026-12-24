@@ -1,0 +1,104 @@
+import { previewImport } from "../../src/lib/bank";
+import type { Activity } from "./scenario";
+import { mapStatement, readStatement, suggestMapping } from "../../src/lib/bank-csv";
+import { initialReview, prepareDocument } from "../../src/lib/invoice-issue";
+import type { DraftInvoice } from "../../src/lib/invoices";
+import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
+import { writeData } from "../../src/lib/vault/data";
+import { createEmptyWorkspace } from "../../src/lib/vault/setup";
+import { encode, encryptWorkspace, generateRecoveryKey, importRecoveryKey } from "../../src/lib/vault/crypto";
+import { bundle, inspect, sealFile, unpack, type Objects } from "../../src/lib/vault/receipts";
+
+// Used in Node and inside the isolated browser. No real account, storage or network.
+export type Step = Exclude<Activity["action"], "work"> | "empty workspace" | "start timer" | "stop timer";
+export type Driver = {
+  advance: (utc: number, event: Step) => void | Promise<void>;
+  issue?: (data: WorkspaceBackup, draft: DraftInvoice, key: CryptoKey,
+    encrypted: Awaited<ReturnType<typeof encryptWorkspace>>) => Promise<WorkspaceBackup>;
+  closeMonth?: (data: WorkspaceBackup, month: number) => void | Promise<void>;
+};
+
+export function requireStep(condition: unknown, detail: string): asserts condition {
+  if (!condition) throw new Error(detail);
+}
+
+export class Practice {
+  private instant = Date.now();
+  private key = importRecoveryKey(generateRecoveryKey());
+  private meta = { workspaceId: crypto.randomUUID(), keyId: crypto.randomUUID(), revision: 1 };
+  private files: Objects = {};
+  private originals: Objects = {};
+  data: WorkspaceBackup;
+
+  constructor(private driver: Driver) {
+    this.data = createEmptyWorkspace();
+  }
+
+  async at(instant: number, event: Step, run: () => void | Promise<void>) {
+    try {
+      requireStep(instant > this.instant, "Events must advance in time");
+      this.instant = instant;
+      await this.driver.advance(instant, event);
+      requireStep(Date.now() === instant, "Clock did not advance");
+      await run();
+    } catch (error) {
+      if (error instanceof Error) error.message = new Date(instant).toISOString() + " " + event + " — " + error.message;
+      throw error;
+    }
+  }
+
+  save(area: "workspace" | "business-profile" | "invoices" | "bank", input: Record<string, unknown>) {
+    const body = area === "bank" ? { ...input, revision: this.data.ledger?.revision } : input;
+    this.data = writeData(this.data, "/api/" + area, body).backup;
+  }
+
+  async issue(draft: DraftInvoice) {
+    if (this.driver.issue) {
+      const key = await this.key;
+      const encrypted = await encryptWorkspace(key, this.data, this.meta);
+      this.data = await this.driver.issue(this.data, draft, key, encrypted);
+      // The seed and the UI save each consumed one revision.
+      this.meta.revision = encrypted.revision + 2;
+      return;
+    }
+    const profile = this.data.businessProfile!;
+    const customer = this.data.clients.find((c) => c.id === draft.clientId)!;
+    const review = initialReview(draft, profile, "de");
+    this.save("invoices", {
+      action: "issue", id: draft.id, version: draft.version, review,
+      document: prepareDocument(draft, { profile, customer }, review), confirmed: true,
+    });
+  }
+
+  importCsv(csv: string, account: string, overlap: number) {
+    const statement = readStatement(csv);
+    const mapped = mapStatement(statement, suggestMapping(statement), account);
+    requireStep(mapped.rows, "Statement mapping failed");
+    const rows = mapped.rows;
+    const preview = () => previewImport(this.data.transactions ?? [], rows);
+    const first = preview();
+    requireStep(first.skipped === overlap && !first.possibleDuplicates.length, "Unexpected overlap");
+    this.save("bank", { action: "import", rows, expectedIndices: first.freshIndices });
+    requireStep(preview().skipped === rows.length, "Identical reimport would change the books");
+  }
+
+  async receipt(filename: string, xml: string) {
+    const bytes = new TextEncoder().encode(xml);
+    const objectId = crypto.randomUUID();
+    const { body, salt, iv } = await sealFile(await this.key, this.meta, objectId, bytes);
+    this.files[objectId] = encode(body);
+    this.originals[objectId] = encode(bytes);
+    return { ...await inspect(filename, bytes), id: crypto.randomUUID(), objectId, salt, iv };
+  }
+
+  async restore() {
+    const key = await this.key;
+    const sealed = await encryptWorkspace(key, this.data, this.meta);
+    const restored = await unpack(JSON.stringify(bundle(sealed, this.files)), key);
+    // Compare privately. A failed assertion must never dump documents or a workspace.
+    requireStep(JSON.stringify(restored.backup) === JSON.stringify(this.data), "Workspace changed on restore");
+    requireStep(JSON.stringify(restored.objects) === JSON.stringify(this.originals), "Receipt bytes changed on restore");
+    this.meta.revision++;
+    this.data = restored.backup;
+  }
+}
