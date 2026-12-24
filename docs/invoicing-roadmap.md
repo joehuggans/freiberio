@@ -4,7 +4,7 @@ All invoice features must support English and German. See [the translation guide
 
 ## Multi-currency billing
 
-Freiberio supports freelancers in Germany serving clients worldwide.
+Freiberio supports only Freiberufler in Germany who use EÜR. Their clients can be based worldwide.
 
 - For hourly services, preserve the agreed rate and invoice amount in the billing currency. For example, an invoice issued in GBP retains its GBP amounts after payment in EUR.
 - Record the actual bank receipt, identifiable fees and conversion information separately. Allow for partial payments, grouped receipts and conversion after payment. A conversion can cover multiple payments.

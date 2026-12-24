@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getLocale } from "@/lib/locale-server";
+import { audienceDescription } from "@/lib/registration";
 import { translator } from "@/lib/i18n";
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
@@ -9,9 +10,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     id: "/",
     name: "Freiberio",
     short_name: "Freiberio",
-    description: t(
-      "Free time tracking and invoicing for freelancers in Germany.",
-    ),
+    description: t(audienceDescription),
     lang: locale,
     start_url: "/",
     scope: "/",

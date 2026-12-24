@@ -6,13 +6,14 @@ import { safeReturnPath } from "@/lib/routes";
 import { SignIn } from "@/components/sign-in";
 import { authMailConfigured } from "@/lib/auth-mail";
 import { getLocale } from "@/lib/locale-server";
+import { supportedAudience } from "@/lib/registration";
 import { translator } from "@/lib/i18n";
 
 export async function generateMetadata() {
   const t = translator(await getLocale());
   return {
     title: `${t("Sign in")} · Freiberio`,
-    description: t("Sign in to your account, then unlock your encrypted workspace on this device."),
+    description: t(supportedAudience),
   };
 }
 

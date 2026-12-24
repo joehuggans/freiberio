@@ -19,6 +19,8 @@ export async function checkSettingsHistory(
   const effective = field("effectiveFrom");
   await page.locator(".bank-row").first().waitFor();
   await goToSection(page, "/business-profile");
+  const scope = page.locator(".profile-panel .business-scope");
+  assert.match(await scope.innerText(), /Freiberufler.*EÜR/);
   await effective.fill("2026-07-01");
   await field("city").fill("Hamburg");
   await save("Save business details");
@@ -28,6 +30,7 @@ export async function checkSettingsHistory(
   assert.equal(await field("city").inputValue(), "Hamburg");
   await page.locator('.profile-tabs a[href="/business-profile/tax"]').click();
   await page.getByRole("group", { name: t("Tax details") }).waitFor();
+  assert.match(await scope.innerText(), /Freiberufler.*EÜR/);
   await effective.fill("2026-12-01");
   const choose = async (label: Message, option: Message) => {
     await page.getByRole("combobox", { name: t(label), exact: true }).press("ArrowDown");

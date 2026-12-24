@@ -3,7 +3,9 @@
 > [!WARNING]
 > **Not ready for use.** Freiberio is in early development. Use fictional data only. Do not use it for real business records, invoicing, tax filings or production deployment. Features and data formats may change.
 
-Freiberio is a free, open-source workspace for freelancers in Germany. It connects the hours you track to the invoice you issue and the payment on your bank statement. You can also record expenses, keep receipts and trace a figure in a tax worksheet back to the transactions behind it.
+Freiberio is a free, open-source workspace exclusively for **Freiberufler in Germany** who calculate profit using the **Einnahmenüberschussrechnung (EÜR)**. The term refers to professional activities under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Commercial activities (Gewerbe) and corporations are outside the supported scope. Registration asks you to confirm this yourself. Freiberio cannot determine your tax classification.
+
+Freiberio connects the hours you track to the invoice you issue and the payment on your bank statement. You can also record expenses, keep receipts and trace a figure in a tax worksheet back to the transactions behind it.
 
 The app works in English and German. You can choose the invoice language independently, so you can work in German and download an English PDF.
 

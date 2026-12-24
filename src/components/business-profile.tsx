@@ -28,6 +28,7 @@ import {
 } from "@/lib/billing";
 import { hasSettings, profileOn, type DatedSection } from "@/lib/profile-history";
 import { berlinDay, defaultNumbering } from "@/lib/invoice-number";
+import { BusinessScope } from "./business-scope";
 import { InvoiceSettings } from "./invoice-settings";
 import { AddressFields } from "./billing-fields";
 import { SelectField } from "./select-field";
@@ -473,7 +474,12 @@ export function BusinessProfileFields({
       )}
       <fieldset className="profile-card" disabled={busy}>
         <legend>{t(sections[section].label)}</legend>
-        {(section === "details" || section === "tax") && <ProfileDates section={section} />}
+        {(section === "details" || section === "tax") && (
+          <>
+            <BusinessScope />
+            <ProfileDates section={section} />
+          </>
+        )}
         {section === "details" && (
           <>
             {field(

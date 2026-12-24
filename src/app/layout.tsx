@@ -3,6 +3,7 @@ import "./globals.css";
 import { NavigationProvider } from "@/components/navigation";
 import { LanguageProvider } from "@/components/language-provider";
 import { getLocale } from "@/lib/locale-server";
+import { audienceDescription } from "@/lib/registration";
 import { translator } from "@/lib/i18n";
 export async function generateMetadata(): Promise<Metadata> {
   const t = translator(await getLocale());
@@ -25,12 +26,8 @@ export async function generateMetadata(): Promise<Metadata> {
       "msapplication-TileImage": "/icons/tile-144.png",
       "msapplication-config": "/browserconfig.xml",
     },
-    title: t(
-      "Freiberio · Free time tracking and invoicing for freelancers in Germany",
-    ),
-    description: t(
-      "Free time tracking and invoicing for freelancers in Germany. Manage clients, hourly rates and VAT, and export invoices as PDF.",
-    ),
+    title: t("Freiberio · Time tracking and invoicing for Freiberufler in Germany"),
+    description: t(audienceDescription),
   };
 }
 export const viewport: Viewport = {

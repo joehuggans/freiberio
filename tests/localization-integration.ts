@@ -35,6 +35,7 @@ async function main() {
       assert.ok(html.includes(`lang="${expected}"`));
       const signIn = expected === "de" ? "Anmelden" : "Sign in";
       assert.ok(html.includes(`<h1>${signIn}</h1>`));
+      assert.match(html, /<meta name="description" content="[^"]*Freiberufler[^"]*EÜR/);
       assert.ok(html.includes(`<title>${signIn} · Freiberio</title>`));
       assert.doesNotMatch(html, /auth-story|auth-features|open-source-link/);
       assert.ok(html.includes(expected === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey"));
@@ -43,7 +44,9 @@ async function main() {
       await read("/manifest.webmanifest", "freiberio-language=de")
     ).json();
     assert.equal(manifest.lang, "de");
-    assert.match(manifest.description, /Kostenlose Zeiterfassung/);
+    assert.match(manifest.description, /Kostenlose Zeiterfassung.*Freiberufler.*EÜR/);
+    const english = await (await read("/manifest.webmanifest", "freiberio-language=en")).json();
+    assert.match(english.description, /exclusively for Freiberufler in Germany.*EÜR/);
     const missing = await read(
       "/missing-localization-page",
       "freiberio-language=de",

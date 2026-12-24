@@ -36,9 +36,11 @@ Keep the encryption recovery key independently: a terminal account reset cannot 
 
 ## New accounts
 
-**Email verification is the first required registration stage.** When registration is open:
+Registration is for Freiberufler in Germany using EÜR. The confirmation is a self-declaration of intended use. The application does not assess professional status or store a tax classification on the account.
 
-1. Enter a name and email. Requesting the link creates only a pending verification record, not a user account or signed-in session.
+When registration is open, follow these steps.
+
+1. Enter a name and email and confirm the Freiberufler and EÜR requirement. The server requires an explicit confirmation for a named registration request. A recovery request without a name can only sign in an existing verified account. Requesting the link creates only a pending verification record, not a user account or signed-in session.
 2. Follow the valid, single-use email link. Only then does Better Auth create the account with `emailVerified: true` and establish a session.
 3. Set an account password and/or add a passkey from Account access. There is no passkey-name prompt.
 4. Choose **Go to your workspace / Zu deinem Arbeitsbereich** and complete mandatory encryption setup before entering business data.

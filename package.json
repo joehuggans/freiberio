@@ -50,7 +50,7 @@
     "tsx": "^4.0.0",
     "typescript": "^5.0.0"
   },
-  "description": "Time tracking and invoicing for freelancers in Germany.",
+  "description": "Time tracking and invoicing exclusively for Freiberufler in Germany using EÜR.",
   "license": "GPL-3.0-only",
   "repository": {
     "type": "git",

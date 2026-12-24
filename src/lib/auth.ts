@@ -6,6 +6,7 @@ import { passkey } from "@better-auth/passkey";
 import { db } from "./db";
 import { accountPassword } from "./account-password";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./password-policy";
+import { confirmedRegistration, confirmationRequired } from "./registration";
 import { authLocale, canSendSignInEmail } from "./auth-policy";
 import { authMailConfigured, sendAuthEmail } from "./auth-mail";
 
@@ -52,7 +53,7 @@ export const auth = betterAuth({
       storeToken: "hashed",
       // The database creation hook also checks registration at redemption time.
       disableSignUp: false,
-      sendMagicLink: async ({ email, url }, ctx) => {
+      sendMagicLink: async ({ email, url, metadata }, ctx) => {
         const started = Date.now();
         try {
           const user = await db.user.findUnique({
@@ -60,7 +61,7 @@ export const auth = betterAuth({
             select: { emailVerified: true },
           });
           const signupAllowed = process.env.ALLOW_SIGNUP === "true" || await db.user.count() === 0;
-          if (canSendSignInEmail(user, signupAllowed))
+          if (canSendSignInEmail(user, signupAllowed, confirmedRegistration(ctx?.body?.name, metadata)))
             await sendAuthEmail(email, url, authLocale(ctx?.request?.headers), "signin");
         } catch {
           // Same response for unknown addresses, disabled recovery and delivery
@@ -84,6 +85,9 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/sign-up/email")
         throw new APIError("FORBIDDEN", {message: "Verify your email using a sign-in link before creating an account."});
+      if (ctx.path === "/sign-in/magic-link" && ctx.body?.name !== undefined &&
+          !confirmedRegistration(ctx.body.name, ctx.body.metadata))
+        throw new APIError("BAD_REQUEST", { message: confirmationRequired });
       if (ctx.path === "/change-password") {
         const session = await getSessionFromCtx(ctx);
         if (!session || Date.now() - new Date(session.session.createdAt).getTime() >= 600_000)
@@ -153,7 +157,11 @@ export const auth = betterAuth({
     }}},
     user: {
       create: {
-        before: async (user) => {
+        before: async (user, ctx) => {
+          // The verified link carries the original name. A recovery request
+          // has none, so it cannot register someone if the account disappears.
+          if (ctx?.path !== "/magic-link/verify" || !user.emailVerified || !user.name.trim())
+            return false;
           if (process.env.ALLOW_SIGNUP === "true") return { data: user };
           if ((await db.user.count()) > 0)
             throw new APIError("FORBIDDEN", { message: "Registration is closed. Sign in with your existing account." });
