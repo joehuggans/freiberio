@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { purchaseVat, type Item } from "@/lib/ledger";
+import { feeCategory, purchaseVat, type Item } from "@/lib/ledger";
 import { vatReasons } from "@/lib/vat";
 import { isReverse } from "@/lib/accounting";
 import { useLanguage } from "./language-provider";
@@ -31,23 +31,30 @@ export function PurchaseVat({
         ? "zero"
         : (item.vat as Group),
   );
-  const reasons =
-    group === "zero" ? zero : group === "reverse" ? reverse : null;
+  const fee = feeCategory(item.category);
+  const noVat = fee && item.vat === "exempt";
+  const reasons = !noVat && group === "zero" ? zero : group === "reverse" ? reverse : null;
   return (
     <>
       <label>
         {t("VAT treatment")}
         <select
-          value={group}
+          value={noVat ? "exempt" : group}
           onChange={(ev) => {
+            if (fee && ev.target.value === "exempt") {
+              select("zero");
+              set("exempt");
+              return;
+            }
             const value = ev.target.value as Group;
             select(value);
             set(value === "zero" || value === "reverse" ? "pending" : value);
           }}
         >
+          {fee && <option value="exempt">{t("No VAT charged")}</option>}
           {Object.entries(choices).map(([k, label]) => (
             <option key={k} value={k}>
-              {t(label)}
+              {t(fee && k === "zero" ? "Other reason for no VAT" : label)}
             </option>
           ))}
         </select>
@@ -62,7 +69,7 @@ export function PurchaseVat({
             onChange={(ev) => set(ev.target.value as Item["vat"])}
           >
             <option value="pending">{t("Choose a treatment")}</option>
-            {reasons.map((k) => (
+            {reasons.filter((k) => !fee || k !== "exempt").map((k) => (
               <option key={k} value={k}>
                 {t(purchaseVat[k])}
               </option>

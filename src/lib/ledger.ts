@@ -88,6 +88,7 @@ export const expenseSchema = z.strictObject({
   status: z.enum(vatStatusOptions.map((v) => v.value)),
   reference: text,
   external: z.boolean(),
+  feeStatementKept: z.literal(true).optional(),
   documents: z.array(id).max(100),
   notes: z.string().max(5000),
   items: z.array(itemSchema).min(1).max(500),
@@ -318,7 +319,7 @@ export type Draft = {
 };
 // Keep the editor’s status and the save-time confirmation check in sync.
 export function taxFacts(d: Draft) {
-  const { notes, documents, external, confirmed, rule, ...facts } = d.expense;
+  const { notes, documents, external, feeStatementKept, confirmed, rule, ...facts } = d.expense;
   return JSON.stringify({
     ...facts,
     assets: d.assets,
@@ -362,16 +363,66 @@ export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankM
   return { removePayment, deleteExpense };
 }
 
-export function receiptOptional(e: Expense) {
-  return e.items.length > 0 && e.items.every((item) => item.category === "homeRent");
+export function feeCategory(category: Item["category"]) {
+  return category === "bank" || category === "conversion";
+}
+export function exemptFee(e: Expense) {
+  return e.items.length > 0 && e.items.every((i) => feeCategory(i.category) && i.vat === "exempt");
 }
 
-export function evidence(
-  e: Expense,
-): "Receipt uploaded" | "Evidence stored externally" | "Receipt optional" | "Missing evidence" {
-  if (e.documents.length) return "Receipt uploaded";
-  if (e.external && e.reference.trim()) return "Evidence stored externally";
-  return receiptOptional(e) ? "Receipt optional" : "Missing evidence";
+// Rebuild proof from the current statement links. A payment with its fee
+// deducted only proves the net credit unless the statement identifies the fee.
+export function feeStatementIndex({ ledger, rows }: Finance) {
+  const bank = new Map(rows.map((r) => [r.id, r]));
+  const credits = new Map(ledger.matches.map((m) => [m.paymentId, bank.get(m.bankId)]));
+  const conversions = new Map(ledger.conversions.map((c) => [c.id, c]));
+  const charges = new Map<string, BankTransaction>();
+  for (const c of ledger.conversions) {
+    if (!c.feeExpense || !c.fee) continue;
+    const credit = credits.get(c.paymentId);
+    if (credit?.fee?.amount === c.fee && credit.fee.currency === c.feeCurrency)
+      charges.set(c.feeExpense, credit);
+  }
+  // An explicitly linked fee debit on the source account is also evidence.
+  const payments = new Map(ledger.payments.map((p) => [p.id, p]));
+  for (const entry of ledger.classifications) {
+    if (!entry.conversionId) continue;
+    const c = conversions.get(entry.conversionId);
+    if (!c?.feeExpense) continue;
+    const payment = payments.get(c.paymentId);
+    const credit = credits.get(c.paymentId);
+    const row = bank.get(entry.bankId);
+    if (row && credit && payment && conversionLeg(c, payment, row, credit.currencyCode) === "fee")
+      charges.set(c.feeExpense, row);
+  }
+  return ({ expense: e, payments }: Draft): BankTransaction | undefined => {
+    if (!exemptFee(e) || payments.length !== 1) return;
+    const [payment] = payments;
+    if (payment.amount !== e.total || payment.currency !== e.currency) return;
+    if (payment.method === "conversion") return charges.get(e.id);
+    // A standalone fee must account for the entire debit, not just a
+    // manually allocated share of a larger purchase.
+    if (payment.method !== "bank" || payment.links.length !== 1) return;
+    const [link] = payment.links;
+    const row = bank.get(link.bankId);
+    if (row && row.currencyCode === e.currency && row.amountMinor === -e.total &&
+        link.amount === e.total && link.bankAmount === e.total) return row;
+  };
+}
+
+export function receiptOptional(e: Expense, statement?: BankTransaction) {
+  return (e.items.length > 0 && e.items.every((item) => item.category === "homeRent")) ||
+    (exemptFee(e) && (!!statement || !!e.feeStatementKept));
+}
+
+export function evidence(e: Expense, statement?: BankTransaction) {
+  if (e.documents.length) return "Receipt uploaded" as const;
+  if (e.external && e.reference.trim()) return "Evidence stored externally" as const;
+  if (exemptFee(e)) {
+    if (statement) return "Linked bank statement" as const;
+    if (e.feeStatementKept) return "Fee statement kept separately" as const;
+  }
+  return receiptOptional(e) ? "Receipt optional" as const : "Missing evidence" as const;
 }
 export function progress(payments: ExpensePayment[], total: number) {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);

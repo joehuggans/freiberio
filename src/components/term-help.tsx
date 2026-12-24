@@ -48,7 +48,7 @@ const definitions = {
   ],
   review: [
     "Tax review",
-    "You check how a record affects your tax preview. Saving a classification can leave this step open. Completing the review includes eligible amounts in the preview without filing a return.",
+    "Tax review lists saved records that still need checking. Classify new transactions in Bank first. Completing a review adds eligible amounts to your tax preview without filing a return.",
   ],
   matching: [
     "Matching status",

@@ -27,6 +27,23 @@ test("transaction review includes only the selected row, its bills and conversio
 });
 
 const day = "2026-03-19";
+
+test("unclassified bank amounts alone prevent final totals only for their own year", () => {
+  const data = finance(exampleBackup());
+  direct(data, 11900, "standard", 1900, day);
+  const bank = direct(data, -1000, "personal");
+  data.ledger.classifications.pop();
+  const report = taxOverview(data, "Q1");
+  assert.deepEqual(report.toClassify.map((row) => row.id), [bank.bankId]);
+  assert.deepEqual(report.pending, []);
+  assert.ok(report.incomplete);
+  assert.equal(annualBalance(report, "0").balance, null);
+  data.rows.at(-1)!.date = "2025-11-03";
+  const prior = taxOverview(data, "Q1");
+  assert.equal(prior.incomplete, false);
+  assert.equal(annualBalance(prior, "0").balance, 1900);
+});
+
 function direct(
   data: Finance,
   amount: number,
@@ -154,7 +171,8 @@ test("annual VAT uses an explicit signed declaration total and leaves unknown or
   unresolved.amount = 300;
   const open = taxOverview(data, "Q1");
   assert.equal(open.pending.length, 1);
-  assert.equal(open.pending[0].reasons.length, 2);
+  assert.deepEqual(open.pending[0].reasons, ["Awaiting confirmation"]);
+  assert.deepEqual(open.toClassify.map((row) => row.id), [unresolved.bankId]);
   assert.equal(annualBalance(open, "19").balance, null);
   const unpaid = finance(issuedWorkspace());
   direct(unpaid, 11900, "standard", 1900, day);

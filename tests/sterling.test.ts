@@ -82,6 +82,32 @@ const review = (b: WorkspaceBackup, rate = "1.16") => ({
   ],
 });
 const fields = (b: WorkspaceBackup) => summary(finance(b), "").fields;
+
+test("the EUR credit proves a GBP conversion charge only with matching fee details", () => {
+  const b = match("GBP");
+  const e = b.ledger!.expenses[0];
+  const confirm = { action: "confirm", ids: [e.id] };
+  assert.throws(() => post(b, confirm));
+  for (const fee of [
+    { currency: "EUR", amount: 0 },
+    { currency: "EUR", amount: 500 },
+    { currency: "GBP", amount: 501 },
+  ] as const) {
+    b.transactions![0].fee = fee;
+    assert.throws(() => post(b, confirm));
+  }
+  b.transactions![0].fee = { currency: "GBP", amount: 500 };
+  const done = post(b, confirm);
+  assert.equal(fields(done).find((f) => f.field === 183)?.amount, 580);
+  assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(done))));
+  const changed = structuredClone(done);
+  delete changed.transactions![0].fee;
+  assert.throws(() => parseWorkspaceBackup(changed));
+  e.feeStatementKept = true;
+  delete b.transactions![0].fee;
+  assert.equal(fields(post(b, confirm)).find((f) => f.field === 183)?.amount, 580);
+});
+
 test("reopening a reviewed sale keeps its payment, fee and issued invoice intact", () => {
   const matched = match("GBP");
   const done = post(matched, review(matched));
@@ -120,7 +146,7 @@ for (const unit of ["GBP", "EUR"])
       const ledger = sale.ledger!;
       const fee = structuredClone(draftOf(ledger, ledger.expenses[0]));
       assert.equal(fee.payments[0].date, exchanged);
-      fee.expense.items[0].vat = "exempt";
+      assert.equal(fee.expense.items[0].vat, "exempt");
       const req = {
         action: "expense",
         ...fee,
@@ -276,6 +302,25 @@ test("GBP source account receipt, principal and fee reconcile without additional
   assert.equal(b.ledger!.payments.length, 2);
   assert.equal(b.ledger!.expenses.length, 1);
   assert.deepEqual(summary(finance(b), "").pending, []);
+
+  // The newly linked GBP fee debit can be the sole evidence. Removing it
+  // reopens only the fee, unless another proof was recorded.
+  const feeRow = b.transactions!.find((row) => row.amountMinor === -500)!;
+  const clear = { action: "classify", bankId: feeRow.id, entry: null };
+  assert.deepEqual(fields(post(b, clear)), fields(done));
+  const linkedOnly = post(b, {
+    action: "expense", ...fee, expense: { ...fee.expense, external: false },
+    documents: [], confirm: "confirm",
+  });
+  assert.deepEqual(fields(linkedOnly), fields(done));
+  const unlinked = post(linkedOnly, clear);
+  assert.equal(unlinked.ledger!.expenses[0].confirmed, false);
+  assert.equal(unlinked.ledger!.conversions[0].confirmed, true);
+  assert.deepEqual(fields(unlinked), fields(sale));
+  const report = summary(finance(unlinked), "");
+  assert.deepEqual(report.toClassify.map((r) => r.id), [feeRow.id]);
+  assert.deepEqual(report.pending.map((p) => p.id), [fee.expense.id]);
+  assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(unlinked))));
   const withdrawn = post(b, {
     action: "reverse",
     bankId: b.transactions![0].id,

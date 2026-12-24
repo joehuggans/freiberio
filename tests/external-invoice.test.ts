@@ -62,7 +62,8 @@ test("external income is recorded once, never issued, and only posts after revie
   assert.throws(() => bankWrite(linked, payment(linked, 1)), /already recorded/);
   const done = bankWrite(linked, review(linked)).backup;
   const report = summary(finance(done), "");
-  assert.deepEqual(report.pending.map((p) => p.id), [b.transactions![1].id]);
+  assert.deepEqual(report.pending, []);
+  assert.deepEqual(report.toClassify.map((r) => r.id), [b.transactions![1].id]);
   assert.deepEqual(report.fields.filter((f) => f.form === "EÜR").map((f) => f.amount), [10000, 1900]);
   assert.deepEqual(parseWorkspaceBackup(JSON.parse(JSON.stringify(done))), done);
   const reversed = bankWrite(done, {
@@ -95,9 +96,8 @@ test("external GBP income reuses exchange, fee and separate VAT valuation checks
   const report = summary(finance(done), "");
   assert.equal(report.fields.find((f) => f.form === "EÜR" && f.field === 103)?.amount, 116000);
   assert.equal(report.fields.find((f) => f.form === "UStVA" && f.field === 45)?.amount, 117000);
-  assert.deepEqual(report.pending.map((p) => p.id).sort(), [
-    linked.ledger!.expenses[0].id, b.transactions![1].id,
-  ].sort());
+  assert.deepEqual(report.pending.map((p) => p.id), [linked.ledger!.expenses[0].id]);
+  assert.deepEqual(report.toClassify.map((r) => r.id), [b.transactions![1].id]);
   const undone = bankWrite(done, {
     action: "reverse", revision: done.ledger!.revision, bankId: done.transactions![0].id,
   }).backup;

@@ -46,6 +46,7 @@ type State = {
   direct?: Classification;
   sales: InvoicePayment[];
   fee?: Expense;
+  proof: ReadonlyMap<string, ReturnType<typeof evidence>>;
   links: ExpenseLink[];
 };
 function Shortcut({
@@ -85,11 +86,13 @@ function Shortcut({
   );
 }
 function ExpenseEvidence({
+  proof,
   expense,
   data,
   confirmed,
 }: {
   expense: Expense;
+  proof: State["proof"];
   data: Finance;
   confirmed?: boolean;
 }) {
@@ -97,7 +100,7 @@ function ExpenseEvidence({
   return (
     <>
       <small>
-        {t(evidence(expense))}
+        {t(proof.get(expense.id)!)}
         {confirmed !== undefined &&
           " · " + t(confirmed ? "Confirmed" : "Awaiting tax review")}
       </small>
@@ -577,6 +580,7 @@ export function BankRow({
                         {expense.reference && " · " + expense.reference}
                       </span>
                       <ExpenseEvidence
+                        proof={state.proof}
                         data={data}
                         expense={expense}
                         confirmed={
@@ -633,7 +637,7 @@ export function BankRow({
                         {t("Document reference")} · {fee.reference}
                       </span>
                     )}
-                    <ExpenseEvidence data={data} expense={fee} />
+                    <ExpenseEvidence data={data} expense={fee} proof={state.proof} />
                   </div>
                 )}
                 {direct && (

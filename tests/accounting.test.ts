@@ -14,6 +14,7 @@ import {
 } from "../src/lib/accounting";
 import {
   newExpense,
+  feeStatementIndex,
   newItem,
   bankBalances,
   expenseAllocations,
@@ -27,7 +28,8 @@ import {
 import { parseWorkspaceBackup } from "../src/lib/workspace-backup";
 import { taxOverview } from "../src/lib/tax-overview";
 import { bankWrite } from "../src/lib/vault/bank";
-import { writeData } from "../src/lib/vault/data";
+import { dashboardPeriod } from "../src/lib/dashboard";
+import { readData, writeData } from "../src/lib/vault/data";
 import { exampleBackup } from "./fixtures/workspace-backup";
 import { finance } from "../src/lib/ledger-validation";
 import { readBmf, settlement, convert } from "../src/lib/exchange";
@@ -1266,6 +1268,7 @@ test("personal limits, review reasons and EÜR stay independent of business shar
   ) => {
     const report = taxOverview(finance(state), "Q1");
     assert.equal(bankBalances(state.ledger!).get(bankId), used);
+    assert.equal(report.toClassify.some((row) => row.id === bankId), used < 9520);
     assert.deepEqual(
       report.pending.find((r) => r.id === bankId)?.reasons ?? [],
       reasons,
@@ -1283,9 +1286,8 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     assert.deepEqual(state.ledger!.expenses[0], one.ledger!.expenses[0]);
     assert.deepEqual(state.ledger!.matches[0], one.ledger!.matches[0]);
   };
-  const open = "Allocate the remaining bank amount.";
   const review = "Awaiting confirmation";
-  check(one, 7140, [open], 0);
+  check(one, 7140, [], 0);
   const pending = post(one, 2380);
   check(pending, 9520, [review], 0);
   const full = post(pending, 2380, true);
@@ -1312,8 +1314,8 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     2380,
   );
   const reduced = post(full, 1000);
-  check(reduced, 8140, [open, review], 0);
-  check(post(reduced, 1000, true), 8140, [open], 1000);
+  check(reduced, 8140, [review], 0);
+  check(post(reduced, 1000, true), 8140, [], 1000);
   const multi = bankWrite(
     reduced,
     save(bill(1380), reduced.ledger!.revision),
@@ -1330,7 +1332,7 @@ test("personal limits, review reasons and EÜR stay independent of business shar
     bankId,
     entry: null,
   });
-  check(remove.backup, 7140, [open], 0);
+  check(remove.backup, 7140, [], 0);
   assert.equal(remove.result.continueBank, bankId);
   check(bankWrite(remove.backup, remove.result.undo).backup, 9520, [], 2380);
 });
@@ -1362,4 +1364,73 @@ test("routine expense saves preserve eligible confirmations and explicit reopeni
     () => bankWrite(changed, reopened.result.undo),
     /Undo is unavailable/,
   );
+});
+
+function feeDraft(category: "bank" | "conversion", bankId?: string): Draft {
+  const expense = newExpense("REGULAR", day, 11900);
+  expense.supplier = "Example Bank";
+  const item = expense.items[0];
+  Object.assign(item, categoryChange(item, category, expense.status));
+  return { expense, payments: [payment(11900, bankId)], assets: [] };
+}
+
+test("classify, save, confirm and undo each move work between the correct counters", async () => {
+  const counts = async (data: ReturnType<typeof start>) => {
+    const url = new URL("https://example.test/api/dashboard");
+    url.search = new URLSearchParams(dashboardPeriod(new Date())).toString();
+    const dashboard = await readData(data, url, "en").json();
+    const report = taxOverview(finance(data), "Q1");
+    const result = [dashboard.bankToClassify, dashboard.taxToReview];
+    assert.deepEqual(result, [report.toClassify.length, report.pending.length]);
+    return result;
+  };
+  for (const category of ["bank", "conversion"] as const) {
+    const data = start();
+    const bankId = data.transactions![0].id;
+    const d = feeDraft(category, bankId);
+    assert.equal(d.expense.items[0].vat, "exempt");
+    assert.deepEqual(await counts(data), [1, 0]);
+    const saved = bankWrite(data, { ...save(d), bankId, confirm: "review" }).backup;
+    assert.deepEqual(await counts(saved), [0, 1]);
+    const done = bankWrite(saved, {
+      action: "confirm", revision: saved.ledger!.revision, ids: [d.expense.id],
+    }).backup;
+    assert.deepEqual(await counts(done), [0, 0]);
+    assert.deepEqual(summary(finance(done), "").fields.map((f) => [f.field, f.amount]), [[183, 11900]]);
+    assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(done))));
+    const unlink = {
+      action: "unlink", revision: done.ledger!.revision, bankId, matchId: done.ledger!.matches[0].id,
+    };
+    const kept = bankWrite(done, { ...unlink, payment: "keep" }).backup;
+    assert.deepEqual(await counts(kept), [1, 1]);
+    assert.equal(kept.ledger!.expenses[0].confirmed, false);
+    assert.deepEqual(summary(finance(kept), "").fields, []);
+    const undone = bankWrite(done, { ...unlink, payment: "deleteExpense" }).backup;
+    assert.deepEqual(await counts(undone), [1, 0]);
+    assert.deepEqual(await counts(bankWrite(data, { ...save(d), bankId }).backup), [0, 0]);
+  }
+});
+
+test("fee evidence is limited to complete bank debits or retained statements for no-VAT fees", () => {
+  const data = start();
+  const statement = feeStatementIndex(finance(data));
+  const d = feeDraft("bank", data.transactions![0].id);
+  const e = d.expense;
+  assert.equal(evidence(e, statement(d)), "Linked bank statement");
+  d.payments[0].links[0].bankAmount = 100;
+  assert.equal(statement(d), undefined);
+  d.payments = [payment()];
+  assert.throws(() => bankWrite(data, save(d)));
+  e.feeStatementKept = true;
+  const kept = bankWrite(data, save(d)).backup;
+  assert.ok(parseWorkspaceBackup(JSON.parse(JSON.stringify(kept))).ledger!.expenses[0].feeStatementKept);
+  assert.equal(evidence(e), "Fee statement kept separately");
+  assert.equal(categoryChange(e.items[0], "office", e.status).vat, "pending");
+  assert.equal(categoryChange(newItem(11900), "processing", e.status).vat, undefined);
+  e.items[0].vat = "standard";
+  assert.equal(evidence(e), "Missing evidence");
+  assert.throws(() => bankWrite(data, save(d)));
+  e.items[0].vat = "exempt";
+  e.items.push({ ...newItem(100), category: "office", vat: "exempt" });
+  assert.equal(evidence(e), "Missing evidence");
 });

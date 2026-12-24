@@ -84,6 +84,7 @@ export async function checkSplits(
     const ledger = b.ledger!;
     const report = taxOverview(finance(b), "Q4");
     assert.equal(bankBalances(ledger).get(id), used);
+    assert.equal(report.toClassify.some((row) => row.id === id), used < 9520);
     assert.deepEqual(
       report.pending.find((item) => item.id === id)?.reasons ?? [],
       reasons,
@@ -103,9 +104,8 @@ export async function checkSplits(
     assert.deepEqual(ledger.documents, initial.ledger!.documents);
     return ledger.revision;
   };
-  const open = "Allocate the remaining bank amount.",
-    review = "Awaiting confirmation";
-  const revision = await check(7140, [open]);
+  const review = "Awaiting confirmation";
+  const revision = await check(7140, []);
   await menu("Edit expense");
   await button("Done").waitFor();
   await dialog.locator(".expense-payments[open]").waitFor();
@@ -121,7 +121,7 @@ export async function checkSplits(
   await shot("partial-expense");
   await button("Done").click();
   await close();
-  assert.equal(await check(7140, [open]), revision);
+  assert.equal(await check(7140, []), revision);
   const mark = async () => {
     await menu("Mark the remainder as personal");
     await row
@@ -245,14 +245,14 @@ export async function checkSplits(
   await shot("reduce");
   await input.press("Control+Enter");
   await button("Add another expense").waitFor();
-  await check(8140, [open, review]);
+  await check(8140, [review]);
   await undo();
   await check(9520, [], 2380);
   await menu("Edit split");
   await button("Remove personal allocation").click();
   await button("Remove personal allocation").click();
   await button("Link to an existing expense").waitFor();
-  await check(7140, [open]);
+  await check(7140, []);
   await undo();
   await check(9520, [], 2380);
   await menu("Remove personal allocation");
@@ -267,14 +267,14 @@ export async function checkSplits(
   await close();
   await check(9520, [], 0, 95190);
   await undo();
-  await check(7140, [open]);
+  await check(7140, []);
 
   await mark();
   await menu("Edit split");
   await input.fill("10");
   await input.press("Enter");
   await button("Add another expense").click();
-  await check(8140, [open, review]);
+  await check(8140, [review]);
   await button("Save for review").click();
   await close();
   await check(9520, [review]);
@@ -321,7 +321,7 @@ export async function checkSplits(
     .getByText(t("This transaction changed. Reopen it and try again."))
     .waitFor();
   assert.equal(await input.inputValue(), "8");
-  await check(9420, [open, review]);
+  await check(9420, [review]);
   await page.keyboard.press("Escape");
   await button("Discard changes").click();
   await close();

@@ -12,6 +12,7 @@ import {
   previewImport,
   resolvedImport,
   statementRowSchema,
+  type BankTransaction,
 } from "../bank";
 import {
   expenseSchema,
@@ -30,6 +31,8 @@ import {
   documentSchema,
   draftOf,
   indexLedger,
+  feeStatementIndex,
+  evidence,
   type Draft,
   type BankSaveResult,
   type Ledger,
@@ -220,6 +223,7 @@ function recordFee(
   fee.supplier = account;
   fee.reference = reference;
   fee.items[0].category = "conversion";
+  fee.items[0].vat = "exempt";
   b.expenses.push(fee);
   addPayment(b, fee.id, "expense", {
     id: uuid(), method: "conversion", date, amount: fee.total, currency: fee.currency, links: [],
@@ -263,8 +267,8 @@ function deleteExpense(b: Ledger, draft: Draft) {
   b.expenses = b.expenses.filter((e) => e.id !== expense.id);
 }
 
-function confirm(d: Draft, feeValue?: number) {
-  const reason = expensePreview(d, feeValue).reasons[0];
+function confirm(d: Draft, feeValue: number | undefined, statement?: BankTransaction) {
+  const reason = expensePreview(d, feeValue, statement).reasons[0];
   if (reason) invalid(reason);
   d.expense.confirmed = true;
   d.expense.rule = rules2026.id;
@@ -546,6 +550,15 @@ function applyChange(
       (c) => c.bankId !== req.bankId,
     );
     if (req.entry) b.classifications.push(req.entry);
+    if (old?.conversionId && old.conversionId !== req.entry?.conversionId) {
+      const feeId = b.conversions.find((c) => c.id === old.conversionId)?.feeExpense;
+      const fee = b.expenses.find((e) => e.id === feeId);
+      if (fee?.confirmed && evidence(fee, feeStatementIndex(finance(data))(draftOf(b, fee))) === "Missing evidence") {
+        archive(b, fee.id, "reopen", fee);
+        fee.confirmed = false;
+        fee.rule = null;
+      }
+    }
     const row = rows.find((r) => r.id === req.bankId);
     const partial =
       row && (bankBalances(b).get(row.id) ?? 0) < -row.amountMinor;
@@ -608,6 +621,11 @@ function applyChange(
       };
     }
     b.matches = b.matches.filter((m) => m.id !== link.id);
+    if (expense.confirmed && evidence(expense, feeStatementIndex(finance(data))(draftOf(b, expense))) === "Missing evidence") {
+      expense.confirmed = false;
+      expense.rule = null;
+      return { ok: true, releasedBank: req.bankId, notice: "Bank link removed. Check the fee evidence again." };
+    }
     return {
       ok: true,
       releasedBank: req.bankId,
@@ -616,14 +634,16 @@ function applyChange(
   }
   if (req.action === "confirm") {
     const index = indexLedger(b);
-    const fees = conversionFees(finance(data));
+    const books = finance(data);
+    const fees = conversionFees(books);
+    const statementFor = feeStatementIndex(books);
     const expenses = new Map(b.expenses.map((e) => [e.id, e]));
     for (const id of new Set(req.ids)) {
       const e = expenses.get(id);
       if (!e || currentConfirmation(index.draft(e)))
         invalid("This transaction changed. Reopen it and try again.", 409);
       const draft = index.draft(e);
-      confirm(draft, fees.get(id));
+      confirm(draft, fees.get(id), statementFor(draft));
       archive(b, id, "confirmed", draft);
     }
   }
@@ -631,7 +651,9 @@ function applyChange(
     const e = req.expense,
       previous = b.expenses.find((x) => x.id === e.id);
     const index = indexLedger(b);
-    const feeValue = conversionFees(finance(data)).get(e.id);
+    const books = finance(data);
+    const feeValue = conversionFees(books).get(e.id);
+    const statement = feeStatementIndex(books)(req);
     const old = previous ? index.draft(previous) : null;
     if (old) {
       if (
@@ -679,9 +701,9 @@ function applyChange(
       (old &&
         currentConfirmation(old) &&
         taxFacts(old) === taxFacts(req) &&
-        !expensePreview(req, feeValue).reasons.length)
+        !expensePreview(req, feeValue, statement).reasons.length)
     )
-      confirm(req, feeValue);
+      confirm(req, feeValue, statement);
     if (e.confirmed)
       archive(b, e.id, "confirmed", {
         expense: e,

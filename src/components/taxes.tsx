@@ -30,7 +30,7 @@ import {
 } from "@/lib/tax-overview";
 import { fieldDescription, rules2026 } from "@/lib/rules-2026";
 import { berlinDay } from "@/lib/invoice-number";
-import { profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
+import { bankClassificationPath, profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
 import type { Finance } from "@/lib/ledger";
 import type { Message } from "@/lib/i18n";
 import { useFinanceDialogs } from "./finance-dialogs";
@@ -450,7 +450,6 @@ function AnnualFigures({ report }: { report: Report }) {
 }
 
 const reviewGroups = {
-  bank: "Classify bank transactions",
   evidence: "Check expense evidence",
   confirm: "Review and confirm",
   separate: "Review separately",
@@ -472,15 +471,8 @@ const separateReasons = new Set<Message>([
 function groupFor(item: TaxReview): Group {
   if (item.reasons.some((reason) => separateReasons.has(reason)))
     return "separate";
-  if (
-    item.reasons.some(
-      (r) =>
-        r === "Allocate the remaining bank amount." ||
-        r === "Classify the transaction or match it to a payment.",
-    )
-  )
-    return "bank";
-  return item.reasons.includes("Missing evidence") ? "evidence" : "confirm";
+  return item.reasons.includes("Missing evidence") ||
+    item.reasons.includes("Confirm that you kept the fee statement or add evidence.") ? "evidence" : "confirm";
 }
 function ReviewGroup({
   group,
@@ -569,7 +561,7 @@ function ReviewList({
           <InvoiceCheck count={invoices} /> {t("View invoices")}
         </WorkspaceLink>
       )}
-      {!items.length && !invoices && <p>{t("No outstanding review items.")}</p>}
+      {!items.length && <p>{t("No saved records are waiting for tax review.")}</p>}
       {groups.map(({ group, rows }, index) => (
         <ReviewGroup
           group={group}
@@ -643,6 +635,7 @@ export function Taxes({
   const allYears = review && (!requestedYear || params.get("scope") === "all");
   const supported = year === rules2026.year;
   const relevant = useMemo(() => pending.filter((item) => item.years.includes(year)), [pending, year]);
+  const bankCount = report.toClassify.filter((row) => row.date.slice(0, 4) === String(year)).length;
   const transactionId = review && fragment.startsWith("transaction-")
     ? fragment.slice("transaction-".length) : undefined;
   const transaction = transactionId ? data.rows.find((row) => row.id === transactionId) : undefined;
@@ -652,6 +645,20 @@ export function Taxes({
   }, [data, pending, relevant, allYears, transactionId]);
   const overviewHref = taxViewPath(false, String(year), period);
   const reviewHref = taxViewPath(true, String(year), period, allYears);
+  const outstandingTasks = (
+    <>
+      {bankCount > 0 && (
+        <WorkspaceLink href={bankClassificationPath(String(year))}>
+          {t(bankCount === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: bankCount })}
+        </WorkspaceLink>
+      )}
+      {relevant.length > 0 && (
+        <WorkspaceLink href={reviewHref}>
+          <ReviewCount count={relevant.length} />
+        </WorkspaceLink>
+      )}
+    </>
+  );
   function setScope(value: string) {
     history.replaceState(null, "", taxViewPath(review, value === "all" ? String(year) : value, period, value === "all"));
     setFragment("");
@@ -662,6 +669,10 @@ export function Taxes({
   useEffect(() => {
     function follow() {
       const target = location.hash.slice(1);
+      if (target === "review-bank") {
+        router.replace(bankClassificationPath(new URLSearchParams(location.search).get("year")));
+        return;
+      }
       const legacyGroup = Object.keys(reviewGroups).some((g) => target === "review-" + g);
       if (!review && (target === "review" || legacyGroup)) {
         router.replace(taxReviewPath + location.search + (legacyGroup ? "#" + target : ""));
@@ -763,14 +774,16 @@ export function Taxes({
               </WorkspaceLink>
             ))}
             {!supported ? (
-              <p className="tax-notice">
+              <div className="tax-notice tax-outstanding">
                 <TriangleAlert size={18} aria-hidden />
-                {t(
-                  "Calculations are only available for {year}. Review records for other years separately.",
-                  { year: rules2026.year },
-                )}{" "}
-                {!!relevant.length && <WorkspaceLink href={reviewHref}><ReviewCount count={relevant.length} /></WorkspaceLink>}
-              </p>
+                <div>
+                  {t(
+                    "Calculations are only available for {year}. Review records for other years separately.",
+                    { year: rules2026.year },
+                  )}
+                  {outstandingTasks}
+                </div>
+              </div>
             ) : (
               <>
                 <div className="tax-caption">
@@ -778,25 +791,17 @@ export function Taxes({
                     {t("Estimates from confirmed records across all accounts.")}
                   </p>
                   {report.incomplete && (
-                    <div className="tax-notice">
+                    <div className="tax-notice tax-outstanding">
                       <TriangleAlert size={17} aria-hidden />
-                      <span>
-                        {t("Totals are incomplete.")}{" "}
-                        {!!relevant.length && (
-                          <WorkspaceLink href={reviewHref}>
-                            <ReviewCount count={relevant.length} />.
+                      <div>
+                        <strong>{t("Totals are incomplete.")}</strong>
+                        {outstandingTasks}
+                        {unmatchedSales && (
+                          <WorkspaceLink href={invoiceHref}>
+                            <InvoiceCheck count={report.invoiceChecks} /> {t("View invoices")}
                           </WorkspaceLink>
                         )}
-                        {unmatchedSales && (
-                          <>
-                            {" "}
-                            <InvoiceCheck count={report.invoiceChecks} />{" "}
-                            <WorkspaceLink href={invoiceHref}>
-                              {t("View invoices")}
-                            </WorkspaceLink>
-                          </>
-                        )}
-                      </span>
+                      </div>
                     </div>
                   )}
                   {data.status === "NOT_SET" && (

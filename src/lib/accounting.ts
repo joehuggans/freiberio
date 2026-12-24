@@ -5,6 +5,9 @@ import {
   bankBalances,
   indexLedger,
   evidence,
+  exemptFee,
+  feeCategory,
+  feeStatementIndex,
   progress,
   type Asset,
   type Draft,
@@ -69,9 +72,12 @@ export function categoryChange(item: Item, category: Item["category"], status: E
       business: 10000,
     };
   }
-  return item.category === "homeRent"
-    ? { category, vat: "pending", rentPeriod: undefined, rentDueDate: undefined }
-    : { category };
+  const leavingRent = item.category === "homeRent";
+  if (feeCategory(category) && (item.vat === "pending" || leavingRent))
+    return { category, vat: "exempt", rentPeriod: undefined, rentDueDate: undefined };
+  if (leavingRent || (feeCategory(item.category) && !feeCategory(category) && item.vat === "exempt"))
+    return { category, vat: "pending", rentPeriod: undefined, rentDueDate: undefined };
+  return { category };
 }
 
 // Split each cumulative payment across a balanced tree of item totals. Each
@@ -261,7 +267,7 @@ export function suggestedExpenseVatDate(e: Expense) {
   return day;
 }
 
-export function expensePreview(d: Draft, feeValue?: number) {
+export function expensePreview(d: Draft, feeValue?: number, statement?: BankTransaction) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
   const vatDates = items.some((v, k) => isReverse(e.items[k].vat) || v.input > 0)
@@ -292,7 +298,8 @@ export function expensePreview(d: Draft, feeValue?: number) {
   )) add(unknown);
   if (!e.supplier.trim() || total.gross !== e.total || !e.total)
     add("Check the supplier and item total.");
-  if (evidence(e) === "Missing evidence") add("Missing evidence");
+  if (evidence(e, statement) === "Missing evidence")
+    add(exemptFee(e) ? "Confirm that you kept the fee statement or add evidence." : "Missing evidence");
   if (e.status !== "REGULAR" && e.status !== "SMALL_BUSINESS")
     add("Check your VAT status.");
   const gbpFee =
@@ -714,8 +721,8 @@ export function summary(data: Finance, period: string) {
   const fields = new Map<string, Field & { contributions: Contribution[] }>();
   const pending = new Map<string, TaxReview>();
   const rentYears = new Set<number>();
-  // One row can need both allocation and confirmation. Keep every reason
-  // together and surface cross-year records in each affected year's review.
+  // Combine reasons for saved records across all affected tax years.
+  // The unallocated part of a statement row belongs to Bank alone.
   function review(
     source: TaxSource,
     reasons: Message[],
@@ -755,9 +762,10 @@ export function summary(data: Finance, period: string) {
   }
   const index = indexLedger(b);
   const fees = conversionFees(data);
+  const statementFor = feeStatementIndex(data);
   for (const e of b.expenses) {
     const d = index.draft(e);
-    const p = expensePreview(d, fees.get(e.id));
+    const p = expensePreview(d, fees.get(e.id), statementFor(d));
     for (const year of p.rentYears) rentYears.add(year);
     const source = {
       kind: "expense",
@@ -786,21 +794,9 @@ export function summary(data: Finance, period: string) {
   }
   const rows = new Map(data.rows.map((r) => [r.id, r]));
   const used = bankBalances(b);
-  for (const row of data.rows)
-    if ((used.get(row.id) ?? 0) < Math.abs(row.amountMinor))
-      review(
-        {
-          kind: "bank",
-          id: row.id,
-          label: row.description,
-        },
-        [
-          used.get(row.id)
-            ? "Allocate the remaining bank amount."
-            : "Classify the transaction or match it to a payment.",
-        ],
-        row.date,
-      );
+  const toClassify = data.rows.filter(
+    (row) => (used.get(row.id) ?? 0) < Math.abs(row.amountMinor),
+  );
   for (const c of b.classifications) {
     const row = rows.get(c.bankId)!;
     const p = directPreview(c, row, c.status);
@@ -856,6 +852,7 @@ export function summary(data: Finance, period: string) {
   }
   return {
     fields: [...fields.values()].sort((a, b) => a.line - b.line),
+    toClassify,
     pending: [...pending.values()],
     rentYears: [...rentYears],
   };

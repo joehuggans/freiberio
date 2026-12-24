@@ -7,6 +7,8 @@ import {
   matchesStatement,
   conversionLeg,
   indexLedger,
+  feeStatementIndex,
+  exemptFee,
   emptyLedger,
   progress,
   type Finance,
@@ -280,6 +282,7 @@ export function validateLedger(data: Finance) {
       assigned.get(p.id) === p.amount && (linked.get(p.id) ?? 0) <= p.amount,
     );
   const feeValues = conversionFees(data);
+  const statementFor = feeStatementIndex(data);
   for (const e of expenses.values()) {
     const draft = index.draft(e);
     requireValid(
@@ -290,6 +293,7 @@ export function validateLedger(data: Finance) {
         e.documents.length === new Set(e.documents).size,
     );
     requireValid(!e.external || e.reference.length);
+    requireValid(!e.feeStatementKept || exemptFee(e));
     requireValid(
       e.valuations.every(
         (v) => v.currency === e.currency && euros(e.total, v) > 0,
@@ -317,7 +321,7 @@ export function validateLedger(data: Finance) {
       ),
     );
     requireValid(progress(draft.payments, e.total).remaining >= 0);
-    const preview = expensePreview(draft, feeValues.get(e.id));
+    const preview = expensePreview(draft, feeValues.get(e.id), statementFor(draft));
     requireValid(preview.total.gross === e.total);
     requireValid(
       e.confirmed

@@ -21,6 +21,9 @@ import {
   taxFacts,
   evidence,
   receiptOptional,
+  exemptFee,
+  feeCategory,
+  feeStatementIndex,
   newItem,
   type Expense,
   type Item,
@@ -113,7 +116,19 @@ export function ExpenseEditor({
   const [startingDraft] = useState(() => {
     const e = initial.expense;
     const day = e.vatDate ? null : suggestedExpenseVatDate(e);
-    return day ? { ...initial, expense: { ...e, vatDate: day } } : initial;
+    // Older unreviewed fees can still have no VAT choice. Suggest the same
+    // treatment as a new fee without changing any saved VAT decision.
+    const suggestFee = e.items.some((i) => feeCategory(i.category) && i.vat === "pending");
+    if (!day && !suggestFee) return initial;
+    return {
+      ...initial,
+      expense: {
+        ...e,
+        vatDate: day ?? e.vatDate,
+        items: e.items.map((i) => feeCategory(i.category) && i.vat === "pending"
+          ? { ...i, vat: "exempt" as const } : i),
+      },
+    };
   });
   const [d, change] = useState(startingDraft);
   const manualPeriod = useRef(false);
@@ -130,7 +145,11 @@ export function ExpenseEditor({
   const [checking, setChecking] = useState(false);
   const e = d.expense,
     b = data.ledger;
-  const uploadLabel = receiptOptional(e) ? "Add invoice or receipt (optional)" : "Add invoice or receipt";
+  const statementFor = useMemo(() => feeStatementIndex(data), [data]);
+  const statement = statementFor(d);
+  const statementChoice = exemptFee(e) && !statement && !e.external && !e.documents.length && !files.length;
+  const uploadLabel = receiptOptional(e, statement) || statementChoice
+    ? "Add invoice or receipt (optional)" : "Add invoice or receipt";
   const fee = d.payments.some((p) => p.method === "conversion");
   const [dragging, setDragging] = useState(false);
   const feeValue = useMemo(
@@ -185,6 +204,7 @@ export function ExpenseEditor({
       },
     },
     feeValue,
+    statement,
   );
   const needsDates = preview.vatDates.length > 0;
   const suggestedDay = needsDates ? suggestedExpenseVatDate(e) : null;
@@ -231,6 +251,9 @@ export function ExpenseEditor({
   useUnsavedChanges(dirty && !actions.busy, t("Discard unsaved changes?"));
   function patch(p: Partial<Expense>, updatedAssets?: Asset[]) {
     const expense = { ...e, ...p };
+    if (expense.feeStatementKept && (!exemptFee(expense) ||
+        expense.supplier !== e.supplier || expense.date !== e.date || expense.total !== e.total))
+      delete expense.feeStatementKept;
     if (
       p.date !== undefined &&
       needsDates &&
@@ -248,6 +271,7 @@ export function ExpenseEditor({
             "notes",
             "documents",
             "external",
+            "feeStatementKept",
             "reference",
             "invoiceChecked",
           ].includes(k),
@@ -353,6 +377,7 @@ export function ExpenseEditor({
       ...e,
       currency,
       total,
+      feeStatementKept: undefined,
       items: e.items.map((i) => ({ ...i, amount: total, inclusive: true })),
       valuations: [],
       invoiceChecked: false,
@@ -495,7 +520,7 @@ export function ExpenseEditor({
     const target =
       form?.querySelector<HTMLElement>(
         section === "receipt"
-          ? "input[type=file]"
+          ? ".fee-statement-choice, input[type=file]"
           : section === "payment"
             ? ".expense-payments summary, .matched-payment .expense-link"
             : ".expense-checks button",
@@ -504,6 +529,8 @@ export function ExpenseEditor({
   }, [formId, section]);
   function check(reason: (typeof preview.reasons)[number]) {
     switch (reason) {
+      case "Confirm that you kept the fee statement or add evidence.":
+        return ".fee-statement-choice, input[type=file]";
       case "Missing evidence":
         return "input[type=file]";
       case "Check the supplier and item total.":
@@ -757,6 +784,7 @@ export function ExpenseEditor({
               {e.items.map((item, k) => {
                 const v = preview.items[k];
                 const homeRent = item.category === "homeRent";
+                const noVatFee = feeCategory(item.category) && item.vat === "exempt";
                 const inclusive = homeRent || (basis[item.id] ?? item.inclusive);
                 const a = d.assets.find((x) => x.itemId === item.id);
                 const options = assetOptions(item, e);
@@ -828,7 +856,7 @@ export function ExpenseEditor({
                         <p>{t("No VAT charged")}</p>
                       ) : (
                         <>
-                          <label>
+                          {!noVatFee && <label>
                             {t("Amount basis")}
                             <select
                               value={inclusive ? "gross" : "net"}
@@ -842,8 +870,9 @@ export function ExpenseEditor({
                               <option value="gross">{t("Gross")}</option>
                               <option value="net">{t("Net")}</option>
                             </select>
-                          </label>
+                          </label>}
                           <PurchaseVat
+                            key={item.category}
                             item={item}
                             set={(vat) => edit(item, { vat })}
                           />
@@ -917,7 +946,7 @@ export function ExpenseEditor({
                         {t("Professional amount")} {m(v.business)} · {t("Private amount")} {m(v.private)}
                       </small>
                     )}
-                    {!homeRent && !!v.gross && item.vat !== "pending" && (
+                    {!homeRent && !noVatFee && !!v.gross && item.vat !== "pending" && (
                       <small className="item-breakdown">
                         {t("Net")} {m(v.net)} · {t("VAT")} {m(v.vat)}
                         {(!inclusive || split) &&
@@ -1067,6 +1096,27 @@ export function ExpenseEditor({
               )}
             </section>
             <section className="finance-stack purchase-proof">
+              {statement && (
+                <div className="finance-info fee-statement">
+                  <strong>{t("Linked bank statement")} · {statement.account}</strong>
+                  <span>{formatDay(statement.date)} · {statement.externalId || statement.description}</span>
+                  <small>{t("Keep the original statement showing this fee. No separate upload is needed.")}</small>
+                </div>
+              )}
+              {statementChoice && (
+                <div className="review-check">
+                  <label className="inline-check">
+                    <input type="checkbox" className="fee-statement-choice"
+                      checked={!!e.feeStatementKept}
+                      aria-describedby={formId + "-statement"}
+                      onChange={(ev) => patch({ feeStatementKept: ev.target.checked ? true : undefined })} />
+                    {t("I’ve kept a statement showing this fee")}
+                  </label>
+                  <small id={formId + "-statement"}>
+                    {t("It must show the fee amount and currency. You can also upload evidence below.")}
+                  </small>
+                </div>
+              )}
               {e.documents.map((id) => (
                 <ReceiptFile
                   key={id}
@@ -1123,7 +1173,7 @@ export function ExpenseEditor({
                 <details className="receipt-options">
                   <summary>
                     {t("Receipt options")}
-                    {e.external ? " · " + t(evidence(e)) : ""}
+                    {e.external ? " · " + t(evidence(e, statement)) : ""}
                     {e.reference && " · " + e.reference}
                   </summary>
                   <div className="finance-stack">

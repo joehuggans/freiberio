@@ -11,7 +11,6 @@ import {
   profileSectionSchemas,
 } from "../billing-validation";
 import { finance } from "../ledger-validation";
-import { bankBalances } from "../ledger";
 import { summary as taxSummary } from "../accounting";
 import { summarizeWork } from "../dashboard";
 import { type CurrencyCode } from "../billing";
@@ -91,12 +90,10 @@ function dashboard(
     ),
   );
   const books = finance(data);
-  const allocated = bankBalances(books.ledger);
+  const { toClassify, pending } = taxSummary(books, "");
   return {
-    bankToClassify: books.rows.filter((row) =>
-      (allocated.get(row.id) ?? 0) < Math.abs(row.amountMinor),
-    ).length,
-    taxToReview: taxSummary(books, "").pending.length,
+    bankToClassify: toClassify.length,
+    taxToReview: pending.length,
     month: summary(month),
     year: summary(start),
     readyToInvoice: {

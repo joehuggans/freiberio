@@ -419,6 +419,19 @@ async function main() {
       const category = page.getByRole("textbox", {
         name: t("Search all categories"),
       });
+      await categoryTrigger().click();
+      await category.fill(t("Bank fees"));
+      await category.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      const feeVat = page.getByRole("combobox", { name: t("VAT treatment"), exact: true });
+      assert.equal(await feeVat.inputValue(), "exempt");
+      await page.locator(".fee-statement").waitFor();
+      assert.equal(await page.locator(".fee-statement-choice").count(), 0);
+      await feeVat.selectOption("standard");
+      assert.equal(await page.locator(".fee-statement").count(), 0);
+      await feeVat.selectOption("exempt");
+      await page.locator(".fee-statement").waitFor();
+      await fits();
       await page.locator(".receipt-options summary").click();
       await page.getByLabel(t("Document reference")).fill("Test-001");
       await categoryTrigger().click();
@@ -487,37 +500,31 @@ async function main() {
       assert.equal(saved.ledger?.expenses[0].confirmed, true);
       assert.equal(saved.ledger?.expenses[0].items[0].category, "software");
       assert.equal(saved.ledger?.matches[0].amount, 11900);
-      await notice
-        .getByText(t("1 item requires tax review"), { exact: false })
-        .waitFor();
-      assert.equal(await invoiceNote.count(), 0);
-      assert.equal(
-        await page.locator(".tax-field,.tax-card,.bank-tax").count(),
-        0,
-      );
-      await notice.click();
-      await page.waitForURL(origin + "/taxes/review");
+      await invoiceNote.waitFor();
+      assert.equal(await notice.count(), 0);
+      assert.equal(await page.locator(".tax-field,.tax-card,.bank-tax").count(), 0);
+      await routeTo("/");
+      const home = page.locator(".home-tasks");
+      await home.getByText(t("Classify 1 bank transaction")).waitFor();
+      assert.equal(await home.locator('a[href="/taxes/review"]').count(), 0);
+      await home.getByText(t("Classify 1 bank transaction")).click();
+      await page.locator(".bank-row").filter({ hasText: "Studio" }).waitFor();
+      assert.equal(await page.locator(".bank-row").count(), 1);
+      await routeTo("/taxes");
       const review = page.locator("#review");
-      await review.locator("button").filter({ hasText: "Studio" }).waitFor();
-      assert.ok(
-        await review.evaluate(
-          (el) => el.getBoundingClientRect().top < window.innerHeight,
-        ),
-      );
-      await review.locator("button").filter({ hasText: "Studio" }).click();
-      await page
-        .getByRole("dialog", { name: t("Classify transaction") })
-        .waitFor();
-      await button(t("Cancel")).click();
-      await page.locator("dialog.drawer").waitFor({ state: "detached" });
       const year = page.getByRole("combobox", {
         name: t("Tax year"),
         exact: true,
       });
       const period = page.getByLabel(t("VAT period"), { exact: true });
-      assert.equal(await year.inputValue(), "all");
       const taxTab = (name: "Overview" | "Tax review") =>
         page.locator(".workspace-tabs").getByRole("link", { name: t(name), exact: true });
+      const outstanding = page.locator(".tax-outstanding");
+      await outstanding.getByText(t("Classify 1 bank transaction")).waitFor();
+      assert.equal(await outstanding.locator('a[href^="/taxes/review"]').count(), 0);
+      await taxTab("Tax review").click();
+      await review.getByText(t("No saved records are waiting for tax review.")).waitFor();
+      assert.equal(await review.locator(".tax-review-row").count(), 0);
       await taxTab("Overview").click();
       await period.waitFor();
       assert.equal(await year.inputValue(), "2026");
@@ -639,9 +646,8 @@ async function main() {
         await page.screenshot({
           path: "/tmp/freiberio-expenses-" + locale + ".png",
         });
-      await notice.click();
-      await review.locator("button").filter({ hasText: "Studio" }).waitFor();
-      await routeTo("/expenses");
+      await invoiceNote.waitFor();
+      assert.equal(await notice.count(), 0);
       await page.locator(".expense-counts").waitFor();
       await button(t("New expense")).click();
       await button(t("Add item")).click();
@@ -1093,9 +1099,12 @@ async function main() {
         await modal
           .getByRole("button", { name: t("Review fee") })
           .click();
-        await vat.selectOption("zero");
-        await selectField(t("Reason for no VAT")).selectOption("exempt");
-        await external("FX-" + unit);
+        assert.equal(await vat.inputValue(), "exempt");
+        const kept = modal.getByLabel(t("I’ve kept a statement showing this fee"));
+        await kept.waitFor();
+        assert.equal(await kept.isChecked(), false);
+        await kept.check();
+        await fits();
         await save(t("Complete tax review"));
         await bankRow(desc).locator(".bank-party").click();
         await bankRow(desc)
@@ -1108,13 +1117,28 @@ async function main() {
       assert.equal(result.fields.find((f) => f.field === 45)?.amount, 250000);
       assert.equal(result.fields.find((f) => f.field === 183)?.amount, 1160);
       assert.deepEqual((await snapshot()).invoices, backup.invoices);
-      await routeTo("/taxes");
+      await routeTo("/");
+      const n = result.toClassify.length;
+      const m = result.pending.length;
+      assert.ok(n > 0 && m > 0);
+      await home.getByText(t(n === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count: n })).waitFor();
+      await home.getByText(t(m === 1 ? "Review 1 record for tax" : "Review {count} records for tax", { count: m })).click();
+      await review.waitFor();
+      assert.equal(await year.inputValue(), "all");
+      assert.equal(await review.locator(".tax-review-row").count(), m);
+      await taxTab("Overview").click();
+      await outstanding.locator('a[href^="/taxes/review"]').waitFor();
       await year.selectOption("2025");
       await page.locator(".tax-card").first().waitFor({ state: "detached" });
+      await outstanding.locator('a[href="/bank?category=unfinished&year=2025"]').click();
+      await page.locator(".bank-row").filter({ hasText: "Prior year" }).waitFor();
+      assert.equal(await page.locator(".bank-row").count(), 1);
+      await routeTo("/taxes");
+      await year.selectOption("2025");
       await taxTab("Tax review").click();
-      await review.getByText("Prior year").waitFor();
+      await review.waitFor();
       assert.equal(await year.inputValue(), "2025");
-      assert.equal(await review.locator(".tax-review-row").count(), 1);
+      assert.equal(await review.locator(".tax-review-row").count(), 0);
       await year.selectOption("2026");
       await taxTab("Overview").click();
       await period.selectOption("Q4");
