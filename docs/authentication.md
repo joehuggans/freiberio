@@ -8,7 +8,7 @@ Enter your verified email address and account password, or choose **Sign in with
 
 After sign-in, the existing encryption gate asks for this device's data unlock passphrase or the encryption recovery key/file. A data unlock passphrase works only where its wrapped key is already stored. On another device, import the encryption recovery key and optionally remember it under a new data unlock passphrase. Passkey synchronization by a password manager does not synchronize Freiberio's wrapped encryption keys.
 
-Passkeys are bound to the hostname in `BETTER_AUTH_URL`; the expected WebAuthn origin is configured explicitly from that URL. A passkey registered on `freiberio.ddev.site` is not a production-domain credential. Browser/authenticator support is required. This is not a claim of post-quantum passkey authentication; the existing AES-256 business-data encryption is unchanged.
+Passkeys are bound to the hostname in `BETTER_AUTH_URL`. The expected WebAuthn origin is configured explicitly from that URL. A passkey registered on `freiberio.ddev.site` cannot be used on the production domain. Browser and authenticator support are required.
 
 ## Account passwords
 
@@ -87,7 +87,7 @@ Better Auth limits requests per IP in process memory. Verify which proxy supplie
 - `src/components/sign-in.tsx`, `src/components/account-access.tsx`, `/account`: sign-in and account management. The account page is available while the vault is locked and contains no business data.
 - `Passkey` is an additive table; encryption payloads are untouched. Credential IDs are stored up to 768 base64url characters with a unique index and exact case-sensitive verification in application code. Unsupported longer IDs fail explicitly; no truncation occurs. Passkey counters use MySQL unsigned 32-bit integers.
 
-Run the usual DDEV unit, integration, type and build checks. The extra browser suite runs **on the host** with the existing DDEV app and installed Brave:
+See [testing](testing.md#checks-without-a-database) for registration policy and bilingual form checks without a database. The commands below run on the host with the existing local DDEV site. The browser suite requires Brave or another installed Chromium executable.
 
 ```sh
 npm run test:passkeys

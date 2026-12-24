@@ -22,6 +22,16 @@ When documents exist, the snapshot and a map of base64url objects are wrapped in
 
 Restoration checks all original sizes, types and digests before replacing anything. The browser uploads new encrypted objects under fresh random storage IDs and the destination key, preserving the logical document IDs. The revision-checked save commits those files and archives the previous inventory together. A database-only infrastructure backup is incomplete. Include the private receipt volume in a coordinated restore and keep independent user exports.
 
+## Infrastructure recovery drill
+
+**Planned release check.** A user's portable export and a server recovery exercise cover different failures. Test with disposable accounts and fictional data only.
+
+1. Prepare two isolated accounts, issued and adjusted invoices, a partially paid invoice, confirmed expenses, pending reviews and linked and unlinked receipt originals. Record the expected revisions, invoice sequence, document inventory and worksheet totals in the test environment.
+2. Take a coordinated recovery point for MySQL and private object storage. Keep an independent encrypted copy. Rehearse a failed upgrade and a restore to a fresh isolated server with outgoing mail disabled or captured locally.
+3. Verify account boundaries, authentication state and revisions before opening the restored workspaces. Check for stale sessions, pending links and missing or extra objects. Never copy real account credentials into a test installation.
+4. Sign in with each fictional account, unlock in the browser and verify the saved relationships, original file bytes, invoice numbers, history and tax results. Check that the other account cannot access these records. Repeat with a missing file and a mismatched recovery point. Do not accept an incomplete restoration.
+5. Record elapsed recovery time, the latest recoverable change and discrepancies against the agreed limits. Retain only sanitised evidence. A successful export download alone cannot establish recoverability.
+
 ## Restore while unlocked
 
 1. Download a fresh encrypted or unencrypted backup of the current workspace and verify that it was saved.

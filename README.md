@@ -3,9 +3,19 @@
 > [!WARNING]
 > **Not ready for use.** Freiberio is in early development. Use fictional data only. Do not use it for real business records, invoicing, tax filings or production deployment. Features and data formats may change.
 
-Freiberio is a free, open-source workspace exclusively for **Freiberufler in Germany** who calculate profit using the **Einnahmenüberschussrechnung (EÜR)**. The term refers to professional activities under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Commercial activities (Gewerbe) and corporations are outside the supported scope. Registration asks you to confirm this yourself. Freiberio cannot determine your tax classification.
+Freiberio is a free, open-source accounting, invoicing and time-tracking application designed specifically for **Freiberufler in Germany**.
 
-**Für wen ist Freiberio gedacht?** Ausschließlich für Freiberufler in Deutschland im Sinne von [§ 18 Abs. 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html), die ihren Gewinn per Einnahmenüberschussrechnung (EÜR) ermitteln. Gewerbliche Tätigkeiten und Kapitalgesellschaften sind ausgeschlossen. Bei der Registrierung bestätigst du selbst, wie du Freiberio nutzen möchtest. Freiberio prüft deine steuerliche Einstufung nicht. **Die Anwendung ist noch in Entwicklung. Verwende nur fiktive Daten.** Beachte die [Grenzen der Steuervorschau bei steuerfreien Leistungen](docs/accounting.md#steuerfreie-berufliche-leistungen).
+It supports the **Einnahmenüberschussrechnung (EÜR)**, the simplified method of calculating profit commonly used by Freiberufler.
+
+At registration, you confirm that you use EÜR for a professional activity under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html). Freiberio cannot determine your tax classification. Commercial activities (Gewerbe), corporations and balance sheet accounting (Bilanzierung) are outside the supported scope.
+
+**Deutsch** · Freiberio ist eine kostenlose Open-Source-Anwendung für Buchhaltung, Rechnungsstellung und Zeiterfassung, die speziell für **Freiberufler in Deutschland** entwickelt wurde.
+
+Freiberio unterstützt die **Einnahmenüberschussrechnung (EÜR)**, ein vereinfachtes Verfahren zur Gewinnermittlung, das viele Freiberufler nutzen.
+
+Bei der Registrierung bestätigst du selbst, dass du den Gewinn aus deiner freiberuflichen Tätigkeit im Sinne von [§ 18 Abs. 1 Nr. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) per EÜR ermittelst. Freiberio prüft deine steuerliche Einstufung nicht. Gewerbliche Tätigkeiten, Kapitalgesellschaften und Bilanzierung werden nicht unterstützt.
+
+**Die Anwendung ist noch in Entwicklung. Verwende nur fiktive Daten.** Beachte die [Grenzen der Steuervorschau bei steuerfreien Leistungen](docs/accounting.md#steuerfreie-berufliche-leistungen).
 
 Freiberio connects the hours you track to the invoice you issue and the payment on your bank statement. You can also record expenses, keep receipts and trace a figure in a tax worksheet back to the transactions behind it.
 
@@ -18,18 +28,28 @@ The app works in English and German. You can choose the invoice language indepen
 | Area | Available for testing | Current limits |
 | --- | --- | --- |
 | Time and projects | Track time with a timer or enter it manually. Set hourly rates by business, client or project. Filter reports and export CSV. | Earnings estimates stay separate by currency. |
-| [Invoices](docs/invoicing-roadmap.md#issuing-and-pdf-export) | Turn billable time into a draft, check VAT, issue a numbered invoice and download a PDF. | Only completed services are covered. Issued invoices are read-only. Corrections, cancellations and structured e-invoices are pending. |
-| [Expenses and payments](docs/accounting.md#statement-import-and-payments) | Attach encrypted receipts, import bank CSVs, split debits across expenses and match payments to invoices. | One incoming credit can settle one full invoice. Partial and grouped invoice payments and live bank connections are pending. |
-| [German tax preview](docs/accounting.md#taxes) | Review profit and VAT estimates for selected, confirmed 2026 records. Inspect individual worksheet lines. | [VAT-exempt professional services](docs/accounting.md#vat-exempt-professional-services) are excluded. Freiberio cannot prepare a complete return or submit anything to ELSTER. |
+| [Invoices](docs/invoicing-roadmap.md#issuing-and-pdf-export) | Draft, issue and download numbered PDFs in English or German. Correct a buyer's street address, cancel or prepare a linked replacement. | Completed professional services only. Issued originals stay unchanged. Adjustments need separate tax review. No structured e-invoice output. |
+| [Expenses and payments](docs/accounting.md#statement-import-and-payments) | Attach encrypted receipts, import bank CSVs and split expenses. Allocate plain EUR credits to part of an invoice or several EUR invoices. | Converted or fee-bearing credits require a single full settlement. No live bank connections. |
+| [German tax preview](docs/accounting.md#taxes) | Trace confirmed 2026 records to Anlage EÜR, VAT advance returns (UStVA) and annual VAT (USt 2 A). | Selected cases only. [VAT-exempt professional services](docs/accounting.md#vat-exempt-professional-services) are excluded. There is no filing, submitted-return archive or period locking. |
 
-Before release, the project still needs independent security and invoice review, broader accounting checks, and a tested process for database upgrades, deployment and recovery. See the [release checklist](docs/development.md#remaining-release-work) and [changelog](CHANGELOG.md).
+## Road to release
+
+**2026 is the only year with tax calculations.** You can record transactions for other years and review them separately. [2027 support is planned](docs/accounting.md#preparing-2027). Each year needs its own checked rules, forms and expected results.
+
+1. **Test whole years after every change.** The [regression plan](docs/tax-year-testing.md) follows ten fictional professional practices across a complete year and its boundaries. Compare each VAT period, annual VAT and EÜR with independently calculated amounts. Keep earlier years in the suite. See the [worked 2026 example](docs/tax-year-testing.md#worked-example-for-2026).
+2. **Protect the accounting history.** Preserve submitted figures and show how late entries, corrections and rule changes affect them. Arrange independent tax and invoice review.
+3. **Prove the app is recoverable.** Complete security and privacy checks, rehearse upgrades and restore both the database and receipts. Test the full workflow on desktop and mobile in both languages before a pilot.
+
+The [release plan](docs/development-backlog.md#release-plan) lists the work and how to verify it. The [changelog](CHANGELOG.md) covers changes already available for testing.
+
+**Ausblick.** Die Steuervorschau berechnet derzeit nur ausgewählte Fälle für 2026. Für 2027 prüfen wir die Regeln und Formulare gesondert. Geplant sind Tests mit vollständigen fiktiven Geschäftsjahren nach jeder Änderung. Dabei vergleichen wir die Umsatzsteuer-Voranmeldungen, die Umsatzsteuer-Jahreserklärung und die Anlage EÜR mit unabhängig berechneten Sollwerten. Vor der Freigabe stehen außerdem die Änderungshistorie, die fachliche Prüfung, der Datenschutz und die Wiederherstellung auf einem neuen Server an.
 
 ## How to contribute
 
 - **Found a problem?** [Open an issue](https://github.com/joehuggans/freiberio/issues) with the steps, expected result and actual result. For a display problem, include your language, browser and screen size.
 - **Know English or German?** Review a message in the [translation catalogue](src/lib/messages/de.json). Tell us which screen was confusing and suggest clearer wording. The [translation guide](docs/translations.md) explains how to change it.
-- **Like working with numbers?** Add a small, fictional example to the [invoice](tests/invoices.test.ts), [accounting](tests/accounting.test.ts) or [bank import](tests/bank.test.ts) tests. Show how you calculated the expected result so someone else can check it.
-- **Interested in a larger change?** Discuss the workflow in an issue first. The [invoicing roadmap](docs/invoicing-roadmap.md) and [development backlog](docs/development-backlog.md) describe open work.
+- **Like working with numbers?** Check a [fictional year](docs/tax-year-testing.md#profiles-to-cover) or add a focused [accounting](tests/accounting.test.ts) or [bank import](tests/bank.test.ts) example. Include the assumptions and independent arithmetic.
+- **Interested in a larger change?** Discuss the workflow in an issue first. Check the [release plan](docs/development-backlog.md#release-plan) and [invoicing roadmap](docs/invoicing-roadmap.md).
 
 Use invented examples in issues, screenshots, fixtures and pull requests. Keep real records, credentials, recovery keys and backups private. Please report security vulnerabilities privately.
 
@@ -45,7 +65,7 @@ npm run version:check
 npm test
 ```
 
-For a first look at the code, compare the fictional [first statement](tests/fixtures/overlap-first.csv) with the [next statement](tests/fixtures/overlap-next.csv). A taxi ride and a stationery purchase cost the same amount on the same day. The importer needs to recognise the repeated purchase without losing the taxi ride. Run just the bank tests with `node --import tsx --test tests/bank.test.ts`.
+The current suite includes [2026 reference calculations](tests/tax-history.test.ts) and focused checks of imports, invoices, payments and backups. The [full-year simulations](docs/tax-year-testing.md#run-after-every-change) are planned. For additional local and browser checks, see [testing](docs/testing.md).
 
 ## Run the app locally
 
@@ -59,7 +79,7 @@ ddev restart
 ddev mailpit
 ```
 
-1. Open [the local sign-in page](https://freiberio.ddev.site/signin) and register with a fictional address such as `alex@example.test`.
+1. Open [the local sign-in page](https://freiberio.ddev.site/signin), use a fictional address such as `alex@example.test` and confirm the intended Freiberufler and EÜR use for the test account.
 2. Follow the verification link in Mailpit. Set a password or add a passkey. Registration closes after the first account by default.
 3. Open the workspace, download the recovery key and verify it. Try importing the [fictional EUR statement](tests/fixtures/expenses-eur.csv) on the Bank page.
 
