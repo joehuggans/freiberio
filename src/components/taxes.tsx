@@ -28,7 +28,8 @@ import {
   transactionReviewItems,
   type TaxFields,
 } from "@/lib/tax-overview";
-import { fieldDescription, rules2026 } from "@/lib/rules-2026";
+import { reportingRules, rulesForYear } from "@/lib/tax-rules";
+import { taxSettingsOn } from "@/lib/profile-history";
 import { berlinDay } from "@/lib/invoice-number";
 import { bankClassificationPath, profilePaths, taxReviewPath, taxViewPath } from "@/lib/routes";
 import type { Finance } from "@/lib/ledger";
@@ -142,21 +143,21 @@ const forms = {
     Icon: ChartNoAxesCombined,
     prepare: "Prepare EÜR",
     name: "Anlage EÜR",
-    help: "help_euer_ufa_77_2026",
+    help: reportingRules.help.EÜR,
   },
   UStVA: {
     title: "VAT returns",
     Icon: CalendarDays,
     prepare: "Prepare VAT return",
     name: "UStVA",
-    help: "help_ustva_2026",
+    help: reportingRules.help.UStVA,
   },
   "USt 2 A": {
     title: "Annual VAT return",
     Icon: CalendarRange,
     prepare: "Prepare annual VAT return",
     name: "USt 2 A",
-    help: "help_ust_ufa_50_2026",
+    help: reportingRules.help["USt 2 A"],
   },
 } as const;
 
@@ -169,7 +170,7 @@ function TaxCard({
   selector,
   children,
 }: {
-  frequency: Finance["vatFrequency"];
+  frequency: Finance["vatFrequency"] | ((day: string) => Finance["vatFrequency"]);
   form: Field["form"];
   fields: TaxFields;
   open: OpenRecord;
@@ -234,7 +235,7 @@ function TaxCard({
               <details className="tax-field" key={f.field}>
                 <summary>
                   <span>
-                    {t(fieldDescription(f))}
+                    {t(reportingRules.fieldDescription(f))}
                     <small>
                       {name} · {t("Line {line}", { line: f.line })} ·{" "}
                       <span>{t("Kz {field}", { field: f.field })}</span>
@@ -252,7 +253,7 @@ function TaxCard({
                       {c.label} {c.difference && t("Exchange difference")}
                     </span>
                     <span>
-                      {form === "EÜR" ? formatDay(c.date) : formatVatPeriod(c.date, frequency, dateLocale)}
+                      {form === "EÜR" ? formatDay(c.date) : formatVatPeriod(c.date, typeof frequency === "function" ? frequency(c.date) : frequency, dateLocale)}
                       {" · "}{formatRate(c.amount, "EUR")}
                     </span>
                     <ArrowRight size={15} aria-hidden />
@@ -311,7 +312,7 @@ function Period({
       <optgroup label={t("Monthly")}>
         {Array.from({ length: 12 }, (_, i) => (
           <option key={i} value={String(i + 1).padStart(2, "0")}>
-            {new Date(rules2026.year, i, 1).toLocaleDateString(dateLocale, {
+            {new Date(reportingRules.year, i, 1).toLocaleDateString(dateLocale, {
               month: "long",
             })}
           </option>
@@ -630,18 +631,20 @@ export function Taxes({
     );
   }
   const today = berlinDay();
-  const month = today.startsWith(String(rules2026.year)) ? today.slice(5, 7) : "12";
+  const requestedYear = params.get("year");
+  const year = requestedYear && /^\d{4}$/.test(requestedYear) ? Number(requestedYear) : reportingRules.year;
+  const reference = today.startsWith(year + "-") ? today : year + "-12-31";
+  const month = reference.slice(5, 7);
+  const { vatStatus, vatFrequency } = taxSettingsOn(data, reference);
   const requestedPeriod = params.get("period") ?? "";
   const period = /^(?:0[1-9]|1[0-2]|Q[1-4])$/.test(requestedPeriod)
     ? requestedPeriod
-    : data.vatFrequency === "MONTHLY" ? month : "Q" + Math.ceil(+month / 3);
-  const report = useMemo(() => taxOverview(data, period), [data, period]);
+    : vatFrequency === "MONTHLY" ? month : "Q" + Math.ceil(+month / 3);
+  const report = useMemo(() => taxOverview(data, period, year), [data, period, year]);
   const { income, annual, pending, unmatchedSales, invoiceHref } = report;
-  const requestedYear = params.get("year");
-  const year = requestedYear && /^\d{4}$/.test(requestedYear) ? Number(requestedYear) : rules2026.year;
   const years = report.years.includes(year) ? report.years : [...report.years, year].sort((a, b) => b - a);
   const allYears = review && (!requestedYear || params.get("scope") === "all");
-  const supported = year === rules2026.year;
+  const supported = !!rulesForYear(year);
   const relevant = useMemo(() => pending.filter((item) => item.years.includes(year)), [pending, year]);
   const bankCount = report.toClassify.filter((row) => row.date.slice(0, 4) === String(year)).length;
   const transactionId = review && fragment.startsWith("transaction-")
@@ -787,7 +790,7 @@ export function Taxes({
                 <div>
                   {t(
                     "Calculations are only available for {year}. Review records for other years separately.",
-                    { year: rules2026.year },
+                    { year: reportingRules.year },
                   )}
                   {outstandingTasks}
                 </div>
@@ -812,7 +815,7 @@ export function Taxes({
                       </div>
                     </div>
                   )}
-                  {data.status === "NOT_SET" && (
+                  {vatStatus === "NOT_SET" && (
                     <p>
                       <WorkspaceLink href={profilePaths.tax}>
                         {t("Set your VAT status in your business profile.")}
@@ -820,7 +823,7 @@ export function Taxes({
                     </p>
                   )}
                 </div>
-                <TaxCard frequency={data.vatFrequency} form="EÜR" fields={income.fields} open={open}>
+                <TaxCard frequency={vatFrequency} form="EÜR" fields={income.fields} open={open}>
                   <dl className="tax-figures">
                     <Figure
                       label={"Business profit"}
@@ -862,7 +865,7 @@ export function Taxes({
                 )}
                 {annual && (
                   <TaxCard
-                    frequency={data.vatFrequency}
+                    frequency={(day) => taxSettingsOn(data, day).vatFrequency}
                     form="USt 2 A"
                     fields={annual.fields}
                     vat={annual.totals}

@@ -19,7 +19,7 @@ import { exitDrawer, type DrawerRef } from "./dialog";
 import { useNavigationGuard, useUnsavedChanges } from "./navigation";
 import type { Message } from "@/lib/i18n";
 import { undoConflict, type BankSaveResult } from "@/lib/ledger";
-import { fieldDescription } from "@/lib/rules-2026";
+import { reportingRules } from "@/lib/tax-rules";
 import type { Field } from "@/lib/accounting";
 
 // Keep a readable preview before confirmation, without repeating the same
@@ -35,7 +35,7 @@ export function PostingEstimate({ entries, frequency }: { entries: Field[]; freq
         .map((p, index) => (
           <div className="finance-total" key={index}>
             <span>
-              {t(p.difference ? "Exchange difference" : fieldDescription(p))} ·{" "}
+              {t(p.difference ? "Exchange difference" : reportingRules.fieldDescription(p))} ·{" "}
               {p.form === "UStVA" ? formatVatPeriod(p.date, frequency, dateLocale) : formatDay(p.date)}
             </span>
             <strong>{formatRate(p.amount, "EUR")}</strong>

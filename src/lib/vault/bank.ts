@@ -48,12 +48,19 @@ import {
   conversionFees,
   currentConfirmation,
 } from "../accounting";
-import { rules2026 } from "../rules-2026";
+import { rulesForDate } from "../tax-rules";
+import { taxSettingsOn } from "../profile-history";
 import {
   parseWorkspaceBackup,
   type WorkspaceBackup,
 } from "../workspace-backup";
 import { invalid } from "./workspace";
+
+function confirmationRule(date: string) {
+  const rules = rulesForDate(date);
+  if (!rules) invalid("No verified rules for this tax year.");
+  return rules.id;
+}
 
 const revision = z.int().nonnegative(),
   id = z.uuid();
@@ -268,10 +275,12 @@ function deleteExpense(b: Ledger, draft: Draft) {
 }
 
 function confirm(d: Draft, feeValue: number | undefined, statement?: BankTransaction) {
-  const reason = expensePreview(d, feeValue, statement).reasons[0];
+  const preview = expensePreview(d, feeValue, statement);
+  const reason = preview.reasons[0];
   if (reason) invalid(reason);
   d.expense.confirmed = true;
-  d.expense.rule = rules2026.id;
+  // The preview has checked all dates, including cross-year rent.
+  d.expense.rule = preview.revision;
 }
 // A single inverse belongs to the exact validated snapshot installed after a
 // successful save. Never accept ledger data from an Undo button or carry a
@@ -543,8 +552,16 @@ function applyChange(
     if (req.entry && req.entry.bankId !== req.bankId)
       invalid("Invalid request.");
     const old = b.classifications.find((c) => c.bankId === req.bankId);
-    if (old?.confirmed && req.entry && sameClassification(old, req.entry))
-      req.entry.confirmed = true;
+    const row = rows.find((r) => r.id === req.bankId);
+    if (req.entry) {
+      if (!row) invalid("Invalid request.");
+      if (old?.confirmed && sameClassification(old, req.entry)) {
+        req.entry.confirmed = true;
+        req.entry.rule = old.rule;
+      } else {
+        req.entry.rule = req.entry.confirmed ? confirmationRule(row.date) : null;
+      }
+    }
     if (old) archive(b, req.bankId, req.action, old);
     b.classifications = b.classifications.filter(
       (c) => c.bankId !== req.bankId,
@@ -559,7 +576,6 @@ function applyChange(
         fee.rule = null;
       }
     }
-    const row = rows.find((r) => r.id === req.bankId);
     const partial =
       row && (bankBalances(b).get(row.id) ?? 0) < -row.amountMinor;
     return {
@@ -696,14 +712,15 @@ function applyChange(
     }
     e.confirmed = false;
     e.rule = null;
-    if (
-      req.confirm === "confirm" ||
-      (old &&
-        currentConfirmation(old) &&
-        taxFacts(old) === taxFacts(req) &&
-        !expensePreview(req, feeValue, statement).reasons.length)
-    )
-      confirm(req, feeValue, statement);
+    if (req.confirm === "confirm") confirm(req, feeValue, statement);
+    else if (
+      old && currentConfirmation(old) && taxFacts(old) === taxFacts(req) &&
+      !expensePreview(req, feeValue, statement).reasons.length
+    ) {
+      // Editing a note or an evidence link is not a new tax decision.
+      e.confirmed = true;
+      e.rule = old.expense.rule;
+    }
     if (e.confirmed)
       archive(b, e.id, "confirmed", {
         expense: e,
@@ -884,7 +901,7 @@ function applyChange(
         },
       ],
     });
-    const feeExpense = recordFee(b, f.status, req.conversionDate, req, row.account, invoice.number);
+    const feeExpense = recordFee(b, taxSettingsOn(f, req.conversionDate).vatStatus, req.conversionDate, req, row.account, invoice.number);
     b.conversions.push({
       id: conversionId,
       ...(external ? { external } : {}),
@@ -935,12 +952,13 @@ function applyChange(
       const invoice = f.invoices.find((i) => i.id === target)!;
       Object.assign(c, req.correction);
       match.rate = c.rate;
-      c.feeExpense = recordFee(b, f.status, c.date, c, row.account, invoice.number);
+      c.feeExpense = recordFee(b, taxSettingsOn(f, c.date).vatStatus, c.date, c, row.account, invoice.number);
     }
     if (req.oneOff) c.oneOff = true;
     else delete c.oneOff;
     c.vatDate = req.vatDate;
     c.confirmed = req.confirmed;
+    c.rule = req.confirmed ? confirmationRule(p.date) : null;
     // A prior review cannot authorise changed dates or valuations.
     if (req.fxReviewed !== undefined || c.fxReviewed !== undefined)
       c.fxReviewed = req.confirmed && req.fxReviewed === true;
@@ -981,7 +999,10 @@ function applyChange(
         .map((a) => a.paymentId),
     );
     for (const sale of b.conversions)
-      if (later.has(sale.paymentId)) sale.confirmed = false;
+      if (later.has(sale.paymentId)) {
+        sale.confirmed = false;
+        sale.rule = null;
+      }
     detach(b, new Set([c.paymentId, ...(d?.payments.map((p) => p.id) ?? [])]));
     b.expenses = b.expenses.filter((e) => e.id !== c.feeExpense);
     b.conversions = b.conversions.filter((x) => x.id !== c.id);

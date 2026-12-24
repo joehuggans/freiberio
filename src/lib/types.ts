@@ -68,6 +68,7 @@ export type Data = ReviewCounts & {
   weekSeconds: number;
 };
 export type BusinessProfile = {
+  history?: import("./profile-history").ProfileHistory;
   numbering?: import("./invoice-number").Numbering;
   logo?: string;
   legalName: string;

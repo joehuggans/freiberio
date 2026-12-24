@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { profileOn } from "./profile-history";
 import { emptyBusinessProfile } from "./billing-validation";
 import { currencyCodes, countryCodes } from "./billing";
 import { translator, type Message } from "./i18n";
@@ -237,6 +238,7 @@ export function prepareDocument(
   if (!s) throw new Error("Complete your business profile before issuing.");
   if (!draft && !reviewSchema.safeParse(review).success)
     throw new Error("Enter the service period and due date.");
+  s = profileOn(s, review.date || berlinDay());
   const t = translator(review.language);
   const numbering = s.numbering ?? defaultNumbering;
   if (!draft && numbering.next >= 1_000_000_000)

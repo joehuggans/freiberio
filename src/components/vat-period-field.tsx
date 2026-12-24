@@ -1,15 +1,16 @@
 "use client";
+import { taxSettingsOn } from "@/lib/profile-history";
 
 import { useId } from "react";
-import type { VatFrequency } from "@/lib/billing";
-import { formatVatPeriod, periodDate, vatPeriod } from "@/lib/vat-period";
+import type { Finance } from "@/lib/ledger";
+import { formatVatPeriod, vatPeriod, vatPeriodOptions } from "@/lib/vat-period";
 import { useLanguage } from "./language-provider";
 import { TermHelp } from "./term-help";
 
 export function VatPeriodField({
-  frequency, value, original, suggestion, reference, source, payment, showMonth, disabled, onChange,
+  settings, value, original, suggestion, reference, source, payment, showMonth, disabled, onChange,
 }: {
-  frequency: VatFrequency;
+  settings: Finance;
   value: string | null;
   original: string | null;
   suggestion: string | null;
@@ -22,21 +23,13 @@ export function VatPeriodField({
 }) {
   const id = useId();
   const { t, dateLocale } = useLanguage();
-  const key = (day: string) => vatPeriod(day, frequency);
-  const label = (day: string) => formatVatPeriod(day, frequency, dateLocale);
+  const frequencyOn = (day: string) => taxSettingsOn(settings, day).vatFrequency;
+  const frequency = frequencyOn(value || suggestion || reference);
+  const key = (day: string) => vatPeriod(day, frequencyOn(day));
+  const label = (day: string) => formatVatPeriod(day, frequencyOn(day), dateLocale);
   const month = (day: string) => formatVatPeriod(day, "MONTHLY", dateLocale);
-  const years = new Set<number>();
-  for (const day of [reference, value, original, suggestion, payment]) {
-    if (!day) continue;
-    const year = Number(day.slice(0, 4));
-    for (const y of [year - 1, year, year + 1]) if (y > 0 && y <= 9999) years.add(y);
-  }
   const step = frequency === "YEARLY" ? 12 : frequency === "QUARTERLY" ? 3 : 1;
-  const options = Array.from(years).sort((a, b) => a - b).flatMap((year) =>
-    Array.from({ length: 12 / step }, (_, i) =>
-      String(year).padStart(4, "0") + "-" + String(1 + i * step).padStart(2, "0") + "-01",
-    ),
-  );
+  const options = vatPeriodOptions(settings, reference, value, [original, suggestion, payment]);
   const samePeriod = suggestion && value && key(suggestion) === key(value);
   // A quarter or year can contain two different valuation months.
   const differentMonth = samePeriod && source !== "bank" &&
@@ -56,12 +49,10 @@ export function VatPeriodField({
         disabled={disabled}
         value={value ? key(value) : ""}
         aria-describedby={id + "-hint"}
-        onChange={(event) => onChange(periodDate(
-          event.target.value, frequency, [original, suggestion, payment],
-        ))}
+        onChange={(event) => onChange(options.get(event.target.value)!)}
       >
         {!value && <option value="" disabled>{t("Select…")}</option>}
-        {options.map((day) => <option key={day} value={key(day)}>{label(day)}</option>)}
+        {[...options.values()].map((day) => <option key={day} value={key(day)}>{label(day)}</option>)}
       </select>
       <small id={id + "-hint"}>
         {frequency === "NOT_SET" && <span>{t("Showing months until you set your VAT frequency in Business profile.")}</span>}

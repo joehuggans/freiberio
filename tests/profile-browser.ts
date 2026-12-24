@@ -85,7 +85,15 @@ export async function checkProfileTabs(
   const before = await savedProfile();
   await saveSection("tax");
   const after = await savedProfile();
-  assert.deepEqual(after, { ...before, updatedAt: after.updatedAt, taxNumber: "Sample tax number" });
+  assert.deepEqual(after, {
+    ...before, updatedAt: after.updatedAt, taxNumber: "Sample tax number",
+    ...(after.history && { history: after.history }),
+  });
+  if (after.history?.tax) {
+    assert.equal(after.history.tax[0].values.taxNumber, before.taxNumber);
+    assert.equal(after.history.tax.at(-1)!.values.taxNumber, "Sample tax number");
+    assert.deepEqual(after.history.details, before.history?.details);
+  }
   assert.equal(await tabs.locator(".profile-dirty").count(), 3);
   assert.equal(prompts, 0);
   await page.getByRole("button", { name: t("Lock workspace"), exact: true }).click();

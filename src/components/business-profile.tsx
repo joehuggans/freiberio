@@ -26,7 +26,8 @@ import {
   vatFrequencyOptions,
   type CurrencyCode,
 } from "@/lib/billing";
-import { defaultNumbering } from "@/lib/invoice-number";
+import { hasSettings, profileOn, type DatedSection } from "@/lib/profile-history";
+import { berlinDay, defaultNumbering } from "@/lib/invoice-number";
 import { InvoiceSettings } from "./invoice-settings";
 import { AddressFields } from "./billing-fields";
 import { SelectField } from "./select-field";
@@ -107,6 +108,9 @@ type Feedback = "saving" | "saved" | { error: string; field?: string };
 type SectionFeedback = Partial<Record<ProfileSection, Feedback>>;
 const ProfileContext = createContext<{
   draft: Draft;
+  profile: BusinessProfile;
+  dates: Record<DatedSection, string>;
+  selectDate: (section: DatedSection, date: string) => void;
   dirtySections: ProfileSection[];
   feedback: SectionFeedback;
   currencyChanged: boolean;
@@ -128,6 +132,8 @@ export function BusinessProfileForm({
   const { t, errorText } = useLanguage();
   const pathname = usePathname();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [profile, setProfile] = useState(emptyBusinessProfile);
+  const [dates, setDates] = useState({ tax: "", details: "" });
   const [baseline, setBaseline] = useState(() => toDraft(null));
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState<SectionFeedback>({});
@@ -153,7 +159,13 @@ export function BusinessProfileForm({
         }
         const body = await response.json();
         if (!response.ok) throw new Error(body.error);
-        const initial = toDraft(body.profile);
+        const current = body.profile ?? emptyBusinessProfile;
+        setProfile(current);
+        setDates({
+          details: hasSettings(current, "details") ? berlinDay() : "",
+          tax: hasSettings(current, "tax") ? berlinDay() : "",
+        });
+        const initial = toDraft(current);
         setDraft(initial);
         setBaseline(initial);
       })
@@ -191,6 +203,20 @@ export function BusinessProfileForm({
     setFeedback((previous) => ({ ...previous, [section]: undefined }));
   }
 
+  function selectDate(section: DatedSection, date: string) {
+    setDates((previous) => ({ ...previous, [section]: date }));
+    setFeedback((previous) => ({ ...previous, [section]: undefined }));
+    // Refresh untouched fields as of the selected date. Preserve any edits
+    // already typed here, and all drafts on the other tabs.
+    const values = sectionValues(toDraft(profileOn(profile, date || berlinDay())), section);
+    setDraft((current) => {
+      if (!current) return current;
+      const untouched = profileFieldNames(section).filter((key) => current[key] === baseline[key]);
+      return { ...current, ...Object.fromEntries(untouched.map((key) => [key, values[key]])) };
+    });
+    setBaseline((previous) => ({ ...previous, ...values }));
+  }
+
   async function save(section: ProfileSection) {
     if (
       !draft ||
@@ -200,6 +226,8 @@ export function BusinessProfileForm({
       return;
     const report = (result: Feedback) =>
       setFeedback((previous) => ({ ...previous, [section]: result }));
+    const effectiveFrom = section === "details" || section === "tax"
+      ? dates[section] || undefined : undefined;
     const values = sectionValues(draft, section);
     const fields =
       section === "billing"
@@ -231,7 +259,7 @@ export function BusinessProfileForm({
       const response = await workspaceRequest("/api/business-profile", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ section, fields }),
+        body: JSON.stringify({ section, fields, effectiveFrom }),
       });
       if (response.status === 401) {
         window.location.assign("/signin");
@@ -240,7 +268,10 @@ export function BusinessProfileForm({
       const body = await response.json();
       if (!response.ok)
         throw new Error(body.error || "Could not save your profile.");
-      const saved = sectionValues(toDraft(body.profile), section);
+      setProfile(body.profile);
+      if ((section === "tax" || section === "details") && !effectiveFrom)
+        setDates((previous) => ({ ...previous, [section]: berlinDay() }));
+      const saved = sectionValues(toDraft(profileOn(body.profile, effectiveFrom)), section);
       setDraft((current) => current && { ...current, ...saved });
       setBaseline((current) => ({ ...current, ...saved }));
       if (section === "billing") setCurrencyChanged(false);
@@ -304,6 +335,9 @@ export function BusinessProfileForm({
       <ProfileContext.Provider
         value={{
           draft,
+          profile,
+          dates,
+          selectDate,
           dirtySections,
           feedback,
           change,
@@ -313,6 +347,58 @@ export function BusinessProfileForm({
       >
         {children}
       </ProfileContext.Provider>
+    </div>
+  );
+}
+
+function ProfileDates({ section }: { section: DatedSection }) {
+  const { t, formatDay } = useLanguage();
+  const { profile, dates, selectDate } = useContext(ProfileContext)!;
+  const versions = profile.history?.[section];
+  const date = dates[section];
+  const configured = hasSettings(profile, section);
+  const today = berlinDay();
+  return (
+    <div className="profile-dates">
+      <label>
+        {t("Effective from")}
+        <input type="date" name="effectiveFrom" value={date} required={configured}
+          onChange={(event) => selectDate(section, event.target.value)} />
+      </label>
+      <p className="field-note">
+        {!configured && !date
+          ? t("Leave blank to use these settings for all dates.")
+          : t("Changes apply from this date until the next saved change. Saved transactions and issued invoices stay as they are.")}
+      </p>
+      {date && date !== today && (
+        <p className="field-note">
+          {t("Showing settings for {date}.", { date: formatDay(date) })}{" "}
+          <button type="button" className="expense-link" onClick={() => selectDate(section, today)}>
+            {t("Show today’s settings")}
+          </button>
+        </p>
+      )}
+      {versions && (
+        <details>
+          <summary>{t("Settings history")}</summary>
+          <ul>
+            {versions.slice().reverse().map(({ from, values }) => (
+              <li key={from ?? "baseline"}>
+                {from ? (
+                  <button type="button" className="expense-link"
+                    onClick={() => selectDate(section, from)}>
+                    {formatDay(from)}
+                  </button>
+                ) : <span>{t("Before the first change")}</span>}
+                <span>{"vatStatus" in values
+                  ? [t(vatStatusOptions.find((v) => v.value === values.vatStatus)!.label),
+                    t(vatFrequencyOptions.find((v) => v.value === values.vatFrequency)!.label)].join(" · ")
+                  : [values.legalName, values.addressLine1, values.city].filter(Boolean).join(" · ") || t("Not set yet")}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
@@ -387,6 +473,7 @@ export function BusinessProfileFields({
       )}
       <fieldset className="profile-card" disabled={busy}>
         <legend>{t(sections[section].label)}</legend>
+        {(section === "details" || section === "tax") && <ProfileDates section={section} />}
         {section === "details" && (
           <>
             {field(

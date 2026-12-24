@@ -1,3 +1,4 @@
+import { profileOn } from "../profile-history";
 import { invoiceChecks } from "../tax-overview";
 import { finance } from "../ledger-validation";
 import { adjustmentSchema, prepareAdjustment } from "../invoice-adjustment";
@@ -39,7 +40,7 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
         : invoice,
       context: {
         ...(invoice.issued ? { finance: finance(data) } : {}),
-        profile: data.businessProfile,
+        profile: data.businessProfile && profileOn(data.businessProfile),
         customer: data.clients.find((c) => c.id === invoice.clientId),
       },
     };

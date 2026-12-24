@@ -28,7 +28,7 @@ import {
 } from "@/lib/expense-categories";
 import { categorySuggestions, searchCategories } from "@/lib/category-search";
 import type { Expense } from "@/lib/ledger";
-import { category2026 } from "@/lib/rules-2026";
+import { reportingRules } from "@/lib/tax-rules";
 import { Dialog } from "./dialog";
 import { useLanguage } from "./language-provider";
 
@@ -210,7 +210,7 @@ function CategoryDialog({
                     </strong>
                     <small>
                       {t(c.description)}
-                      {category2026[id] === "review" &&
+                      {reportingRules.categories[id] === "review" &&
                         " · " + t("Needs review")}
                     </small>
                   </button>
