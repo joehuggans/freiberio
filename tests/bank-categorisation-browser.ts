@@ -105,6 +105,150 @@ export async function checkCategorisation(
       amount,
     ]);
   const initial = await snapshot();
+  const incomeType = modal.getByRole("combobox", { name: t("Type of income"), exact: true });
+  const withoutInvoice = async () => {
+    await button("Record income without an invoice").click();
+    assert.equal(await incomeType.inputValue(), "");
+    await incomeType.selectOption("standard");
+  };
+  if (process.env.BANK_TEST_INCOME) {
+    await action("Sale", "Record business income");
+    await modal.locator(".income-choices").waitFor();
+    await modal.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)).then(() => true));
+    await screenshot("income-options");
+    await button("Match an existing invoice").click();
+    await modal.getByLabel(t("Issued invoice")).waitFor();
+    await button("Back").click();
+    await withoutInvoice();
+    const tax = modal.getByLabel(t("VAT"), { exact: true });
+    const display = (amount: string) => locale === "de" ? amount.replace(".", ",") : amount;
+    assert.equal(await tax.inputValue(), display("90.25"));
+    const status = modal.getByRole("combobox", {
+      name: t("Your business’s VAT status at the time of sale"), exact: true,
+    });
+    const currentStatus = modal.getByText(t("Current VAT status in your business profile · {status}", {
+      status: t("Regular VAT"),
+    }), { exact: true });
+    assert.equal(await status.isVisible(), false);
+    await modal.getByText(t("Advanced settings"), { exact: true }).click();
+    assert.equal(await status.inputValue(), "REGULAR");
+    await currentStatus.waitFor();
+    await status.selectOption("SMALL_BUSINESS");
+    await currentStatus.waitFor();
+    assert.equal(await tax.count(), 0);
+    await status.selectOption("REGULAR");
+    await incomeType.selectOption("reduced");
+    assert.equal(await tax.inputValue(), display("36.98"));
+    await tax.fill("36.97");
+    await modal.getByRole("button", { name: t("Use calculated VAT · {amount}", {
+      amount: formatRate(3698, "EUR", locale, "symbol"),
+    }) }).click();
+    assert.equal(await tax.inputValue(), display("36.98"));
+    await incomeType.selectOption("export");
+    assert.equal(await tax.count(), 0);
+    await incomeType.selectOption("standard");
+    await modal.getByLabel(t("Document reference")).fill("TEST-REF-01");
+    await screenshot("income-direct");
+    await save("Complete tax review");
+    assert.equal((await snapshot()).ledger!.classifications.find((c) => c.bankId === initial.transactions![5].id)?.vatMinor, 9025);
+    await undo();
+
+    await action("Sale", "Record business income");
+    await button("Record an invoice issued elsewhere").click();
+    await modal.getByLabel(t("Invoice number"), { exact: true }).fill("EXT-SALE-42");
+    const client = modal.getByRole("combobox", { name: t("Client name"), exact: true });
+    const manual = modal.getByLabel(t("Name on the invoice"), { exact: true });
+    const savedClient = initial.clients[0];
+    const billingName = savedClient.billingName || savedClient.name;
+    const selectClient = async (search: string) => {
+      await client.fill(search);
+      await client.press("Enter");
+    };
+    await client.click();
+    await modal.getByRole("option", { name: t("Enter a name manually") }).waitFor();
+    await screenshot("client-choices");
+    await selectClient(t("Enter a name manually"));
+    await manual.fill("External Example");
+    await selectClient(savedClient.name);
+    assert.equal(await manual.count(), 0);
+    await selectClient(t("Enter a name manually"));
+    assert.equal(await manual.inputValue(), "External Example");
+    await selectClient(billingName);
+    assert.equal(await manual.count(), 0);
+    const issue = modal.getByLabel(t("Issue date"), { exact: true });
+    const completed = modal.getByLabel(t("Service completion date"), { exact: true })
+      .and(modal.locator('input[type="date"]'));
+    await issue.fill("2026-12-02");
+    assert.equal(await completed.inputValue(), "2026-12-02");
+    await completed.fill("2026-12-01");
+    await issue.fill("2026-12-03");
+    assert.equal(await completed.inputValue(), "2026-12-01");
+    await modal.getByRole("button", {
+      name: t("Explain {term}", { term: t("Service completion date") }),
+    }).click();
+    await modal.locator(".term-definition:popover-open").waitFor();
+    await screenshot("service-date");
+    await page.keyboard.press("Escape");
+    await fits();
+    await modal.getByText(t("Advanced settings"), { exact: true }).click();
+    await currentStatus.waitFor();
+    await status.selectOption("SMALL_BUSINESS");
+    await currentStatus.waitFor();
+    await status.selectOption("REGULAR");
+    await screenshot("external-fields");
+    await incomeType.selectOption("standard");
+    assert.equal(await tax.inputValue(), display("90.25"));
+    const amount = modal.getByLabel(t("Invoice total including VAT"), { exact: true });
+    await amount.fill("119");
+    assert.equal(await tax.inputValue(), display("19.00"));
+    assert.ok(await button("Record invoice and payment").isDisabled());
+    await incomeType.selectOption("export");
+    assert.equal(await tax.count(), 0);
+    await modal.getByRole("combobox", { name: t("Invoice currency"), exact: true }).selectOption("GBP");
+    await amount.fill("500.50");
+    await modal.getByLabel(t("Payment date") + " · GBP").fill("2026-12-05");
+    await modal.getByLabel(t("Exchange rate") + " · EUR/GBP").fill("1.1305");
+    await modal.getByLabel(t("Rate source")).fill("Example FX receipt");
+    await modal.getByLabel(t("Fee currency")).selectOption("GBP");
+    await modal.getByLabel(t("Fee"), { exact: true }).fill("0.50");
+    await modal.locator('input[type="file"]').setInputFiles({
+      name: "Fictional.pdf", mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.6 fictional document for the bank test"),
+    });
+    await screenshot("external-income");
+    await button("Record invoice and payment").click();
+    await modal.getByText(t("Service completed on {date}", {
+      date: new Date("2026-12-01").toLocaleDateString(locale === "de" ? "de-DE" : "en-GB", { timeZone: "UTC" }),
+    })).waitFor();
+    const saved = await snapshot();
+    const conversion = saved.ledger!.conversions.find((c) => c.external)!;
+    assert.equal(conversion.external!.number, "EXT-SALE-42");
+    assert.equal(conversion.external!.client, billingName);
+    assert.equal(conversion.external!.date, "2026-12-03");
+    assert.equal(conversion.external!.serviceDate, "2026-12-01");
+    assert.deepEqual(saved.clients, initial.clients);
+    assert.deepEqual(saved.businessProfile, initial.businessProfile);
+    assert.equal(conversion.external!.total, 50050);
+    assert.equal(conversion.fee, 50);
+    assert.equal(conversion.external!.documentId, saved.ledger!.documents.at(-1)?.id);
+    assert.deepEqual(saved.invoices, initial.invoices);
+    assert.deepEqual(saved.entries, initial.entries);
+    await modal.locator(".receipt-file summary").click();
+    const downloading = page.waitForEvent("download");
+    await button("Download").click();
+    assert.equal((await downloading).suggestedFilename(), "Fictional.pdf");
+    await screenshot("external-review");
+    await save("Save for review");
+    await action("Sale", "Edit payment details");
+    await modal.locator(".receipt-file summary").waitFor();
+    await save("Cancel");
+    await action("Sale", "Unlink payment");
+    await save("Reverse payment and linked fee");
+    assert.equal((await snapshot()).ledger!.conversions.some((c) => c.external), false);
+    await undo();
+    assert.equal((await snapshot()).ledger!.conversions.find((c) => c.external)?.external?.number, "EXT-SALE-42");
+    return;
+  }
   // BANK_TEST_VAT=1 BANK_TEST_MATRIX=1 covers all four profile settings.
   if (process.env.BANK_TEST_VAT) {
     const frequency = initial.businessProfile!.vatFrequency;
@@ -112,6 +256,7 @@ export async function checkCategorisation(
       : frequency === "QUARTERLY" ? ["2026-Q4", "2026-Q3"] : ["2026-12", "2026-11"];
     if (narrow) await page.evaluate(() => document.documentElement.style.fontSize = "125%");
     await action("Sale", "Record business income");
+    await withoutInvoice();
     const control = modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true });
     assert.equal(await control.inputValue(), expected);
     if (frequency === "MONTHLY")
@@ -126,13 +271,14 @@ export async function checkCategorisation(
     await modal.locator(".term-definition:popover-open").waitFor();
     await page.keyboard.press("Escape");
     await control.selectOption(other);
-    const category = modal.getByRole("combobox", { name: t("Category"), exact: true });
-    await category.selectOption("personal");
-    assert.equal(await control.count(), 0);
+    const category = incomeType;
+    await category.selectOption("reduced");
+    assert.equal(await control.inputValue(), other);
     await category.selectOption("standard");
     assert.equal(await control.inputValue(), other);
     await modal.locator(".vat-period-field .expense-link").click();
     assert.equal(await control.inputValue(), expected);
+    await modal.getByLabel(t("VAT"), { exact: true }).clear();
     await save("Save for review");
     const sale = (await snapshot()).ledger!.classifications.find((c) => c.bankId === initial.transactions![5].id);
     assert.equal(sale?.vatDate, "2026-12-10");
@@ -403,6 +549,7 @@ export async function checkCategorisation(
   assert.deepEqual(await totals(), original);
   await undo();
   await action("Sale", "Record business income");
+  await withoutInvoice();
   const vat = modal.getByLabel(t("VAT"), { exact: true });
   const sale = async () =>
     (await snapshot()).ledger!.classifications.find(
@@ -411,7 +558,7 @@ export async function checkCategorisation(
   const reopen = async () => {
     await action("Sale", "Edit classification");
   };
-  assert.equal(await vat.inputValue(), "");
+  assert.equal(await vat.inputValue(), locale === "de" ? "90,25" : "90.25");
   await modal.getByLabel(t("Document reference")).fill("DEMO-2026-003");
   assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
   await vat.fill("90.25");
@@ -452,6 +599,8 @@ export async function checkCategorisation(
   await row("Sale").getByText(t("Personal"), { exact: true }).waitFor();
   await action("Sale", "Reclassify");
   await button("Record business income").click();
+  await withoutInvoice();
+  await modal.getByLabel(t("VAT"), { exact: true }).clear();
   await save("Save for review");
   await status("Sale", t("Business income"));
   await undo();

@@ -150,7 +150,8 @@ export function Bank({
           : c
             ? t(directTypes[c.kind])
             : amount
-              ? t(row.amountMinor < 0 ? "Business expense" : "Issued invoice")
+              ? t(row.amountMinor < 0 ? "Business expense" :
+                salesByRow.get(row.id)?.[0]?.invoice.external ? "Invoice issued elsewhere" : "Issued invoice")
               : t("Unclassified");
         return [
           row.id,

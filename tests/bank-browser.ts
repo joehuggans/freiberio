@@ -61,6 +61,7 @@ async function main() {
       process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
       process.env.BANK_TEST_VAT ||
+      process.env.BANK_TEST_INCOME ||
       process.env.BANK_TEST_UX ||
       process.env.BANK_TEST_DRAWERS ||
       process.env.BANK_TEST_SPLITS
@@ -132,7 +133,7 @@ async function main() {
           assert.equal(body.expectedRevision, stored.revision);
           assert.doesNotMatch(
             JSON.stringify(body),
-            /Fictional\.pdf|test-mix\.xml|Test-001|Example FX receipt|Mix Office/,
+            /Fictional\.pdf|test-mix\.xml|Test-001|Example FX receipt|Mix Office|EXT-SALE-42|External Example/,
           );
           stored = body.envelope;
           await route.fulfill({ json: { ok: true } });
@@ -320,7 +321,9 @@ async function main() {
                 ? "Drawer motion passed"
                 : process.env.BANK_TEST_SPLITS
                   ? "Bank splits passed"
-                  : process.env.BANK_TEST_VAT
+                  : process.env.BANK_TEST_INCOME
+                    ? "Income and external invoices passed"
+                    : process.env.BANK_TEST_VAT
                     ? "VAT periods passed " + backup.businessProfile!.vatFrequency
                     : "Bank shortcuts passed",
           locale,

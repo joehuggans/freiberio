@@ -3707,7 +3707,25 @@ button.unlock-link {
 .vat-period-field {display:grid;min-width:0;gap:4px;align-self:start;}
 .vat-period-field select {width:100%;min-width:0;}
 .finance-grid.income-vat {align-items:start;}
-.income-vat > label {padding-top:3px;}
+.finance-grid .manual-client {grid-column:1/-1;}
+.service-date-field {display:grid;min-width:0;gap:4px;}
+.income-status-info {display:grid;gap:6px;margin-top:8px;}
+.drawer .finance-grid .hw-select .hw-select__control {min-height:40px;}
+.income-vat-amount {display:grid;min-width:0;gap:6px;align-content:start;}
+.income-vat-amount .expense-link {justify-self:start;font-size:.84rem;}
+.income-vat .income-vat-amount {padding-top:3px;}
+.income-choices {display:grid;gap:10px;}
+.income-choices button {
+  display:flex;align-items:flex-start;gap:12px;width:100%;padding:16px;
+  background:var(--raised);border:1px solid var(--line);border-radius:var(--radius);
+  text-align:start;color:var(--text);cursor:pointer;
+}
+.income-choices svg {flex:none;color:var(--accent-text);margin-top:1px;}
+.income-choices button:enabled:is(:hover,:focus-visible) {border-color:var(--accent-text);}
+.income-choices span {display:grid;gap:4px;}
+.income-choices small {color:var(--muted);font-weight:400;}
+.income-choices button:disabled {opacity:.65;cursor:default;}
+.bank-form input[type=file] {max-width:100%;width:100%;}
 .vat-period-field small > span {display:block;}
 .vat-period-field small:empty {display:none;}
 .vat-period-field .expense-link {justify-self:start;text-align:start;}
@@ -4439,7 +4457,7 @@ html:has(.drawer[open]) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px 12px;
 }
-.drawer .finance-grid input:not([type="checkbox"]),
+.drawer .finance-grid input:not([type="checkbox"], .hw-select input),
 .drawer .finance-grid select,
 .drawer .category-trigger {
   width: 100%;

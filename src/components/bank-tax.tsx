@@ -24,7 +24,10 @@ import {
   type Conversion,
 } from "@/lib/ledger";
 import { settlement, euros, type Valuation } from "@/lib/exchange";
-import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
+import type { CurrencyCode } from "@/lib/billing";
+import { FileCheck2, FileUp, Wallet } from "lucide-react";
+import { externalInvoiceSchema, includedVat, incomeTypes, type IncomeType } from "@/lib/external-invoice";
+import { ExternalFields, ExternalDetails, ExportHelp, IncomeStatus, IncomeVat, newExternalBill } from "./income-fields";
 import { parseInteractiveAmount, statementParty, type BankTransaction } from "@/lib/bank";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
@@ -53,7 +56,7 @@ function Comparison({
   unit,
   values,
 }: {
-  invoice: SalesInvoice;
+  invoice: Pick<SalesInvoice, "total" | "currency">;
   row: BankTransaction;
   rate: string;
   fee: number;
@@ -182,6 +185,7 @@ function RecordedSale({
         {invoice.number} · {formatRate(payment.amount, invoice.currency)} ·{" "}
         {t(conversion.confirmed && !changed ? "Confirmed" : "Needs review")}
       </strong>
+      {invoice.external && <ExternalDetails invoice={invoice.external} data={data} />}
       <div className="finance-grid">
         <label>
           {t("Payment date")}
@@ -361,7 +365,8 @@ function Incoming({
   row,
   actions,
   initialId,
-}: Props & { initialId?: string }) {
+  external = false,
+}: Props & { initialId?: string; external?: boolean }) {
   const formId = useId();
   const { t, formatRate, formatDay, formatCurrency } = useLanguage();
   const b = data.ledger;
@@ -406,6 +411,15 @@ function Incoming({
       formatRate(i.outstanding, i.currency),
     ].join(" · ");
   }
+  const [bill, setBill] = useState(() => newExternalBill(row, data));
+  const [file, attachFile] = useState<File>();
+  const [vatValid, setVatValid] = useState(true);
+  const [totalValid, setTotalValid] = useState(true);
+  const [externalDirty, setExternalDirty] = useState(false);
+  const parsed = external ? externalInvoiceSchema.safeParse(bill) : undefined;
+  const duplicate = external && data.invoices.some((i) =>
+    i.number.trim().toLowerCase() === bill.number.trim().toLowerCase(),
+  );
   const [id, select] = useState(initial?.id ?? ""),
     [date, setDate] = useState(row.date),
     [conversionDate, setDay] = useState(row.date);
@@ -416,8 +430,15 @@ function Incoming({
   const [rate, setRate] = useState(row.rate ?? ""),
     [source, setSource] = useState(row.rate ? row.account : "");
   const [adjust, showAdjust] = useState(!!row.fee?.amount);
-  useUnsavedChanges(!!id && !actions.busy, t("Discard unsaved changes?"));
-  const invoice = invoices.find((i) => i.id === id);
+  useUnsavedChanges(
+    !actions.busy && (!!id || (external && (externalDirty || !!file || date !== row.date ||
+      conversionDate !== row.date || fee !== (row.fee?.amount ?? 0) || rate !== (row.rate ?? "") ||
+      source !== (row.rate ? row.account : "") || unit !== (row.fee?.currency ?? row.currencyCode) || adjust !== !!row.fee?.amount))),
+    t("Discard unsaved changes?"),
+  );
+  const invoice = external
+    ? { ...bill, id: "", outstanding: bill.total, received: 0 }
+    : invoices.find((i) => i.id === id);
   const same = invoice?.currency === row.currencyCode;
   let result;
   if (invoice)
@@ -432,7 +453,7 @@ function Incoming({
       );
     } catch {}
   const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
-  const simple = same && row.currencyCode === "EUR" && !adjust && !row.original;
+  const simple = !external && same && row.currencyCode === "EUR" && !adjust && !row.original;
   const others = invoices.filter(
     (i) => i.currency === "EUR" && !inputs.has(i.id),
   );
@@ -448,6 +469,7 @@ function Incoming({
   const canMatch = simple
     ? !!date && !actions.busy && validParts
     : !!invoice &&
+      (!external || (parsed?.success && !duplicate && totalValid && vatValid)) &&
       invoice.received === 0 &&
       available === row.amountMinor &&
       !actions.busy &&
@@ -474,7 +496,7 @@ function Incoming({
           action: "receipt",
           revision: b.revision,
           bankId: row.id,
-          invoiceId: id,
+          ...(external ? { external: parsed?.data } : { invoiceId: id }),
           date,
           conversionDate: same ? date : conversionDate,
           rate: same ? "1" : rate,
@@ -482,37 +504,66 @@ function Incoming({
           fee,
           feeCurrency: unit,
           valuations: [],
-        });
+        }, file ? [file] : undefined);
       }}
     >
-      <label>
-        {t("Issued invoice")}
-        <select
-          data-initial-focus
-          value={id}
-          onChange={(ev) => {
-            select(ev.target.value);
-            add(ev.target.value, true);
-            setFee(row.fee?.amount ?? 0);
-            setRate(row.rate ?? "");
-            setSource(row.rate ? row.account : "");
-            showAdjust(!!row.fee?.amount);
-            setUnit(
-              row.fee?.currency ===
-                invoices.find((i) => i.id === ev.target.value)?.currency
-                ? (row.fee?.currency ?? row.currencyCode)
-                : row.currencyCode,
-            );
-          }}
-        >
-          <option value="">{t("Choose an outstanding issued invoice.")}</option>
-          {invoices.map((i) => (
-            <option key={i.id} value={i.id}>
-              {label(i)}
-            </option>
-          ))}
-        </select>
-      </label>
+      {external ? (
+        <>
+          <ExternalFields
+            data={data}
+            bill={bill}
+            change={(next) => {
+              setExternalDirty(true);
+              if (next.currency !== bill.currency) {
+                setFee(row.fee?.amount ?? 0);
+                setUnit(row.fee?.currency === next.currency ? next.currency : row.currencyCode);
+                setRate(row.rate ?? "");
+                setSource(row.rate ? row.account : "");
+                showAdjust(!!row.fee?.amount);
+              }
+              setBill(next);
+            }}
+            file={file}
+            attach={attachFile}
+            vatValid={vatValid}
+            setVatValid={setVatValid}
+            setTotalValid={setTotalValid}
+          />
+          {duplicate && <small className="posting-warning" role="alert">
+            {t("This invoice number is already recorded. Check the original payment or match the existing invoice.")}
+          </small>}
+          <strong>{t("Client payment")}</strong>
+        </>
+      ) : (
+        <label>
+          {t("Issued invoice")}
+          <select
+            data-initial-focus
+            value={id}
+            onChange={(ev) => {
+              select(ev.target.value);
+              add(ev.target.value, true);
+              setFee(row.fee?.amount ?? 0);
+              setRate(row.rate ?? "");
+              setSource(row.rate ? row.account : "");
+              showAdjust(!!row.fee?.amount);
+              setUnit(
+                row.fee?.currency ===
+                  invoices.find((i) => i.id === ev.target.value)?.currency
+                  ? (row.fee?.currency ?? row.currencyCode)
+                  : row.currencyCode,
+              );
+            }}
+          >
+            <option value="">{t("Choose an outstanding issued invoice.")}</option>
+            {invoices.map((i) => (
+              <option key={i.id} value={i.id}>
+                {label(i)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
       {invoice && (
         <>
           <div className="finance-grid">
@@ -720,7 +771,7 @@ function Incoming({
               {t("Enter the source and a conversion date on or after payment.")}
             </small>
           )}
-          {!simple &&
+          {!simple && (!external || (invoice.total > 0 && (same || !!rate))) &&
             (result?.net !== row.amountMinor ||
               invoice.received > 0 ||
               available !== row.amountMinor) && (
@@ -742,7 +793,7 @@ function Incoming({
               disabled={!canMatch}
               type="submit"
             >
-              {t("Match invoice")}
+              {t(external ? "Record invoice and payment" : "Match invoice")}
             </button>
           </DrawerActions>
         </>
@@ -1000,6 +1051,8 @@ export function Classification({
     | "choose"
     | "link"
     | "direct"
+    | "income"
+    | "external"
     | "invoice"
     | "remove"
     | "clear"
@@ -1007,7 +1060,7 @@ export function Classification({
     | "unlink"
   >(
     initial === "income" || initial === "direct"
-      ? "direct"
+      ? initial
       : initial === "link" ||
           initial === "remove" ||
           initial === "clear" ||
@@ -1017,6 +1070,8 @@ export function Classification({
         ? initial
         : "choose",
   );
+  const [incomeFlow, setIncomeFlow] = useState(initial === "income");
+  const [needsType, setNeedsType] = useState(false);
   const [selected, selectLink] = useState(
     workflow.mode === "unlink"
       ? workflow.matchId
@@ -1049,17 +1104,18 @@ export function Classification({
                 : "transfer",
         vatDate: null,
         reference: row.reference ?? "",
-        vatMinor: null,
+        vatMinor: workflow.mode === "direct" && workflow.kind && data.status === "REGULAR"
+          ? includedVat(remaining, workflow.kind) : null,
         confirmed: false,
       },
   );
   const [draftEntry, update] = useState(initialEntry);
   const [incomeDay, setIncomeDay] = useState(initialEntry.vatDate ?? row.date);
-  const showPeriod = !outgoing && draftEntry.status === "REGULAR" &&
+  const showPeriod = !needsType && !outgoing && draftEntry.status === "REGULAR" &&
     ["standard", "reduced", "eu", "domestic", "export"].includes(draftEntry.kind);
   const entry = showPeriod ? { ...draftEntry, vatDate: incomeDay } : draftEntry;
   const [validAmount, setValidAmount] = useState(true);
-  const edited = !sameClassification(entry, showPeriod && !initialEntry.vatDate
+  const edited = !needsType && !sameClassification(entry, showPeriod && !initialEntry.vatDate
     ? { ...initialEntry, vatDate: row.date } : initialEntry);
   useUnsavedChanges(
     mode === "direct" && !draft && edited && !actions.busy,
@@ -1068,10 +1124,10 @@ export function Classification({
   const personal = entry.kind === "personal";
   const maximum = personalLimit(row, b.matches);
   const valid =
-    validAmount && entry.amount > 0 && (!personal || entry.amount <= maximum);
+    !needsType && validAmount && entry.amount > 0 && (!personal || entry.amount <= maximum);
   const preview = valid ? directPreview(entry, row, entry.status) : null;
   const preserved = !!c?.confirmed && !edited && valid;
-  const matching = mode === "invoice" || mode === "reverse" || mode === "bills";
+  const matching = mode === "invoice" || mode === "external" || mode === "reverse" || mode === "bills";
   const money = (value: number) => formatCurrency(value, row.currencyCode);
   const personalEffect =
     c?.kind === "personal" && outgoing
@@ -1309,6 +1365,9 @@ export function Classification({
     </SplitSummary>
   );
   function title() {
+    if (mode === "income") return t("Record business income");
+    if (mode === "external") return t("Record an invoice issued elsewhere");
+    if (mode === "direct" && incomeFlow) return t("Record income without an invoice");
     if (mode === "bills") return t("Review both bills");
     if (mode === "remove") return t("Remove transaction");
     if (mode === "clear")
@@ -1351,7 +1410,8 @@ export function Classification({
       footer={
         <>
           {mode !== "choose" &&
-            (initial === "choose" ||
+            ((incomeFlow && mode !== "income") ||
+              initial === "choose" ||
               initial === "batch" ||
               initial === "reclassify" ||
               (initial === "sale" && mode === "reverse")) && (
@@ -1362,9 +1422,15 @@ export function Classification({
                   actions.guard(() => {
                     if (mode === "direct") {
                       update(initialEntry);
+                      setNeedsType(false);
+                      setIncomeDay(initialEntry.vatDate ?? row.date);
                       setValidAmount(true);
                     }
-                    show("choose");
+                    if (incomeFlow && mode !== "income") show("income");
+                    else {
+                      setIncomeFlow(false);
+                      show("choose");
+                    }
                   })
                 }
               >
@@ -1612,8 +1678,8 @@ export function Classification({
                 <button
                   className="button secondary"
                   onClick={() => {
-                    update({ ...entry, kind: incomeKind });
-                    show("direct");
+                    setIncomeFlow(true);
+                    show("income");
                   }}
                 >
                   {t("Record business income")}
@@ -1656,8 +1722,34 @@ export function Classification({
             )}
           </>
         )}
-        {mode === "invoice" && (
+        {mode === "income" && (
+          <section className="income-choices">
+            <button aria-label={t("Match an existing invoice")} aria-describedby={formId + "-match"} type="button" onClick={() => show("invoice")}>
+              <FileCheck2 size={20} aria-hidden />
+              <span><strong>{t("Match an existing invoice")}</strong>
+                <small id={formId + "-match"}>{t("Choose an outstanding invoice issued in Freiberio.")}</small></span>
+            </button>
+            <button aria-label={t("Record an invoice issued elsewhere")} aria-describedby={formId + "-external"} type="button" disabled={!!used} onClick={() => show("external")}>
+              <FileUp size={20} aria-hidden />
+              <span><strong>{t("Record an invoice issued elsewhere")}</strong>
+                <small id={formId + "-external"}>{t(used ? "This requires a fully unallocated payment." : "Use the original amount, currency and optional PDF.")}</small></span>
+            </button>
+            <button aria-label={t("Record income without an invoice")} aria-describedby={formId + "-direct"} type="button" disabled={!!used} onClick={() => {
+              update({ ...initialEntry, kind: incomeKind, vatMinor: null, vatDate: null });
+              setIncomeDay(row.date);
+              setValidAmount(true);
+              setNeedsType(true);
+              show("direct");
+            }}>
+              <Wallet size={20} aria-hidden />
+              <span><strong>{t("Record income without an invoice")}</strong>
+                <small id={formId + "-direct"}>{t(used ? "This requires a fully unallocated payment." : "Classify the bank amount directly using a supporting reference.")}</small></span>
+            </button>
+          </section>
+        )}
+        {(mode === "invoice" || mode === "external") && (
           <Incoming
+            external={mode === "external"}
             data={data}
             row={row}
             actions={actions}
@@ -1712,24 +1804,28 @@ export function Classification({
             {summary}
             {!shares.length && (
               <label>
-                {t("Category")}
+                {t(incomeFlow ? "Type of income" : "Category")}
                 <select
-                  value={entry.kind}
+                  required
+                  value={needsType ? "" : entry.kind}
                   onChange={(ev) => {
                     setValidAmount(true);
+                    setNeedsType(false);
+                    const kind = ev.target.value as Classification["kind"];
                     update({
                       ...entry,
-                      kind: ev.target.value as Classification["kind"],
+                      kind,
                       conversionId: undefined,
-                      vatMinor: null,
+                      vatMinor: entry.status === "REGULAR" ? includedVat(remaining + (c?.amount ?? 0), kind) : null,
                       vatDate: null,
                       amount: remaining + (c?.amount ?? 0),
                     });
                   }}
                 >
+                  {needsType && <option value="" disabled>{t("Select…")}</option>}
                   {values(directTypes)
                     .filter((k) =>
-                      outgoing
+                      incomeFlow ? incomeTypes.includes(k as IncomeType) : outgoing
                         ? [
                             "personal",
                             "transfer",
@@ -1778,29 +1874,6 @@ export function Classification({
                 </select>
               </label>
             )}
-            {!outgoing &&
-              entry.kind !== "personal" &&
-              entry.kind !== "transfer" && (
-                <label>
-                  {t("VAT status")}
-                  <select
-                    value={entry.status}
-                    onChange={(ev) =>
-                      update({
-                        ...entry,
-                        status: ev.target.value as Classification["status"],
-                        vatDate: initialEntry.vatDate,
-                      })
-                    }
-                  >
-                    {vatStatusOptions.map((v) => (
-                      <option key={v.value} value={v.value}>
-                        {t(v.label)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              )}
             {!split && personalInput}
             {!split && editingPersonal && valid && (
               <small role="status">
@@ -1811,7 +1884,8 @@ export function Classification({
                     })}
               </small>
             )}
-            {!personal && (
+            {!needsType && entry.kind === "export" && <ExportHelp />}
+            {!needsType && !personal && (
               <label>
                 {t("Document reference")}
                 <input
@@ -1834,17 +1908,26 @@ export function Classification({
                   onChange={setIncomeDay}
                 />
                 {sales && (
-                  <Money
+                  <IncomeVat
                     key={entry.kind}
-                    optional
-                    label={t("VAT")}
+                    kind={entry.kind}
+                    amount={entry.amount}
                     value={entry.vatMinor}
                     currency={row.currencyCode}
-                    onValidityChange={setValidAmount}
+                    valid={setValidAmount}
                     set={(vatMinor) => update({ ...entry, vatMinor })}
                   />
                 )}
               </div>
+            )}
+            {!outgoing && !needsType && incomeTypes.includes(entry.kind as IncomeType) && (
+              <IncomeStatus current={data.status} status={entry.status} set={(status) => {
+                setValidAmount(true);
+                update({
+                  ...entry, status, vatDate: null,
+                  vatMinor: status === "REGULAR" ? entry.vatMinor ?? includedVat(entry.amount, entry.kind) : null,
+                });
+              }} />
             )}
             {preview?.reason && (
               <p className="posting-warning">

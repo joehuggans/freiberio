@@ -189,6 +189,10 @@ export function WorkspaceApp({
       router.replace(workspacePaths[legacy as Tab]);
   }, [router]);
   const financePage = tab === "bank" || tab === "expenses" || tab === "taxes";
+  const finance = useMemo(
+    () => data?.finance && { ...data.finance, clients: data.clients },
+    [data],
+  );
   const query = useMemo(() => {
     const p = new URLSearchParams({ page: String(page) });
     if (financePage) p.set("bank", "true");
@@ -873,14 +877,14 @@ export function WorkspaceApp({
             </>
           )}
           {financePage &&
-            (!data?.finance ? (
+            (!finance ? (
               <p role="status">{t("Loading workspace…")}</p>
             ) : tab === "bank" ? (
-              <Bank data={data.finance} refresh={refresh} />
+              <Bank data={finance} refresh={refresh} />
             ) : tab === "taxes" ? (
-              <Taxes data={data.finance} refresh={refresh} review={taxReview} />
+              <Taxes data={finance} refresh={refresh} review={taxReview} />
             ) : (
-              <Expenses data={data.finance} refresh={refresh} />
+              <Expenses data={finance} refresh={refresh} />
             ))}
           {tab === "backups" && <WorkspaceBackups owner={user.email} />}
           {tab === "invoices" && !data && (

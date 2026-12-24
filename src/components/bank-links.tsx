@@ -333,7 +333,9 @@ export function ReverseSale({
         </div>
       )}
       <div>
-        {cancelled
+        {invoice.external
+          ? t("This removes the external invoice from this payment. The original invoice remains with its issuer. Uploaded files stay in your encrypted records.")
+          : cancelled
           ? t(
               "The invoice stays cancelled. The credit to resolve decreases by {amount}.",
               { amount },

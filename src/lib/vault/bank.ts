@@ -37,6 +37,7 @@ import {
 } from "../ledger";
 import { rateSchema, valuationSchema, settlement } from "../exchange";
 import { currencyCodes } from "../billing";
+import { externalInvoiceSchema, externalSale } from "../external-invoice";
 import { finance } from "../ledger-validation";
 import {
   expensePreview,
@@ -154,7 +155,9 @@ const schema = z.discriminatedUnion("action", [
     action: z.literal("receipt"),
     bankId: id,
     replacePersonal: id.optional(),
-    invoiceId: z.string(),
+    invoiceId: z.string().optional(),
+    external: externalInvoiceSchema.optional(),
+    documents: z.array(documentSchema).max(1).default([]),
     date: z.iso.date(),
     conversionDate: z.iso.date(),
     source: z.string().trim().min(1).max(250),
@@ -783,8 +786,20 @@ function applyChange(
   }
   if (req.action === "receipt") {
     const f = finance(data);
-    const invoice = f.invoices.find((i) => i.id === req.invoiceId),
-      row = rows.find((r) => r.id === req.bankId);
+    const conversionId = uuid();
+    const row = rows.find((r) => r.id === req.bankId);
+    const external = req.external;
+    if (external) {
+      if (req.invoiceId !== undefined ||
+          req.documents.some((doc) => doc.id !== external.documentId || doc.type !== "pdf"))
+        invalid("Invalid request.");
+      if (f.invoices.some((i) => i.number.trim().toLowerCase() === external.number.toLowerCase()))
+        invalid("This invoice number is already recorded. Check the original payment or match the existing invoice.");
+      b.documents.push(...req.documents);
+    } else if (req.documents.length) invalid("Invalid request.");
+    const invoice = external
+      ? externalSale(conversionId, external)
+      : f.invoices.find((i) => !i.external && i.id === req.invoiceId);
     if (
       !invoice ||
       !row ||
@@ -844,7 +859,8 @@ function applyChange(
       });
     }
     b.conversions.push({
-      id: uuid(),
+      id: conversionId,
+      ...(external ? { external } : {}),
       paymentId,
       feeExpense,
       confirmed: false,
@@ -856,7 +872,7 @@ function applyChange(
       source: req.source,
       valuations: req.valuations,
     });
-    if (invoice.currency !== row.currencyCode)
+    if (external || invoice.currency !== row.currencyCode)
       return { ok: true, continueBank: row.id, revision: b.revision };
   }
   if (req.action === "reviewSale") {

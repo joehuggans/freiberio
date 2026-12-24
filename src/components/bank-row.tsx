@@ -220,7 +220,7 @@ export function BankRow({
   );
   const invoiceActions = (sale?: InvoicePayment) => (
     <>
-      {sale && (
+      {sale && !sale.invoice.external && (
         <Shortcut
           icon={FileText}
           label={t("View issued invoice")}
@@ -378,12 +378,12 @@ export function BankRow({
   for (const { invoice, payment } of sales) {
     const section =
       invoice.number + " · " + formatCurrency(payment.amount, payment.currency);
+    if (!invoice.external) items.push({
+      label: t("View issued invoice"),
+      href: invoicePath(invoice.id),
+      section,
+    });
     items.push(
-      {
-        label: t("View issued invoice"),
-        href: invoicePath(invoice.id),
-        section,
-      },
       {
         label: t("Edit payment details"),
         run: open({ mode: "sale", paymentId: payment.id }),
@@ -600,6 +600,9 @@ export function BankRow({
                     <strong>
                       {invoice.number} · {invoice.client}
                     </strong>
+                    {invoice.external && (
+                      <span>{t("Invoice issued elsewhere")} · {formatDay(invoice.date)}</span>
+                    )}
                     <span>
                       {t("Payment date")} · {formatDay(payment.date)} ·{" "}
                       {formatRate(payment.amount, payment.currency)}

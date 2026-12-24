@@ -1,4 +1,5 @@
 import { bankTotals } from "./bank";
+import { externalSale } from "./external-invoice";
 import type { WorkspaceBackup } from "./workspace-backup";
 import {
   bankBalances,
@@ -9,6 +10,7 @@ import {
   emptyLedger,
   progress,
   type Finance,
+  type SalesInvoice,
 } from "./ledger";
 import {
   assetOptions,
@@ -28,7 +30,7 @@ export function finance(data: WorkspaceBackup): Finance {
     rows: data.transactions ?? [],
     status: data.businessProfile?.vatStatus ?? "NOT_SET",
     vatFrequency: data.businessProfile?.vatFrequency ?? "NOT_SET",
-    invoices: data.invoices.flatMap((i) =>
+    invoices: data.invoices.flatMap<SalesInvoice>((i) =>
       !i.issued
         ? []
         : [
@@ -51,7 +53,9 @@ export function finance(data: WorkspaceBackup): Finance {
               })),
             },
           ],
-    ),
+    ).concat((data.ledger?.conversions ?? []).flatMap((c) =>
+      c.external ? [externalSale(c.id, c.external)] : [],
+    )),
   };
 }
 function requireValid(value: unknown): asserts value {
@@ -156,6 +160,7 @@ export function validateLedger(data: Finance) {
       salePayments.size === conversionPayments.size,
   );
   const fees = new Set<string>();
+  const externalNumbers = new Set<string>();
   for (const c of b.conversions) {
     const p = payments.get(c.paymentId);
     requireValid(p && salePayments.has(p.id) && c.date >= p.date);
@@ -176,6 +181,16 @@ export function validateLedger(data: Finance) {
     );
     requireValid(result.net === m.bankAmount);
     const invoice = invoices.get(index.targets.get(p.id)!.target)!;
+    if (c.external) {
+      const key = c.external.number.toLowerCase();
+      requireValid(!externalNumbers.has(key));
+      externalNumbers.add(key);
+      requireValid(
+        invoice.external && invoice.id === externalSale(c.id, c.external).id &&
+          p.amount === invoice.total && m.bankAmount === r.amountMinor &&
+          (!c.external.documentId || documents.get(c.external.documentId)?.type === "pdf"),
+      );
+    } else requireValid(!invoice.external);
     if (p.amount !== invoice.total || m.bankAmount !== r.amountMinor) {
       requireValid(
         p.currency === "EUR" &&

@@ -2,6 +2,7 @@ import { importReceiptSchema } from "./import-history";
 import { importProfileSchema } from "./import-profiles";
 import { adjustmentSchema } from "./invoice-adjustment";
 import { z } from "zod";
+import { externalInvoiceSchema, type ExternalInvoice } from "./external-invoice";
 import { maxBankAmount, type BankTransaction } from "./bank";
 import {
   currencyCodes,
@@ -10,6 +11,7 @@ import {
   type VatFrequency,
 } from "./billing";
 import { categoryIds } from "./expense-categories";
+import { outsideEuExport } from "./vat";
 import { convert, rateSchema, valuationSchema } from "./exchange";
 import type { Message } from "./i18n";
 
@@ -44,7 +46,7 @@ export const directTypes = {
   reduced: "Domestic sales · 7%",
   eu: "EU B2B services · § 18b",
   domestic: "German sales · customer owes VAT",
-  export: "Services taxable in a third country",
+  export: outsideEuExport.label,
   small: "Domestic small business sale",
 } as const satisfies Record<string, Message>;
 export const values = <T extends object>(o: T) =>
@@ -130,6 +132,7 @@ export const matchSchema = z.strictObject({
 });
 export type BankMatch = z.infer<typeof matchSchema>;
 export const conversionSchema = z.strictObject({
+  external: externalInvoiceSchema.optional(),
   id,
   paymentId: id,
   feeExpense: id.nullable(),
@@ -282,6 +285,7 @@ export function invoiceBalances(ledger: Ledger | undefined) {
   };
 }
 export type SalesInvoice = {
+  external?: ExternalInvoice;
   due?: string;
   id: string;
   number: string;
@@ -295,6 +299,7 @@ export type SalesInvoice = {
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
 export type Finance = {
+  clients?: Pick<import("./types").Client, "id" | "name" | "billingName" | "archived">[];
   accounts?: import("./bank").BankAccount[];
   ledger: Ledger;
   vatFrequency: VatFrequency;
@@ -498,7 +503,7 @@ export function expenseAllocations(
 // after deducting a source-currency fee. Neither permits a conflicting fee.
 export function matchesStatement(
   row: BankTransaction,
-  invoice: SalesInvoice,
+  invoice: Pick<SalesInvoice, "total" | "currency">,
   fee: number,
   feeCurrency: CurrencyCode,
 ) {

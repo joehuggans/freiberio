@@ -10,6 +10,10 @@ const definitions = {
     "VAT reporting period",
     "This is the return in which the purchase appears. For ordinary input VAT, Freiberio uses the later of the supply date and the day you received the invoice. Reverse charge has its own timing rules. If you already filed for that period, check whether you need to correct the return.",
   ],
+  serviceDate: [
+    "Service completion date",
+    "Use the date you finished the work. For a service period, use its last day. For example, if you invoice in April for all of March, enter 31 March. Freiberio uses this date to suggest the VAT reporting period.",
+  ],
   vatIncome: [
     "VAT reporting period",
     "This is the return in which the sale appears. Freiberio suggests the service date for a matched invoice and the transaction date for other income. Check which applies to your VAT accounting method. If you already filed for that period, check whether you need to correct the return.",

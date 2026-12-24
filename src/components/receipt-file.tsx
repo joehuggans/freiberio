@@ -7,7 +7,9 @@ import { useLanguage } from "./language-provider";
 export function ReceiptFile({
   file,
   remove,
+  invoice = false,
 }: {
+  invoice?: boolean;
   file: Receipt | File;
   remove?: () => void;
 }) {
@@ -56,7 +58,7 @@ export function ReceiptFile({
   return (
     <details className="receipt-file">
       <summary>
-        {name} · {t(stored ? "Receipt uploaded" : "Ready to upload on save")}
+        {name} · {t(stored ? (invoice ? "Invoice uploaded" : "Receipt uploaded") : "Ready to upload on save")}
       </summary>
       <div className="finance-info">
         <span>

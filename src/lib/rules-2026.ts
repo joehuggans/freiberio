@@ -1,5 +1,6 @@
 import type { Message } from "./i18n";
 import type { Category } from "./expense-categories";
+import { outsideEuExport } from "./vat";
 // See docs/accounting.md for scope and field sources. Freeze each released revision.
 export const category2026 = {
   software: 51,
@@ -210,7 +211,7 @@ const vatLabels = {
   reduced: "Taxable sales at 7%",
   eu: "B2B services supplied in other EU countries",
   domestic: "Domestic sales where the customer owes VAT",
-  export: "Other sales taxable outside Germany",
+  export: outsideEuExport.label,
   input: "Deductible input VAT on purchases",
   euBase: "EU services received under reverse charge",
   euTax: "VAT owed on EU services",
