@@ -1,7 +1,7 @@
 "use client";
 import { billPairs, type BillShare } from "@/lib/bill-pairs";
 import { useState, useMemo, useId } from "react";
-import { directPreview, invoicePreview } from "@/lib/accounting";
+import { directPreview, invoicePreview, nearBoundary } from "@/lib/accounting";
 import {
   invoiceBalances,
   directTypes,
@@ -23,7 +23,8 @@ import {
   type SalesInvoice,
   type Conversion,
 } from "@/lib/ledger";
-import { settlement, euros, type Valuation } from "@/lib/exchange";
+import { settlement, euros, suggestedSaleRates, type Valuation } from "@/lib/exchange";
+import { BankRate, ConversionFields, conversionDraft, conversionTerms } from "./payment-conversion";
 import type { CurrencyCode } from "@/lib/billing";
 import { FileCheck2, FileUp, Wallet } from "lucide-react";
 import { externalInvoiceSchema, includedVat, incomeTypes, type IncomeType } from "@/lib/external-invoice";
@@ -37,59 +38,83 @@ import { ExpenseEditor } from "./expense-editor";
 import { makePayment, attach } from "./expense-payments";
 import { ExpenseUnlink, ReverseSale } from "./bank-links";
 import { Dialog, DrawerActions } from "./dialog";
-import { allocationIndex, SplitSummary } from "./bank-split";
+import { allocationIndex, BankFacts, SplitSummary } from "./bank-split";
 import { PreviewActions, saveWithoutConfirming } from "./preview-actions";
 import {
   Money,
   PostingEstimate,
   Valuations,
+  useVatRates,
   reviewMessage,
   type Actions,
 } from "./finance-controls";
 
 type Props = { data: Finance; row: BankTransaction; actions: Actions };
-function Comparison({
-  invoice,
-  row,
-  rate,
-  fee,
-  unit,
-  values,
+function ConversionBreakdown({
+  payment, currency, rate, fee, unit, income,
 }: {
-  invoice: Pick<SalesInvoice, "total" | "currency">;
-  row: BankTransaction;
+  payment: { amount: number; currency: CurrencyCode };
+  currency: CurrencyCode;
   rate: string;
   fee: number;
   unit: CurrencyCode;
-  values: Valuation[];
+  income?: Valuation;
 }) {
   const { t, formatRate } = useLanguage();
-  const m = (n: number) => formatRate(n, row.currencyCode);
+  const money = (n: number) => formatRate(n, currency);
+  let result;
   try {
-    const result = settlement(
-      invoice.total,
-      invoice.currency,
-      row.currencyCode,
-      rate,
-      fee,
-      unit,
-    );
-    const income = values.find((v) => v.purpose === "income");
-    return (
-      <div className="finance-info">
-        {t("Before fees")} {m(result.before)} − {m(result.fee)} ={" "}
-        {m(result.net)}
-        {row.currencyCode === "EUR" && income && (
-          <div>
-            {t("Exchange difference before fees")}{" "}
-            {m(result.before - euros(invoice.total, income))}
-          </div>
-        )}
-      </div>
-    );
+    result = settlement(payment.amount, payment.currency, currency, rate, fee, unit);
   } catch {
     return null;
   }
+  // An incomplete receipt-day rate must not hide the known bank amounts.
+  let receivedValue: number | undefined;
+  if (currency === "EUR" && income) {
+    try {
+      receivedValue = euros(payment.amount, income);
+    } catch {}
+  }
+  const difference = receivedValue === undefined ? 0 : result.before - receivedValue;
+  return (
+    <details className="finance-advanced conversion-breakdown" open>
+      <summary>{t("Conversion breakdown")}</summary>
+      <div className="finance-info">
+        {receivedValue !== undefined && (
+          <div className="finance-total">
+            <span>{t("Payment before fees (EÜR)")}</span>
+            <strong>{money(receivedValue)}</strong>
+          </div>
+        )}
+        {difference !== 0 && (
+          <div className="finance-total">
+            <span>{t(difference > 0 ? "Exchange gain" : "Exchange loss")}</span>
+            <strong>{difference > 0 ? "+" : "−"} {money(Math.abs(difference))}</strong>
+          </div>
+        )}
+        {fee > 0 && (
+          <>
+            {(receivedValue === undefined || difference !== 0) && (
+              <div className="finance-total">
+                <span>{t("Converted amount before fees")}</span>
+                <strong>{money(result.before)}</strong>
+              </div>
+            )}
+            <div className="finance-total">
+              <span>{unit === currency ? t("Conversion fee")
+                : t("Conversion fee ({amount})", { amount: formatRate(fee, unit) })}</span>
+              <strong>− {money(result.fee)}</strong>
+            </div>
+          </>
+        )}
+        {fee === 0 && <small>{t("No separate fee")}</small>}
+        <div className="finance-total conversion-net">
+          <strong>{t("Amount received")}</strong>
+          <strong>{money(result.net)}</strong>
+        </div>
+      </div>
+    </details>
+  );
 }
 function RecordedSale({
   data,
@@ -105,7 +130,7 @@ function RecordedSale({
   unlink: () => void;
   edit: (draft: Draft) => void;
 } & Props) {
-  const { t, formatDay, formatRate, formatCurrency, dateLocale } = useLanguage();
+  const { t, formatDay, formatRate, formatCurrency } = useLanguage();
   const b = data.ledger;
   const formId = useId();
   const payment = b.payments.find((p) => p.id === conversion.paymentId)!;
@@ -117,50 +142,91 @@ function RecordedSale({
     conversionDate: conversion.date,
     source: conversion.source,
   });
-  const validDates =
-    !!details.date &&
-    !!details.source.trim() &&
-    details.conversionDate >= details.date;
-  function changeDetail(patch: Partial<typeof details>) {
-    setDetails({ ...details, ...patch });
-    setReviewed(false);
+  const editableFee = cross && !conversion.confirmed && !fee &&
+    !row.fee?.amount && !b.classifications.some((item) => item.conversionId === conversion.id);
+  const [editing, editFee] = useState(conversion.fee === null);
+  const [draft, setDraft] = useState<ReturnType<typeof conversionDraft>>(() => ({
+    ...conversionDraft(row), date: conversion.date,
+    feeChoice: conversion.fee === null ? "unknown" : "none",
+    manual: conversion.rateMethod === "manual" || !conversion.rateMethod,
+    rate: conversion.rate, source: conversion.source,
+  }));
+  const fx = editing ? conversionTerms(row, invoice, draft) : null;
+  const terms = fx ? {
+    fee: fx.unknown ? null : fx.fee, feeCurrency: fx.unit, rate: fx.rate,
+    rateMethod: fx.method, source: fx.source,
+  } : null;
+  const correction = terms && (terms.fee !== conversion.fee || terms.rate !== conversion.rate ||
+    terms.source !== conversion.source || terms.rateMethod !== conversion.rateMethod) ? terms : undefined;
+  const current = { ...conversion, source: details.source, ...(terms ?? {}) };
+  const conversionDate = editing ? draft.date : details.conversionDate;
+  let mismatch = false;
+  if (fx?.ready) {
+    try {
+      mismatch = settlement(invoice.total, invoice.currency, row.currencyCode,
+        fx.rate, fx.fee, fx.unit).net !== row.amountMinor;
+    } catch { mismatch = true; }
   }
+  const conflict = fx?.ready && !matchesStatement(row, invoice, fx.fee, fx.unit);
+  const validFee = !fx || (fx.ready && !mismatch && !conflict && !!fx.source.trim());
+  const validDates = !!details.date && !!current.source.trim() && conversionDate >= details.date;
+  const pendingFee = current.fee === null;
   const [reviewed, setReviewed] = useState(!!conversion.fxReviewed);
+  const [oneOff, setOneOff] = useState(!!conversion.oneOff);
   const [selectedDate, setDate] = useState(conversion.vatDate);
   const vatApplies = invoice.status === "REGULAR";
   const vatDate = selectedDate ?? (vatApplies ? invoice.serviceDate : null);
-  const [valuations, setRates] = useState(conversion.valuations);
+  const [entered, setRates] = useState(conversion.valuations);
+  const canValue = !pendingFee && validFee && validDates;
+  const suggest = sterling && vatApplies && canValue;
+  const rates = useVatRates(suggest ? "GBP" : null);
+  const suggestions = suggest ? suggestedSaleRates(
+    rates, vatDate!, details.date, conversionDate, current.rate, current.source,
+  ) : [];
+  // Suggestions never overwrite entered values or dirty an untouched form.
+  const explicit = pendingFee ? conversion.valuations.filter((v) => v.purpose !== "income") : entered;
+  const valuations = [...explicit, ...suggestions.filter((s) =>
+    !explicit.some((v) => v.purpose === s.purpose))];
+  const boundary = sterling && vatApplies && (nearBoundary(details.date) || nearBoundary(conversionDate));
+  const nonRecurring = boundary && oneOff ? true : undefined;
+  function changeDetail(patch: Partial<typeof details>) {
+    setDetails({ ...details, ...patch });
+    if (patch.date || patch.conversionDate) setOneOff(false);
+    setReviewed(false);
+  }
+  // Show the calculation before acknowledgement. Saving still requires
+  // explicit review and the ledger checks the actual acknowledgement.
   const preview = invoicePreview(
     invoice,
     { ...payment, date: details.date },
     {
-      ...conversion,
-      date: details.conversionDate,
-      vatDate,
-      valuations,
-      fxReviewed: reviewed,
+      ...current, date: conversionDate, vatDate, valuations,
+      oneOff: nonRecurring, fxReviewed: sterling,
     },
     row.currencyCode,
     invoiceBalances(b).before(payment.id),
   );
-  const changed =
-    reviewed !== !!conversion.fxReviewed ||
-    selectedDate !== conversion.vatDate ||
-    JSON.stringify(valuations) !== JSON.stringify(conversion.valuations) ||
-    details.date !== payment.date ||
-    details.conversionDate !== conversion.date ||
+  const eligible = canValue && !preview.reason && (!sterling || reviewed);
+  const edits =
+    !!nonRecurring !== !!conversion.oneOff ||
+    !!correction || selectedDate !== conversion.vatDate ||
+    JSON.stringify(explicit) !== JSON.stringify(conversion.valuations) ||
+    details.date !== payment.date || conversionDate !== conversion.date ||
     details.source !== conversion.source;
+  const changed = edits || reviewed !== !!conversion.fxReviewed;
+  const savedPayment = !conversion.confirmed && !edits && !actions.skip && (sterling || pendingFee);
   useUnsavedChanges(changed && !actions.busy, t("Discard unsaved changes?"));
   const save = (confirmed: boolean) =>
     actions.save({
       action: "reviewSale",
-      payment: details,
+      payment: { ...details, conversionDate },
+      correction, oneOff: nonRecurring,
       revision: b.revision,
       id: conversion.id,
       ...(sterling ? { fxReviewed: reviewed } : {}),
       confirmed,
       vatDate,
-      valuations,
+      valuations: confirmed ? valuations : explicit,
     });
   return (
     <form
@@ -173,150 +239,194 @@ function RecordedSale({
           submit instanceof HTMLButtonElement && submit.value === "confirm";
         if (
           actions.busy ||
-          !validDates ||
-          (conversion.confirmed && !changed) ||
-          (confirm && preview.reason)
+          !validDates || !validFee ||
+          (conversion.confirmed && !changed) || (savedPayment && !confirm) ||
+          (confirm && !eligible)
         )
           return;
         void save(confirm);
       }}
     >
-      <strong>
-        {invoice.number} · {formatRate(payment.amount, invoice.currency)} ·{" "}
-        {t(conversion.confirmed && !changed ? "Confirmed" : "Needs review")}
-      </strong>
-      {invoice.external && <ExternalDetails invoice={invoice.external} data={data} />}
-      <div className="finance-grid">
-        <label>
-          {t("Payment date")}
-          <input
-            type="date"
-            value={details.date}
-            onChange={(ev) =>
-              changeDetail({
-                date: ev.target.value,
-                ...(!cross && !fee ? { conversionDate: ev.target.value } : {}),
-              })
-            }
-          />
-        </label>
+      <section className="payment-amounts finance-info">
+        <div className="finance-total">
+          <strong>{t("Payment recorded")}</strong>
+          <span>{formatDay(details.date || payment.date)}</span>
+        </div>
+        <div className="finance-total">
+          <span>{invoice.number} · {invoice.client}</span>
+          <strong>{formatRate(payment.amount, invoice.currency)}</strong>
+        </div>
         {cross && (
-          <>
+          <div className="finance-total">
+            <span>{t("Amount received")} · {row.account}</span>
+            <strong>{formatRate(row.amountMinor, row.currencyCode)}</strong>
+          </div>
+        )}
+        {(cross || fee) && !editing && (
+          <div className="finance-total">
+            <span>{t("Conversion fee")}</span>
+            <span className="payment-fee">
+              {fee ? formatRate(fee.total, fee.currency) : t("No separate fee")}
+              {fee && (
+                <button type="button" className="expense-link"
+                  disabled={changed || actions.busy} onClick={() => edit(draftOf(b, fee))}>
+                  {t(fee.confirmed ? "Edit expense" : "Review fee")}
+                </button>
+              )}
+              {editableFee && (
+                <button type="button" className="expense-link"
+                  onClick={() => {
+                    setDraft({ ...draft, date: details.conversionDate, source: details.source });
+                    editFee(true);
+                    setReviewed(false);
+                  }}>
+                  {t("Change fee")}
+                </button>
+              )}
+            </span>
+          </div>
+        )}
+      </section>
+      {fee && changed && <small>{t("Save the sale before editing the separate fee.")}</small>}
+      <details className="finance-advanced payment-details">
+        <summary>{t("Payment details")}</summary>
+        {cross && (
+          <div className="finance-info">
+            <BankFacts row={row} />
+            <small>{t("Amount received")} · {formatDay(row.date)} · {formatRate(row.amountMinor, row.currencyCode)}</small>
+          </div>
+        )}
+        {invoice.external && <ExternalDetails invoice={invoice.external} data={data} />}
+        <div className="finance-grid">
+          <label>
+            {t("Payment date")}
+            <input type="date" required value={details.date}
+              onChange={(ev) => changeDetail({
+                date: ev.target.value, ...(!cross && !fee ? { conversionDate: ev.target.value } : {}),
+              })} />
+          </label>
+          {cross && !editing && (
             <label>
               {t("Conversion date")}
-              <input
-                type="date"
-                disabled={!!fee}
-                min={details.date}
-                value={details.conversionDate}
-                onChange={(ev) =>
-                  changeDetail({ conversionDate: ev.target.value })
-                }
-              />
+              <input type="date" required disabled={!!fee} min={details.date} value={details.conversionDate}
+                onChange={(ev) => changeDetail({ conversionDate: ev.target.value })} />
             </label>
-            <label>
-              {t("Rate source")}
-              <input
-                maxLength={250}
-                value={details.source}
-                onChange={(ev) => changeDetail({ source: ev.target.value })}
-              />
-            </label>
-            <span>
-              {Number(conversion.rate).toLocaleString(dateLocale, {
-                maximumFractionDigits: 12,
-              })}{" "}
-              {row.currencyCode}/{invoice.currency}
-            </span>
-          </>
+          )}
+        </div>
+        {cross && !editing && (
+          <div className="payment-conversion">
+            <BankRate rate={conversion.rate} method={conversion.rateMethod}
+              from={invoice.currency} to={row.currencyCode} />
+            {conversion.rateMethod === "calculated" || conversion.rateMethod === "statement" ? (
+              <small>{t("Rate source")} · {conversion.rateMethod === "calculated" ? t("Invoice and bank transaction") : details.source}</small>
+            ) : (
+              <label>
+                {t("Rate source")}
+                <input maxLength={250} required value={details.source}
+                  onChange={(ev) => changeDetail({ source: ev.target.value })} />
+              </label>
+            )}
+          </div>
         )}
-      </div>
-      {fee && (
-        <small>
-          {t("Reverse the bank conversion to change this fee or its payment.")}
-        </small>
+        {fee && <small>{t("Reverse the bank conversion to change this fee or its payment.")}</small>}
+      </details>
+      {fx && (
+        <>
+          <ConversionFields row={row} invoice={invoice} paymentDate={details.date}
+            draft={draft} terms={fx} mismatch={mismatch}
+            change={(value) => {
+              if (value.date !== draft.date) setOneOff(false);
+              setDraft(value);
+              setReviewed(false);
+            }} />
+          {conversion.fee !== null && (
+            <button type="button" className="expense-link" onClick={() => { editFee(false); setReviewed(false); }}>
+              {t("Cancel fee change")}
+            </button>
+          )}
+          {conflict && <small className="posting-warning">{t("The invoice or fee conflicts with the original statement. Check the invoice, fee currency and amount.")}</small>}
+          {mismatch && fx.method === "manual" && <small className="posting-warning">{t("The net payment must equal the bank credit.")}</small>}
+        </>
       )}
       {!validDates && (
         <small className="posting-warning">
           {t("Enter the source and a conversion date on or after payment.")}
         </small>
       )}
-      {(cross || fee) && (
-        <Comparison
-          invoice={invoice}
-          row={row}
-          rate={conversion.rate}
-          fee={conversion.fee}
-          unit={conversion.feeCurrency}
-          values={valuations}
-        />
-      )}
-      {fee && (
+      {canValue && (
         <>
-          <button
-            type="button"
-            className="button secondary"
-            disabled={changed || actions.busy}
-            onClick={() => edit(draftOf(b, fee))}
-          >
-            {t("Fee")} · {formatRate(fee.total, fee.currency)} ·{" "}
-            {t(fee.confirmed ? "Confirmed" : "Needs review")} ·{" "}
-            {t("Edit expense")}
-          </button>
-          {changed && (
-            <small>{t("Save the sale before editing the separate fee.")}</small>
+          {vatApplies && (
+            <div className="finance-stack">
+              <small>{t("Service completed on {date}", { date: formatDay(invoice.serviceDate) })}</small>
+              <VatPeriodField
+                frequency={data.vatFrequency}
+                value={vatDate}
+                original={conversion.vatDate}
+                suggestion={invoice.serviceDate}
+                reference={invoice.serviceDate}
+                payment={invoice.lines.some((line) => line.reason === "REVERSE_CHARGE_EU")
+                  ? undefined : details.date}
+                source="invoice"
+                showMonth={sterling}
+                onChange={(day) => {
+                  setDate(day);
+                  setReviewed(false);
+                }}
+              />
+            </div>
           )}
-        </>
-      )}
-      {vatApplies && (
-        <div className="finance-stack">
-          <small>{t("Service completed on {date}", { date: formatDay(invoice.serviceDate) })}</small>
-          <VatPeriodField
-            frequency={data.vatFrequency}
-            value={vatDate}
-            original={conversion.vatDate}
-            suggestion={invoice.serviceDate}
-            reference={invoice.serviceDate}
-            payment={invoice.lines.some((line) => line.reason === "REVERSE_CHARGE_EU")
-              ? undefined : details.date}
-            source="invoice"
-            showMonth={sterling}
-            onChange={(day) => {
-              setDate(day);
+          <Valuations
+            currency={invoice.currency}
+            date={details.date}
+            vatDate={vatDate ?? invoice.serviceDate}
+            required={sterling}
+            review={suggest ? { rates, suggestions } : undefined}
+            values={explicit}
+            set={(v) => {
+              setRates(v);
               setReviewed(false);
             }}
+            amount={invoice.total}
+            vatAmount={invoice.lines.reduce((sum, line) => sum + line.net, 0)}
           />
-        </div>
-      )}
-      <Valuations
-        currency={invoice.currency}
-        date={details.date}
-        vatDate={vatDate ?? invoice.serviceDate}
-        required={sterling}
-        values={valuations}
-        set={(v) => {
-          setRates(v);
-          setReviewed(false);
-        }}
-        amount={invoice.total}
-        vatAmount={invoice.lines.reduce((sum, line) => sum + line.net, 0)}
-      />
-      {sterling && (
-        <label className="inline-check">
-          <input
-            type="checkbox"
-            checked={reviewed}
-            onChange={(ev) => setReviewed(ev.target.checked)}
-          />
-          {t(
-            "I verified the rates and VAT period. This conversion covers only this business receipt, including any realised exchange gain or loss.",
+          {cross && current.fee !== null && (
+            <ConversionBreakdown payment={payment} currency={row.currencyCode} rate={current.rate}
+              fee={current.fee} unit={current.feeCurrency}
+              income={valuations.find((v) => v.purpose === "income" && v.date === details.date)} />
           )}
-        </label>
+          {boundary && (
+            <div className="review-check">
+              <label className="inline-check">
+                <input type="checkbox" checked={oneOff} aria-describedby={formId + "-year-end"}
+                  onChange={(event) => { setOneOff(event.target.checked); setReviewed(false); }} />
+                {t("This was a one-off payment")}
+              </label>
+              <small id={formId + "-year-end"}>
+                {t("Regular payments around New Year can fall in a different tax year. Leave this unchecked for recurring payments, such as a monthly retainer, or if you’re unsure.")}
+              </small>
+            </div>
+          )}
+          {suggest && !preview.reason && (
+            <div className="review-check">
+              <label className="inline-check">
+                <input type="checkbox" checked={reviewed} aria-describedby={formId + "-conversion"}
+                  onChange={(ev) => setReviewed(ev.target.checked)} />
+                {t("I’ve checked this conversion")}
+              </label>
+              <small id={formId + "-conversion"}>
+                {t(preview.entries.some((entry) => entry.difference)
+                  ? "Check both valuations, the VAT period and the exchange gain or loss. Make sure the conversion covers only this invoice."
+                  : "Check both valuations and the VAT period. Make sure the conversion covers only this invoice.")}
+              </small>
+            </div>
+          )}
+          <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
+        </>
       )}
-      {preview.reason && (
+      {validFee && validDates && preview.reason &&
+        !(boundary && preview.reason === "Review the year-end allocation for recurring payments.") && (
         <p className="posting-warning">{t(reviewMessage(preview.reason))}</p>
       )}
-      <PostingEstimate entries={preview.entries} frequency={data.vatFrequency} />
       <button
         type="button"
         className="expense-link"
@@ -331,11 +441,25 @@ function RecordedSale({
         {t("Unlink payment")}
       </button>
       <DrawerActions>
-        <PreviewActions
+        {savedPayment ? (
+          <>
+            <button type="button" className={pendingFee ? "button primary" : "button secondary"}
+              disabled={actions.busy} onClick={actions.close}>
+              {t(pendingFee ? "Done" : "Finish later")}
+            </button>
+            {canValue && !preview.reason && (
+              <button type="button" className="button primary" disabled={actions.busy || !eligible}
+                onClick={() => void save(true)}>
+                {t("Complete tax review")}
+              </button>
+            )}
+          </>
+        ) : <PreviewActions
           actions={actions}
           form={formId}
-          disabled={actions.busy || !validDates}
-          eligible={!preview.reason}
+          disabled={actions.busy || !validDates || !validFee}
+          eligible={eligible}
+          confirmLabel={sterling ? t("Complete tax review") : undefined}
           confirmed={conversion.confirmed && !changed}
           advancesBatch={!!actions.skip}
           unchanged={!changed}
@@ -355,7 +479,7 @@ function RecordedSale({
               "This removes the sale from the tax preview until you confirm it again. The invoice stays linked.",
             ),
           }}
-        />
+        />}
       </DrawerActions>
     </form>
   );
@@ -421,38 +545,44 @@ function Incoming({
     i.number.trim().toLowerCase() === bill.number.trim().toLowerCase(),
   );
   const [id, select] = useState(initial?.id ?? ""),
-    [date, setDate] = useState(row.date),
-    [conversionDate, setDay] = useState(row.date);
-  const [fee, setFee] = useState(row.fee?.amount ?? 0),
-    [unit, setUnit] = useState<CurrencyCode>(
-      row.fee?.currency ?? row.currencyCode,
-    );
-  const [rate, setRate] = useState(row.rate ?? ""),
-    [source, setSource] = useState(row.rate ? row.account : "");
+    [date, setDate] = useState(row.date);
+  const [flatFee, setFlatFee] = useState(row.fee?.amount ?? 0);
   const [adjust, showAdjust] = useState(!!row.fee?.amount);
+  const [conversion, setConversion] = useState(() => conversionDraft(row));
+  function resetTerms() {
+    setFlatFee(row.fee?.amount ?? 0);
+    showAdjust(!!row.fee?.amount);
+    setConversion(conversionDraft(row));
+  }
   useUnsavedChanges(
     !actions.busy && (!!id || (external && (externalDirty || !!file || date !== row.date ||
-      conversionDate !== row.date || fee !== (row.fee?.amount ?? 0) || rate !== (row.rate ?? "") ||
-      source !== (row.rate ? row.account : "") || unit !== (row.fee?.currency ?? row.currencyCode) || adjust !== !!row.fee?.amount))),
+      flatFee !== (row.fee?.amount ?? 0) || adjust !== !!row.fee?.amount))),
     t("Discard unsaved changes?"),
   );
   const invoice = external
     ? { ...bill, id: "", outstanding: bill.total, received: 0 }
     : invoices.find((i) => i.id === id);
   const same = invoice?.currency === row.currencyCode;
+  const fx = invoice && !same
+    ? conversionTerms(row, { currency: invoice.currency, total: totalValid ? invoice.total : 0 }, conversion)
+    : null;
+  const fee = fx?.fee ?? flatFee;
+  const unit = fx?.unit ?? row.currencyCode;
+  const rate = fx?.rate ?? "1";
   let result;
-  if (invoice)
+  if (invoice && (!fx || fx.ready) && (!external || totalValid))
     try {
       result = settlement(
         invoice.total,
         invoice.currency,
         row.currencyCode,
-        same ? "1" : rate,
+        rate,
         fee,
         unit,
       );
     } catch {}
-  const conflicting = invoice && !matchesStatement(row, invoice, fee, unit);
+  const conflicting = invoice && (!fx || fx.ready) &&
+    (!external || (totalValid && invoice.total > 0)) && !matchesStatement(row, invoice, fee, unit);
   const simple = !external && same && row.currencyCode === "EUR" && !adjust && !row.original;
   const others = invoices.filter(
     (i) => i.currency === "EUR" && !inputs.has(i.id),
@@ -474,7 +604,7 @@ function Incoming({
       available === row.amountMinor &&
       !actions.busy &&
       !!date &&
-      (same || (conversionDate >= date && !!source.trim())) &&
+      (!fx || (fx.ready && conversion.date >= date && !!fx.source.trim())) &&
       result?.net === row.amountMinor &&
       !conflicting;
   return (
@@ -498,10 +628,11 @@ function Incoming({
           bankId: row.id,
           ...(external ? { external: parsed?.data } : { invoiceId: id }),
           date,
-          conversionDate: same ? date : conversionDate,
-          rate: same ? "1" : rate,
-          source: same ? row.account : source,
-          fee,
+          conversionDate: fx ? conversion.date : date,
+          rate,
+          ...(fx && { rateMethod: fx.method }),
+          source: fx?.source ?? row.account,
+          fee: fx?.unknown ? null : fee,
           feeCurrency: unit,
           valuations: [],
         }, file ? [file] : undefined);
@@ -514,13 +645,7 @@ function Incoming({
             bill={bill}
             change={(next) => {
               setExternalDirty(true);
-              if (next.currency !== bill.currency) {
-                setFee(row.fee?.amount ?? 0);
-                setUnit(row.fee?.currency === next.currency ? next.currency : row.currencyCode);
-                setRate(row.rate ?? "");
-                setSource(row.rate ? row.account : "");
-                showAdjust(!!row.fee?.amount);
-              }
+              if (next.currency !== bill.currency) resetTerms();
               setBill(next);
             }}
             file={file}
@@ -543,16 +668,7 @@ function Incoming({
             onChange={(ev) => {
               select(ev.target.value);
               add(ev.target.value, true);
-              setFee(row.fee?.amount ?? 0);
-              setRate(row.rate ?? "");
-              setSource(row.rate ? row.account : "");
-              showAdjust(!!row.fee?.amount);
-              setUnit(
-                row.fee?.currency ===
-                  invoices.find((i) => i.id === ev.target.value)?.currency
-                  ? (row.fee?.currency ?? row.currencyCode)
-                  : row.currencyCode,
-              );
+              resetTerms();
             }}
           >
             <option value="">{t("Choose an outstanding issued invoice.")}</option>
@@ -575,27 +691,26 @@ function Incoming({
                 onChange={(ev) => setDate(ev.target.value)}
               />
             </label>
-            <div className="finance-info">
-              <div>
-                {t("Invoice amount")}{" "}
+            <div className="finance-info payment-amounts">
+              <div className="finance-total">
+                <span>{t("Invoice amount")}</span>
                 <strong>{formatRate(invoice.total, invoice.currency)}</strong>
               </div>
-
-              <div>
-                {t(simple ? "Outstanding" : "Difference")}{" "}
+              <div className="finance-total">
+                <span>{t(fx ? "Amount received" : simple ? "Outstanding" : "Difference")}</span>
                 <strong>
-                  {simple
-                    ? formatRate(invoice.outstanding, invoice.currency)
-                    : result
-                      ? formatRate(
-                          row.amountMinor - result.net,
-                          row.currencyCode,
-                        )
-                      : "—"}
+                  {fx
+                    ? formatRate(row.amountMinor, row.currencyCode)
+                    : simple
+                      ? formatRate(invoice.outstanding, invoice.currency)
+                      : result
+                        ? formatRate(row.amountMinor - result.net, row.currencyCode)
+                        : "—"}
                 </strong>
               </div>
             </div>
           </div>
+          {fx && <small>{t("Use the date you first had access to the payment. It may be earlier than the conversion date.")}</small>}
           {simple && (
             <>
               {parts.map(({ invoiceId, amount }) => {
@@ -685,100 +800,49 @@ function Incoming({
                 disabled={!!row.fee?.amount}
                 onChange={(ev) => {
                   showAdjust(ev.target.checked);
-                  setFee(0);
+                  setFlatFee(0);
                 }}
               />
               {t("Fees and adjustments")}
             </label>
           )}
-          {(!same || adjust) && (
-            <div className="finance-grid">
-              {!same && (
-                <>
-                  <label>
-                    {t("Conversion date")}
-                    <input
-                      type="date"
-                      value={conversionDate}
-                      min={date}
-                      onChange={(ev) => setDay(ev.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {t("Rate source")}
-                    <input
-                      value={source}
-                      maxLength={250}
-                      onChange={(ev) => setSource(ev.target.value)}
-                    />
-                  </label>
-                  <label>
-                    {t("Exchange rate")} · {row.currencyCode}/{invoice.currency}
-                    <input
-                      inputMode="decimal"
-                      value={rate}
-                      onChange={(ev) =>
-                        setRate(ev.target.value.replace(",", "."))
-                      }
-                    />
-                  </label>
-                </>
-              )}
-              <Money
-                label={t("Fee")}
-                currency={unit}
-                value={fee}
-                set={setFee}
-                key={unit}
-              />
-              {!same && (
-                <label>
-                  {t("Fee currency")}
-                  <select
-                    value={unit}
-                    onChange={(ev) => {
-                      setUnit(ev.target.value as CurrencyCode);
-                      setFee(0);
-                    }}
-                  >
-                    {[row.currencyCode, invoice.currency].map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-              )}
-            </div>
+          {same && adjust && (
+            <Money label={t("Fee")} currency={unit} value={flatFee}
+              disabled={!!row.fee?.amount} set={setFlatFee} />
           )}
-          {(!same || adjust) && (
-            <Comparison
-              invoice={invoice}
+          {fx && (
+            <ConversionFields
               row={row}
-              rate={same ? "1" : rate}
-              fee={fee}
-              unit={unit}
-              values={[]}
+              invoice={invoice}
+              paymentDate={date}
+              draft={conversion}
+              change={(value) => {
+                setConversion(value);
+                if (external) setExternalDirty(true);
+              }}
+              terms={fx}
+              mismatch={totalValid && fx.ready && invoice.total > 0 && result?.net !== row.amountMinor}
             />
           )}
-          {!same && (
-            <small>
-              {t(
-                "Enter the actual bank rate. Check tax valuations separately after matching.",
-              )}
-            </small>
+          {fx && result && result.net !== row.amountMinor && (
+            <div className="finance-total posting-warning">
+              <span>{t("Difference")}</span>
+              <strong>{formatRate(row.amountMinor - result.net, row.currencyCode)}</strong>
+            </div>
           )}
-          {!same && (!source.trim() || conversionDate < date) && (
+          {result && (adjust || fee > 0) && (
+            <div className="finance-info">
+              {t("Before fees")} {formatRate(result.before, row.currencyCode)} −{" "}
+              {formatRate(result.fee, row.currencyCode)} = {formatRate(result.net, row.currencyCode)}
+            </div>
+          )}
+          {!simple && (invoice.received > 0 || available !== row.amountMinor ||
+            (invoice.total > 0 && (!fx || (fx.ready && fx.method === "manual" && !!rate)) &&
+              result?.net !== row.amountMinor)) && (
             <small className="posting-warning">
-              {t("Enter the source and a conversion date on or after payment.")}
+              {t("The net payment must equal the bank credit.")}
             </small>
           )}
-          {!simple && (!external || (invoice.total > 0 && (same || !!rate))) &&
-            (result?.net !== row.amountMinor ||
-              invoice.received > 0 ||
-              available !== row.amountMinor) && (
-              <small className="posting-warning">
-                {t("The net payment must equal the bank credit.")}
-              </small>
-            )}
           {conflicting && (
             <small className="posting-warning">
               {t(
@@ -1364,6 +1428,8 @@ export function Classification({
       {editingPersonal && personalInput}
     </SplitSummary>
   );
+  const reviewingPayment = mode === "choose" && invoices.length === 1 && !remaining &&
+    b.payments.some((p) => p.id === invoices[0].paymentId && p.currency !== row.currencyCode);
   function title() {
     if (mode === "income") return t("Record business income");
     if (mode === "external") return t("Record an invoice issued elsewhere");
@@ -1387,7 +1453,9 @@ export function Classification({
     if (mode === "direct" && initial === "income")
       return t("Record business income");
     if (replacing) return t("Reclassify");
-    if (initial === "sale") return t("Edit payment details");
+    if (initial === "sale" || (mode === "choose" && invoices.length && !remaining))
+      return t(b.conversions.find((item) => item.paymentId === (selected || invoices[0]?.paymentId))?.confirmed
+        ? "Payment details" : "Review for tax");
     return t("Classify transaction");
   }
   return (
@@ -1396,7 +1464,8 @@ export function Classification({
       title={title()}
       titleHelp={
         mode === "link" ? "expense" :
-        mode === "invoice" || initial === "sale" || mode === "reverse" ? "received" :
+        mode === "invoice" || initial === "sale" || mode === "reverse" ||
+        (mode === "choose" && invoices.length && !remaining) ? "received" :
         split && mode === "choose" ? "allocation" :
         mode === "choose" || mode === "remove" ? "transaction" : undefined
       }
@@ -1466,7 +1535,7 @@ export function Classification({
       }
     >
       <div className="bank-form finance-stack">
-        {split && mode !== "clear" && !matching ? (
+        {reviewingPayment ? null : split && mode !== "clear" && !matching ? (
           mode !== "direct" && summary
         ) : (
           <div className="bank-detail finance-stack">
@@ -1503,7 +1572,7 @@ export function Classification({
                 {formatRate(row.original.amount, row.original.currency)}
               </span>
             )}
-            {row.fee && (
+            {!!row.fee?.amount && (
               <span>
                 {t("Fee")} {formatRate(row.fee.amount, row.fee.currency)}
               </span>

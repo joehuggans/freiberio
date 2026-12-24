@@ -12,6 +12,7 @@ import { parseInteractiveAmount } from "@/lib/bank";
 import { type VatFrequency, type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
 import { type Valuation, type Rates, rateSchema, euros } from "@/lib/exchange";
 import { useLanguage } from "./language-provider";
+import { TermHelp } from "./term-help";
 import { formatVatPeriod } from "@/lib/vat-period";
 import { exitDrawer, type DrawerRef } from "./dialog";
 import { useNavigationGuard, useUnsavedChanges } from "./navigation";
@@ -280,6 +281,20 @@ export function Money({
     </label>
   );
 }
+export function useVatRates(currency: CurrencyCode | null) {
+  const [rates, setRates] = useState<Rates>({});
+  useEffect(() => {
+    if (!currency || currency === "EUR") return;
+    const controller = new AbortController();
+    void fetch("/api/reference/vat-rates", { signal: controller.signal })
+      .then((r) => r.json())
+      .then(setRates)
+      .catch(() => {});
+    return () => controller.abort();
+  }, [currency]);
+  return rates;
+}
+
 export function Valuations({
   currency,
   date,
@@ -289,6 +304,7 @@ export function Valuations({
   assets = false,
   vatDate,
   vatAmount = amount,
+  review,
   required = false,
 }: {
   currency: CurrencyCode;
@@ -299,19 +315,13 @@ export function Valuations({
   assets?: boolean;
   vatDate?: string;
   vatAmount?: number;
+  review?: { rates: Rates; suggestions: Valuation[] };
   required?: boolean;
 }) {
-  const { t, formatRate } = useLanguage();
-  const [rates, setRates] = useState<Rates>({});
-  useEffect(() => {
-    if (currency === "EUR") return;
-    const controller = new AbortController();
-    void fetch("/api/reference/vat-rates", { signal: controller.signal })
-      .then((r) => r.json())
-      .then(setRates)
-      .catch(() => {});
-    return () => controller.abort();
-  }, [currency]);
+  const { t, formatRate, dateLocale } = useLanguage();
+  const [editing, setEditing] = useState<Partial<Record<Valuation["purpose"], boolean>>>({});
+  const fetched = useVatRates(review ? null : currency);
+  const rates = review?.rates ?? fetched;
   if (currency === "EUR") return null;
   const purposes: Valuation["purpose"][] = assets
     ? ["vat", "income", "asset"]
@@ -319,11 +329,14 @@ export function Valuations({
   return (
     <div className="finance-stack">
       {purposes.map((purpose) => {
-        const value = values.find((v) => v.purpose === purpose);
+        const explicit = values.find((v) => v.purpose === purpose);
+        const suggestion = review?.suggestions.find((v) => v.purpose === purpose);
+        const value = explicit ?? suggestion;
         const day =
           value?.date ?? (purpose === "vat" && vatDate ? vatDate : date);
         const official = rates[day.slice(0, 7) + "-" + currency];
         function update(changes: Partial<Valuation>) {
+          if (review) setEditing((current) => ({ ...current, [purpose]: true }));
           set([
             ...values.filter((v) => v.purpose !== purpose),
             {
@@ -353,13 +366,30 @@ export function Valuations({
             );
           } catch {}
         }
-        return (
+        const wrongDay = value && review && (purpose === "vat"
+          ? value.date.slice(0, 7) !== vatDate?.slice(0, 7) : value.date !== date);
+        const incomplete = !preview || !value?.source.trim() || wrongDay;
+        const editor = (
           <details
             key={purpose}
-            open={required || (!!value && (!preview || !value.source.trim()))}
+            className={review ? "sale-valuation" : undefined}
+            open={review ? !!incomplete || !!editing[purpose] : required || (!!value && (!preview || !value.source.trim()))}
+            onToggle={review ? (event) => {
+              if (!event.currentTarget.open && editing[purpose])
+                setEditing((current) => ({ ...current, [purpose]: false }));
+            } : undefined}
           >
             <summary>
               {t(labels[purpose])} · {preview || t("Not set yet")}
+              {review && value && !incomplete && (
+                <small>
+                  {explicit ? value.source : purpose === "vat"
+                    ? t("Suggested using the BMF monthly rate · {month}", {
+                        month: formatVatPeriod(day, "MONTHLY", dateLocale).replace(" ", "\u00a0"),
+                      })
+                    : t("Suggested from the same-day conversion before fees")}
+                </small>
+              )}
             </summary>
             {required && (
               <p>
@@ -425,7 +455,7 @@ export function Valuations({
                   onChange={(e) =>
                     update({
                       rate: e.target.value.replace(",", "."),
-                      source: value?.source.startsWith("BMF ")
+                      source: (review && !explicit) || value?.source.startsWith("BMF ")
                         ? ""
                         : (value?.source ?? ""),
                     })
@@ -446,17 +476,24 @@ export function Valuations({
                   {t("Check the amount and rate.")}
                 </small>
               )}
-              {value && (
+              {explicit && (
                 <button
                   type="button"
                   className="button secondary"
                   onClick={() => set(values.filter((v) => v !== value))}
                 >
-                  {t("Clear")}
+                  {t(suggestion ? "Use suggested rate" : "Clear")}
                 </button>
               )}
             </div>
           </details>
+        );
+        if (!review || (purpose !== "vat" && purpose !== "income")) return editor;
+        return (
+          <div className="valuation-with-help" key={purpose}>
+            {editor}
+            <TermHelp term={purpose === "vat" ? "vatValuation" : "incomeValuation"} />
+          </div>
         );
       })}
     </div>

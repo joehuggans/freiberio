@@ -12,7 +12,7 @@ import {
 } from "./billing";
 import { categoryIds } from "./expense-categories";
 import { outsideEuExport } from "./vat";
-import { convert, rateSchema, valuationSchema } from "./exchange";
+import { bankRateMethod, convert, rateSchema, valuationSchema } from "./exchange";
 import type { Message } from "./i18n";
 
 const id = z.uuid(),
@@ -139,10 +139,13 @@ export const conversionSchema = z.strictObject({
   fxReviewed: z.boolean().optional(),
   vatDate: date.nullable().default(null),
   confirmed: z.boolean().default(false),
-  fee: money,
+  // null means the fee still needs checking. Zero confirms no separate charge.
+  fee: money.nullable(),
+  oneOff: z.literal(true).optional(),
   feeCurrency: currency,
   date,
   rate: rateSchema,
+  rateMethod: bankRateMethod.optional(),
   source: text.min(1),
   valuations: z.array(valuationSchema).max(2),
 });
@@ -528,7 +531,7 @@ export function conversionLeg(
   r: BankTransaction,
   bankCurrency: CurrencyCode,
 ) {
-  if (p.currency !== r.currencyCode || p.currency === bankCurrency) return null;
+  if (c.fee === null || p.currency !== r.currencyCode || p.currency === bankCurrency) return null;
   const fee = c.feeCurrency === p.currency ? c.fee : 0;
   if (r.amountMinor === p.amount) return "receipt";
   if (r.amountMinor === fee - p.amount) return "exchange";

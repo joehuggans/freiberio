@@ -114,6 +114,11 @@ async function main() {
                 : undefined,
             )
           : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      if (process.env.BANK_TEST_INCOME && narrow) {
+        const credit = backup.transactions!.find((row) => row.description === "Sale")!;
+        credit.rate = "1.130500";
+        credit.fee = { currency: "EUR", amount: 0 };
+      }
       if (process.env.BANK_TEST_VAT) {
         backup.businessProfile!.vatFrequency = narrow
           ? locale === "de" ? "MONTHLY" : "NOT_SET"
@@ -1032,34 +1037,61 @@ async function main() {
         await shortcut(bankRow(desc), t("Match invoice"));
         await invoice.selectOption(backup.invoices[index].id);
         await field(t("Payment date") + " · GBP").fill("2026-12-05");
-        await field(t("Conversion date")).fill("2026-12-10");
-        await field(t("Rate source")).fill("Example FX receipt " + unit);
-        await field(t("Exchange rate") + " · EUR/GBP").fill("1.16");
+        await selectField(t("Conversion fee")).selectOption("known");
         await selectField(t("Fee currency")).selectOption(unit);
-        await field(t("Fee")).fill(index ? "5.80" : "5");
-        await modal.getByText(money(0), { exact: true }).waitFor();
+        await field(t("Fee amount")).fill(index ? "5.80" : "5");
+        await modal.getByText(t("Calculated rate"), { exact: true }).waitFor();
+        await modal.getByText(t("Advanced conversion settings"), { exact: true }).click();
+        await field(t("Conversion date")).fill("2026-12-10");
+        if (index) {
+          await field(t("Enter the bank’s exchange rate manually")).check();
+          await field(t("Rate source")).fill("Example FX receipt " + unit);
+          await field(t("Exchange rate") + " · EUR/GBP").fill("1.16");
+        }
+        await fits();
         await modal
           .getByRole("button", { name: t("Match invoice"), exact: true })
           .click();
         assert.equal(await modal.getByRole("combobox", { name: t("VAT reporting period"), exact: true }).inputValue(), "2026-Q4");
+        const receipt = (await snapshot()).ledger!.conversions.find((c) => c.feeCurrency === unit && c.fee)!;
+        assert.equal(receipt.rate, "1.16");
+        assert.equal(receipt.rateMethod, index ? "manual" : "calculated");
+        if (index) assert.equal(receipt.source, "Example FX receipt " + unit);
         const earn = modal
           .locator("details")
           .filter({ hasText: t("EÜR valuation") });
         const tax = modal
           .locator("details")
           .filter({ hasText: t("VAT valuation") });
-        await tax.getByRole("button", { name: /BMF/ }).click();
-        await earn.getByLabel(t("Exchange rate"), { exact: true }).fill("1.16");
-        await earn
-          .getByLabel(t("Rate source"), { exact: true })
-          .fill("Fictional 5 Dec");
+        await tax.getByText(t("Suggested using the BMF monthly rate · {month}", {
+          month: locale === "de" ? "Dezember 2026" : "December 2026",
+        })).waitFor();
+        assert.equal(await tax.getAttribute("open"), null);
+        assert.equal(await earn.getAttribute("open"), "");
+        const fxBreakdown = modal.locator(".conversion-breakdown");
+        const receiptRate = earn.getByLabel(t("Exchange rate"), { exact: true });
+        await fxBreakdown.getByText(t("Converted amount before fees")).waitFor();
+        await receiptRate.fill("1.15");
+        const gain = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange gain") });
+        await gain.getByText("+ " + money(1000)).waitFor();
+        await receiptRate.fill("1.17");
+        const loss = fxBreakdown.locator(".finance-total").filter({ hasText: t("Exchange loss") });
+        await loss.getByText("− " + money(1000)).waitFor();
+        await earn.getByLabel(t("Rate source"), { exact: true }).fill("Fictional 5 Dec");
+        const checkDifference = modal.getByText(t("Check both valuations, the VAT period and the exchange gain or loss. Make sure the conversion covers only this invoice."));
+        await checkDifference.waitFor();
+        await receiptRate.fill("1.16");
+        assert.equal(await gain.count(), 0);
+        assert.equal(await loss.count(), 0);
+        assert.equal(await checkDifference.count(), 0);
+        await modal.getByText(t("Check both valuations and the VAT period. Make sure the conversion covers only this invoice.")).waitFor();
         assert.equal(await button(t("Complete tax review")).count(), 0);
         await modal.locator('input[type="checkbox"]').check();
         await fits();
         await save(t("Complete tax review"));
-        await shortcut(bankRow(desc), t("Edit payment details"));
+        await shortcut(bankRow(desc), t("Review for tax"));
         await modal
-          .getByRole("button", { name: new RegExp(t("Edit expense")) })
+          .getByRole("button", { name: t("Review fee") })
           .click();
         await vat.selectOption("zero");
         await selectField(t("Reason for no VAT")).selectOption("exempt");

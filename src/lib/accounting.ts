@@ -151,7 +151,7 @@ export function assetSchedule(asset: Asset, cost: number) {
   }
   return result;
 }
-function nearBoundary(day: string) {
+export function nearBoundary(day: string) {
   return day.slice(5) <= "01-10" || day.slice(5) >= "12-22";
 }
 // Both payment and contractual due date must fall in the same year-end window.
@@ -219,7 +219,7 @@ export function conversionFees({ ledger, rows }: Finance) {
   for (const c of ledger.conversions) {
     const p = payments.get(c.paymentId);
     if (
-      !c.feeExpense ||
+      c.fee === null || !c.feeExpense ||
       c.feeCurrency !== "GBP" ||
       p?.currency !== "GBP" ||
       targets.get(c.paymentId) !== "EUR"
@@ -516,7 +516,8 @@ function sterlingPreview(
   if (invoice.status !== "REGULAR") return hold(unsupportedSale);
   if (!supported(invoice.serviceDate) || (c.vatDate && !supported(c.vatDate)))
     return hold(unknown);
-  if (nearBoundary(p.date) || nearBoundary(c.date)) return hold(yearEnd);
+  if (c.fee === null) return hold("Check the conversion fee before completing tax review.");
+  if ((nearBoundary(p.date) || nearBoundary(c.date)) && !c.oneOff) return hold(yearEnd);
   const income = c.valuations.find((v) => v.purpose === "income");
   const tax = c.valuations.find((v) => v.purpose === "vat");
   if (
@@ -599,6 +600,7 @@ export function invoicePreview(
     !supported(conversion.date)
   )
     return hold(unknown);
+  if (conversion.fee === null) return hold("Check the conversion fee before completing tax review.");
   if (
     payment.currency !== "EUR" &&
     (payment.currency !== "GBP" || bankCurrency !== "EUR")

@@ -18,9 +18,10 @@ import {
   conversionFees,
   directPreview,
   invoicePreview,
+  nearBoundary,
 } from "./accounting";
 import { rules2026 } from "./rules-2026";
-import { convert, settlement, euros } from "./exchange";
+import { convert, rateFromAmounts, settlement, euros } from "./exchange";
 import type { CurrencyCode } from "./billing";
 
 export function finance(data: WorkspaceBackup): Finance {
@@ -171,15 +172,30 @@ export function validateLedger(data: Finance) {
     requireValid(
       r && r.amountMinor > 0 && m.amount === p.amount && c.rate === m.rate,
     );
+    // A provisional ratio only reconciles the two amounts. It is never a
+    // documented exchange rate and cannot produce a fee or tax confirmation.
+    requireValid((c.fee === null) === (c.rateMethod === "net"));
+    if (c.fee === null)
+      requireValid(!c.confirmed && !c.fxReviewed && !c.feeExpense && !r.fee?.amount &&
+        c.feeCurrency === r.currencyCode && p.currency !== r.currencyCode &&
+        c.valuations.every((v) => v.purpose !== "income"));
+    if (c.oneOff)
+      requireValid(p.currency === "GBP" && r.currencyCode === "EUR" &&
+        (nearBoundary(p.date) || nearBoundary(c.date)));
     const result = settlement(
       p.amount,
       p.currency,
       r.currencyCode,
       c.rate,
-      c.fee,
+      c.fee ?? 0,
       c.feeCurrency,
     );
     requireValid(result.net === m.bankAmount);
+    if (c.rateMethod === "statement") requireValid(c.rate === r.rate && p.currency !== r.currencyCode);
+    if (c.rateMethod === "calculated" || c.rateMethod === "net")
+      requireValid(c.rate === rateFromAmounts(
+        p.amount, p.currency, m.bankAmount, r.currencyCode, c.fee ?? 0, c.feeCurrency,
+      ));
     const invoice = invoices.get(index.targets.get(p.id)!.target)!;
     if (c.external) {
       const key = c.external.number.toLowerCase();
@@ -201,7 +217,7 @@ export function validateLedger(data: Finance) {
           !r.original &&
           !c.valuations.length,
       );
-    } else requireValid(matchesStatement(r, invoice, c.fee, c.feeCurrency));
+    } else requireValid(matchesStatement(r, invoice, c.fee ?? 0, c.feeCurrency));
     if (c.confirmed)
       requireValid(
         !invoicePreview(invoice, p, c, r.currencyCode, balances.before(p.id))

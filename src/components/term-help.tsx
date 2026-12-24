@@ -18,6 +18,14 @@ const definitions = {
     "VAT reporting period",
     "This is the return in which the sale appears. Freiberio suggests the service date for a matched invoice and the transaction date for other income. Check which applies to your VAT accounting method. If you already filed for that period, check whether you need to correct the return.",
   ],
+  vatValuation: [
+    "VAT valuation",
+    "This is the sale amount for your VAT return, excluding VAT. You may need to report the sale even when no VAT is due. Freiberio suggests the monthly rate from Germany’s finance ministry (BMF), which can differ from your bank’s rate.",
+  ],
+  incomeValuation: [
+    "EÜR valuation",
+    "To calculate profit, Freiberio uses the euro value of the payment when you first had access to it. For a same-day conversion, the suggested value equals the bank credit plus any fee. The fee counts as a separate expense.",
+  ],
   expense: [
     "Expense",
     "A purchase you record in Freiberio with its supplier, cost, category, tax details and supporting documents. The payments you record determine whether it is unpaid, partially paid or paid.",

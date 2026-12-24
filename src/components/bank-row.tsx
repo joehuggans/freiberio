@@ -229,7 +229,7 @@ export function BankRow({
       )}
       <Shortcut
         icon={Pencil}
-        label={t("Edit payment details")}
+        label={t(state.review ? "Review for tax" : "Edit payment details")}
         disabled={actions.busy}
         onClick={open({ mode: "sale", paymentId: sale?.payment.id })}
       />
@@ -385,7 +385,7 @@ export function BankRow({
     });
     items.push(
       {
-        label: t("Edit payment details"),
+        label: t(state.review ? "Review for tax" : "Edit payment details"),
         run: open({ mode: "sale", paymentId: payment.id }),
         section,
       },
