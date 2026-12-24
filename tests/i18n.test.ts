@@ -18,6 +18,33 @@ import {
 } from "../src/lib/billing";
 import { hours } from "../src/lib/types";
 import { nextTaxReminders } from "../src/lib/tax-reminders";
+import { profileSectionSchemas } from "../src/lib/billing-validation";
+import { audienceDescription, registrationConfirmation, supportedAudience } from "../src/lib/registration";
+
+test("both languages distinguish the professional scope from general self-employment", () => {
+  const en = translator("en");
+  const de = translator("de");
+  for (const message of [audienceDescription, supportedAudience] as const) {
+    assert.match(en(message), /Freiberufler in Germany.*EÜR/);
+    assert.match(de(message), /Freiberufler in Deutschland.*EÜR/);
+  }
+  assert.match(en(supportedAudience), /Commercial activities .*corporations are not supported/);
+  assert.match(de(supportedAudience), /Gewerbliche Tätigkeiten und Kapitalgesellschaften werden nicht unterstützt/);
+  assert.match(en(registrationConfirmation), /I confirm.*Freiberufler in Germany.*EÜR/);
+  assert.match(de(registrationConfirmation), /Ich bestätige.*Deutschland freiberuflich.*EÜR/);
+});
+
+test("a practice name cannot replace the professional's full name in either language", () => {
+  const result = profileSectionSchemas.details.safeParse({
+    legalName: " ", tradingName: "Example Studio", email: "", phone: "",
+    addressLine1: "", addressLine2: "", postalCode: "", city: "", countryCode: "DE",
+  });
+  assert.ok(!result.success);
+  const [issue] = result.error.issues;
+  assert.deepEqual(issue.path, ["legalName"]);
+  assert.equal(errorMessage("en", issue.message), "Enter your full legal name.");
+  assert.equal(errorMessage("de", issue.message), "Gib deinen vollständigen Namen ein.");
+});
 
 test("language preference takes priority over supported browser languages", () => {
   assert.equal(resolveLocale("en", "de-DE,de;q=0.9"), "en");

@@ -4,7 +4,7 @@ All invoice features must support English and German. See [the translation guide
 
 ## Multi-currency billing
 
-Freiberio supports freelancers in Germany serving clients worldwide.
+Freiberio supports only Freiberufler in Germany who use EÜR. Their clients can be based worldwide.
 
 - For hourly services, preserve the agreed rate and invoice amount in the billing currency. For example, an invoice issued in GBP retains its GBP amounts after payment in EUR.
 - Record the actual bank receipt, identifiable fees and conversion information separately. Allow for partial payments, grouped receipts and conversion after payment. A conversion can cover multiple payments.
@@ -22,6 +22,7 @@ Freiberio supports freelancers in Germany serving clients worldwide.
 - Drafts snapshot descriptions, tracked durations, quantities, rates and VAT. Linked time is reserved against duplicate billing, remains Billable, and cannot be edited or deleted until removed from the draft. Removing a line or deleting its draft releases the time.
 - Per-line VAT offers 0%, 7% and 19%. There is no custom-rate entry field. Store the chosen numeric rate rather than a live reference, so supported rates can change later without rewriting saved invoices. A saved percentage outside the current choices remains visible as a saved rate and is preserved when editing other fields. An unfinished draft may leave VAT unset; this is distinct from 0% and leaves the final total undetermined.
 - Choosing 0% requires a reason. The reason dropdown shows five common service cases with short explanations: “This is an export outside of the EU” (with service-specific help), EU/domestic reverse charge, small-business exemption and specific exemptions. Only specific exemptions need an additional explanation/legal-basis field in the usual flow. Older saved statutory-zero-rate or other reasons remain readable/editable without being offered on new lines. Do not select treatment from the client's country alone.
+- The [2026 tax preview cannot confirm payments for invoices with a § 4 UStG exemption](accounting.md#vat-exempt-professional-services), including mixed invoices. Support remains deferred.
 - Net amounts and VAT are calculated in integer minor units with half-up rounding per line. VAT is calculated on the rounded net line amount. Preserve exact tracked seconds until the quantity is edited. These draft calculations do not replace review of transaction-specific treatment before issuing.
 - Invoicing covers professional services. Additional categories require separate bookkeeping and reporting rules.
 - Bank CSV import, [expense matching and invoice receipts](accounting.md) are available for testing.

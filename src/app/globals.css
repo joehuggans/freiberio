@@ -1691,8 +1691,32 @@ p {
   font-size: 0.83rem;
   color: var(--label);
 }
-.auth-form-wrap input {
+.auth-form-wrap input:not([type="checkbox"]) {
   padding: 12px;
+}
+.business-scope {
+  margin: 0;
+  color: var(--muted);
+  font-size: .875rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.business-scope a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: .15em;
+}
+.auth-form-wrap .registration-confirmation {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 10px;
+  line-height: 1.5;
+  cursor: pointer;
+}
+.registration-confirmation input[type="checkbox"] {
+  margin-top: 2px;
+  padding: 0;
 }
 .auth-submit {
   white-space: normal;

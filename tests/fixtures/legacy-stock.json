@@ -1,0 +1,96 @@
+{
+  "format": "freiberio-workspace",
+  "version": 6,
+  "bankAccounts": [],
+  "ledger": {
+    "revision": 1,
+    "expenses": [
+      {
+        "id": "bd76fcd6-edb6-42c9-a632-ba06bc62e46c",
+        "supplier": "Fictional Vendor",
+        "date": "2026-04-04",
+        "currency": "EUR",
+        "total": 23800,
+        "status": "REGULAR",
+        "reference": "ABC",
+        "external": true,
+        "documents": [],
+        "notes": "",
+        "items": [
+          {
+            "id": "81e98ec2-aff1-4971-90e6-81ece652bd84",
+            "category": "materials",
+            "amount": 5950,
+            "inclusive": true,
+            "vat": "standard",
+            "foreignRate": 0,
+            "business": 10000,
+            "deduction": 10000,
+            "input": 10000
+          },
+          {
+            "id": "5cc80863-64b8-4c62-ad2f-d758fc1a2872",
+            "category": "stock",
+            "amount": 17850,
+            "inclusive": true,
+            "vat": "standard",
+            "foreignRate": 0,
+            "business": 10000,
+            "deduction": 10000,
+            "input": 10000
+          }
+        ],
+        "vatDate": "2026-04-04",
+        "serviceDate": "2026-04-04",
+        "received": "2026-04-04",
+        "invoiceChecked": true,
+        "valuations": [],
+        "confirmed": true,
+        "rule": "DE-2026.2"
+      }
+    ],
+    "assets": [],
+    "payments": [
+      {
+        "id": "10a32bcf-6b86-4a82-9f0a-4fa502ecb023",
+        "date": "2026-04-04",
+        "amount": 23800,
+        "currency": "EUR",
+        "method": "cash"
+      }
+    ],
+    "allocations": [
+      {
+        "id": "ba16eb49-f0ed-426f-8ea9-abd0eaf4865a",
+        "paymentId": "10a32bcf-6b86-4a82-9f0a-4fa502ecb023",
+        "kind": "expense",
+        "target": "bd76fcd6-edb6-42c9-a632-ba06bc62e46c",
+        "amount": 23800
+      }
+    ],
+    "matches": [],
+    "conversions": [],
+    "classifications": [],
+    "documents": [],
+    "history": [
+      {
+        "revision": 1,
+        "at": "2026-12-24T11:47:03.321Z",
+        "action": "confirmed",
+        "record": "bd76fcd6-edb6-42c9-a632-ba06bc62e46c",
+        "before": "{\"expense\":{\"id\":\"bd76fcd6-edb6-42c9-a632-ba06bc62e46c\",\"supplier\":\"Fictional Vendor\",\"date\":\"2026-04-04\",\"currency\":\"EUR\",\"total\":23800,\"status\":\"REGULAR\",\"reference\":\"ABC\",\"external\":true,\"documents\":[],\"notes\":\"\",\"items\":[{\"id\":\"81e98ec2-aff1-4971-90e6-81ece652bd84\",\"category\":\"materials\",\"amount\":5950,\"inclusive\":true,\"vat\":\"standard\",\"foreignRate\":0,\"business\":10000,\"deduction\":10000,\"input\":10000},{\"id\":\"5cc80863-64b8-4c62-ad2f-d758fc1a2872\",\"category\":\"stock\",\"amount\":17850,\"inclusive\":true,\"vat\":\"standard\",\"foreignRate\":0,\"business\":10000,\"deduction\":10000,\"input\":10000}],\"vatDate\":\"2026-04-04\",\"serviceDate\":\"2026-04-04\",\"received\":\"2026-04-04\",\"invoiceChecked\":true,\"valuations\":[],\"confirmed\":true,\"rule\":\"DE-2026.2\"},\"payments\":[{\"id\":\"10a32bcf-6b86-4a82-9f0a-4fa502ecb023\",\"date\":\"2026-04-04\",\"amount\":23800,\"currency\":\"EUR\",\"method\":\"cash\",\"links\":[]}],\"assets\":[]}"
+      }
+    ]
+  },
+  "transactions": [],
+  "exportedAt": "2026-12-24T11:47:03.304Z",
+  "workspace": {
+    "name": "My workspace",
+    "createdAt": "2026-12-24T11:47:03.304Z"
+  },
+  "businessProfile": null,
+  "clients": [],
+  "projects": [],
+  "entries": [],
+  "invoices": []
+}

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { APIError, createAuthMiddleware, getSessionFromCtx } from "better-auth/api";
@@ -6,10 +7,14 @@ import { passkey } from "@better-auth/passkey";
 import { db } from "./db";
 import { accountPassword } from "./account-password";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./password-policy";
+import { confirmedRegistration, confirmationRequired } from "./registration";
 import { authLocale, canSendSignInEmail } from "./auth-policy";
 import { authMailConfigured, sendAuthEmail } from "./auth-mail";
 
 const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000");
+// Better Auth hashes the whole token, so a link issued before named requests
+// required confirmation cannot acquire this version at redemption.
+const linkVersion = "v2.";
 
 export const auth = betterAuth({
   appName: "Freiberio",
@@ -50,9 +55,10 @@ export const auth = betterAuth({
     magicLink({
       expiresIn: 600,
       storeToken: "hashed",
+      generateToken: () => linkVersion + randomBytes(32).toString("base64url"),
       // The database creation hook also checks registration at redemption time.
       disableSignUp: false,
-      sendMagicLink: async ({ email, url }, ctx) => {
+      sendMagicLink: async ({ email, url, metadata }, ctx) => {
         const started = Date.now();
         try {
           const user = await db.user.findUnique({
@@ -60,7 +66,7 @@ export const auth = betterAuth({
             select: { emailVerified: true },
           });
           const signupAllowed = process.env.ALLOW_SIGNUP === "true" || await db.user.count() === 0;
-          if (canSendSignInEmail(user, signupAllowed))
+          if (canSendSignInEmail(user, signupAllowed, confirmedRegistration(ctx?.body?.name, metadata)))
             await sendAuthEmail(email, url, authLocale(ctx?.request?.headers), "signin");
         } catch {
           // Same response for unknown addresses, disabled recovery and delivery
@@ -84,6 +90,9 @@ export const auth = betterAuth({
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path === "/sign-up/email")
         throw new APIError("FORBIDDEN", {message: "Verify your email using a sign-in link before creating an account."});
+      if (ctx.path === "/sign-in/magic-link" && ctx.body?.name !== undefined &&
+          !confirmedRegistration(ctx.body.name, ctx.body.metadata))
+        throw new APIError("BAD_REQUEST", { message: confirmationRequired });
       if (ctx.path === "/change-password") {
         const session = await getSessionFromCtx(ctx);
         if (!session || Date.now() - new Date(session.session.createdAt).getTime() >= 600_000)
@@ -153,7 +162,12 @@ export const auth = betterAuth({
     }}},
     user: {
       create: {
-        before: async (user) => {
+        before: async (user, ctx) => {
+          // Only new, named requests passed the declaration step. Existing
+          // accounts can still redeem older links without creating a user.
+          if (ctx?.path !== "/magic-link/verify" || !user.emailVerified || !user.name.trim() ||
+              typeof ctx.query?.token !== "string" || !ctx.query.token.startsWith(linkVersion))
+            return false;
           if (process.env.ALLOW_SIGNUP === "true") return { data: user };
           if ((await db.user.count()) > 0)
             throw new APIError("FORBIDDEN", { message: "Registration is closed. Sign in with your existing account." });

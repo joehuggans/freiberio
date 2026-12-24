@@ -1,14 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { confirmedRegistration } from "../src/lib/registration";
 import { accountPath, authLocale, canSendSignInEmail } from "../src/lib/auth-policy";
 
 test("email recovery requires a verified address and new accounts respect registration policy", () => {
   for (const signupAllowed of [true, false]) {
-    assert.equal(canSendSignInEmail({ emailVerified: false }, signupAllowed), false);
-    assert.equal(canSendSignInEmail({ emailVerified: true }, signupAllowed), true);
+    for (const confirmed of [true, false]) {
+      assert.equal(canSendSignInEmail({ emailVerified: false }, signupAllowed, confirmed), false);
+      assert.equal(canSendSignInEmail({ emailVerified: true }, signupAllowed, confirmed), true);
+      assert.equal(canSendSignInEmail(null, signupAllowed, confirmed), signupAllowed && confirmed);
+    }
   }
-  assert.equal(canSendSignInEmail(null, false), false);
-  assert.equal(canSendSignInEmail(null, true), true);
+});
+
+test("registration requires a named request and an explicit Freiberufler and EÜR confirmation", () => {
+  const valid = { freiberuflerEuer: true };
+  for (const name of [undefined, null, "", "   ", "a".repeat(121)])
+    assert.equal(confirmedRegistration(name, valid), false);
+  for (const flag of [false, null, undefined, "true", 1])
+    assert.equal(confirmedRegistration("Example", { freiberuflerEuer: flag }), false);
+  assert.equal(confirmedRegistration("Example", undefined), false);
+  assert.equal(confirmedRegistration("Example", valid), true);
 });
 
 test("account onboarding preserves supported destinations and rejects redirect injection", () => {

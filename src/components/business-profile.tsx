@@ -28,6 +28,7 @@ import {
 } from "@/lib/billing";
 import { hasSettings, profileOn, type DatedSection } from "@/lib/profile-history";
 import { berlinDay, defaultNumbering } from "@/lib/invoice-number";
+import { BusinessScope } from "./business-scope";
 import { InvoiceSettings } from "./invoice-settings";
 import { AddressFields } from "./billing-fields";
 import { SelectField } from "./select-field";
@@ -473,16 +474,21 @@ export function BusinessProfileFields({
       )}
       <fieldset className="profile-card" disabled={busy}>
         <legend>{t(sections[section].label)}</legend>
-        {(section === "details" || section === "tax") && <ProfileDates section={section} />}
+        {(section === "details" || section === "tax") && (
+          <>
+            <BusinessScope />
+            <ProfileDates section={section} />
+          </>
+        )}
         {section === "details" && (
           <>
             {field(
               "legalName",
-              t("Full legal name / registered business name"),
+              t("Full legal name"),
               200,
-              { required: true, autoComplete: "organization" },
+              { required: true, autoComplete: "name" },
             )}
-            {field("tradingName", t("Trading name (optional)"), 200)}
+            {field("tradingName", t("Professional or practice name (optional)"), 200)}
             <div className="form-two">
               {field("email", t("Business email (optional)"), 254, {
                 type: "email",
@@ -576,7 +582,7 @@ export function BusinessProfileFields({
             </label>
             <p className="field-note">
               {t(
-                "Your business status. The VAT treatment of each invoice will be set separately.",
+                "Choose your VAT status. You set the VAT treatment separately on each invoice.",
               )}
             </p>
             <label>

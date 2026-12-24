@@ -23,6 +23,7 @@ async function main() {
       },
     });
   try {
+    const firstUser = (await db.user.count()) === 0;
     for (const [cookie, language, expected] of [
       ["", "de-AT,en;q=0.8", "de"],
       ["freiberio-language=en", "de-DE", "en"],
@@ -34,16 +35,22 @@ async function main() {
       const html = await response.text();
       assert.ok(html.includes(`lang="${expected}"`));
       const signIn = expected === "de" ? "Anmelden" : "Sign in";
-      assert.ok(html.includes(`<h1>${signIn}</h1>`));
+      const create = expected === "de" ? "Konto erstellen" : "Create account";
+      assert.ok(html.includes(`<h1>${firstUser ? create : signIn}</h1>`));
+      assert.match(html, /<meta name="description" content="[^"]*Freiberufler[^"]*EÜR/);
       assert.ok(html.includes(`<title>${signIn} · Freiberio</title>`));
       assert.doesNotMatch(html, /auth-story|auth-features|open-source-link/);
-      assert.ok(html.includes(expected === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey"));
+      assert.equal(html.includes('name="freiberuflerEuer"'), firstUser);
+      if (!firstUser)
+        assert.ok(html.includes(expected === "de" ? "Mit Passkey anmelden" : "Sign in with a passkey"));
     }
     const manifest = await (
       await read("/manifest.webmanifest", "freiberio-language=de")
     ).json();
     assert.equal(manifest.lang, "de");
-    assert.match(manifest.description, /Kostenlose Zeiterfassung/);
+    assert.match(manifest.description, /Kostenlose Zeiterfassung.*Freiberufler.*EÜR/);
+    const english = await (await read("/manifest.webmanifest", "freiberio-language=en")).json();
+    assert.match(english.description, /exclusively for Freiberufler in Germany.*EÜR/);
     const missing = await read(
       "/missing-localization-page",
       "freiberio-language=de",

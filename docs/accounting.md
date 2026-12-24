@@ -1,6 +1,26 @@
 # Expenses, bank reconciliation and the 2026 tax preview
 
-**Development preview for German sole traders using EÜR.** The figures cover selected confirmed records. They cannot establish a complete tax return or submit one. Check the facts, evidence, dates and tax treatment with a qualified tax professional before relying on them.
+**Development preview exclusively for Freiberufler in Germany using EÜR.** The figures cover selected confirmed records. They cannot establish a complete tax return or submit one. Check the facts, evidence, dates and tax treatment with a qualified tax professional before relying on them.
+
+## Scope of the preview
+
+The workspace covers a professional activity within [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) using [EÜR](https://www.gesetze-im-internet.de/estg/__4.html). The registration confirmation describes intended use. It does not determine the activity’s tax classification or select a VAT status. The [small-business VAT scheme](https://www.gesetze-im-internet.de/ustg_1980/__19.html) is a separate choice.
+
+Keep commercial activity outside this workspace. Use **Project materials** for materials consumed in professional work. **Stock for resale** is retired. Existing entries keep their label and 2026 EÜR line 29 mapping, including after backup restoration. The Expenses filter offers this category only when the workspace contains such entries.
+
+Für Material, das du bei deiner freiberuflichen Arbeit verbrauchst, wähle **Projektmaterial**. **Handelswaren** kannst du nur noch in früheren Ausgaben sehen und filtern. Auch nach der Wiederherstellung einer Sicherung bleiben diese Posten in der EÜR 2026 der Zeile 29 zugeordnet.
+
+### VAT-exempt professional services
+
+The invoice editor lets you describe an exemption under [§ 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html). The **2026 tax preview cannot confirm payments for these invoices**. If an invoice mixes taxable and exempt lines, the entire payment stays out of the preview, including the taxable share. External invoices and direct income have no option for this exemption.
+
+Expenses saved with **Other / tax-exempt** as your VAT status also stay in tax review. Neither individual nor bulk confirmation can include these expenses or invoice payments in the totals. Keep the records for separate calculation. Do not switch to **Small business (Kleinunternehmer)** to complete review. [§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) is a separate VAT scheme.
+
+### Steuerfreie berufliche Leistungen
+
+Im Rechnungseditor kannst du eine Steuerbefreiung nach [§ 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html) angeben. **Zahlungen auf diese Rechnungen lassen sich für die Steuervorschau 2026 nicht bestätigen.** Bei gemischten Rechnungen fehlt die gesamte Zahlung in den Summen, auch der steuerpflichtige Anteil. Für externe Rechnungen und direkt erfasste Einnahmen steht diese Befreiung nicht zur Auswahl.
+
+Auch Ausgaben mit dem eigenen Umsatzsteuerstatus **Sonstiges / steuerbefreit** bleiben in der steuerlichen Prüfung. Weder einzeln noch gesammelt lassen sich diese Ausgaben oder Rechnungszahlungen bestätigen. Bewahre die Belege für eine separate Berechnung auf. Wähle **Kleinunternehmer** nicht, um die Prüfung abzuschließen. Die Kleinunternehmerregelung nach [§ 19 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html) ist eine eigenständige Regelung.
 
 ## Taxes
 

@@ -18,6 +18,7 @@ export function accountPath(returnTo: unknown = "/") {
 export function canSendSignInEmail(
   existing: { emailVerified: boolean } | null,
   signupAllowed: boolean,
+  confirmed: boolean,
 ) {
-  return existing ? existing.emailVerified : signupAllowed;
+  return existing ? existing.emailVerified : signupAllowed && confirmed;
 }

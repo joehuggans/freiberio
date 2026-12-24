@@ -77,6 +77,11 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 - [Next.js: environment variables](https://nextjs.org/docs/app/guides/environment-variables)
 - [Next.js: the public-bundle implications of the env configuration](https://nextjs.org/docs/app/api-reference/config/next-config-js/env)
 
+## Freiberufler and EÜR scope
+
+- [x] Retire **Stock for resale** from new expenses, search and suggestions. Keep existing entries readable and filterable, preserve their tax mapping and retain **Project materials**.
+- [ ] Review the [current coverage gaps](accounting.md#scope-of-the-preview) for VAT-exempt professional services. Cover invoicing, external income, cash receipts, expense input VAT, mixed treatments and the correct VAT and EÜR fields together. Test against the relevant rules before enabling automatic confirmation.
+
 ## Accounting history, period locks and corrections
 
 The [2026 rules and profile history](accounting.md#tax-rule-revisions) are implemented. The [submission workflow](accounting.md#implementation-sequence-for-submission-tracking), [rule correction policy](accounting.md#corrections-to-released-rules) and [annual release checklist](accounting.md#adding-a-tax-year) describe the remaining development work.

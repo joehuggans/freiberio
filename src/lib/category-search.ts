@@ -1,5 +1,7 @@
 import {
   categoryIds,
+  isSelectableCategory,
+  selectableCategoryIds,
   expenseCategories,
   type Category,
 } from "./expense-categories";
@@ -61,9 +63,18 @@ const terms = categoryIds.map((id) => {
   };
 });
 
-export function searchCategories(query: string) {
+// Filters can still find retired categories in the current workspace.
+export function filterCategoryIds(expenses: Expense[]) {
+  const used = new Set<Category>();
+  for (const expense of expenses)
+    for (const item of expense.items) used.add(item.category);
+  return categoryIds.filter((id) => isSelectableCategory(id) || used.has(id));
+}
+
+export function searchCategories(query: string, choices = selectableCategoryIds) {
   const words = normalize(query).split(" ");
   return terms
+    .filter(({ id }) => choices.includes(id))
     .filter(({ label, details }) =>
       words.every((w) => label.includes(w) || details.includes(w)),
     )
@@ -86,7 +97,7 @@ export function categorySuggestions(expenses: Expense[], supplier: string) {
     const expense = expenses[n];
     const same = name && expense.supplier.trim().toLowerCase() === name;
     for (const { category } of expense.items) {
-      if (category === "other") continue;
+      if (category === "other" || !isSelectableCategory(category)) continue;
       if (same) related.add(category);
       recent.add(category);
       counts.set(category, (counts.get(category) ?? 0) + 1);

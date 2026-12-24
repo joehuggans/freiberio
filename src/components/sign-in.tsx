@@ -2,6 +2,8 @@
 import { useLanguage } from "@/components/language-provider";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
+import { confirmationRequired, registrationConfirmation } from "@/lib/registration";
+import { BusinessScope } from "./business-scope";
 import { Brand } from "./brand";
 import { ThemeToggle } from "./theme-toggle";
 import { LanguageSwitcher } from "./language-switcher";
@@ -70,9 +72,14 @@ export function SignIn({
         setNotice("If this address belongs to a verified account, a password reset link will arrive shortly.");
         return;
       }
+      const confirmed = form.get("freiberuflerEuer") === "on";
+      if (signup && !confirmed) throw new Error(confirmationRequired);
       const result = await authClient.signIn.magicLink({
         email,
-        ...(signup ? { name: String(form.get("name")).trim() } : {}),
+        ...(signup ? {
+          name: String(form.get("name")).trim(),
+          metadata: { freiberuflerEuer: confirmed },
+        } : {}),
         callbackURL: accountPath(returnTo),
         newUserCallbackURL: accountPath(returnTo),
         errorCallbackURL: `/signin?next=${encodeURIComponent(returnTo)}&error=link`,
@@ -97,14 +104,21 @@ export function SignIn({
         {mode === "password" && (
           <p>{t("Sign in to your account, then unlock your encrypted workspace on this device.")}</p>
         )}
+        {signup && <BusinessScope />}
         <form onSubmit={submit}>
-          {signup && <label>{t("Your name")}<input name="name" autoComplete="name" required maxLength={120} /></label>}
+          {signup && <label>{t("Your name")}<input name="name" autoComplete="name" required pattern=".*\S.*" maxLength={120} /></label>}
           <label>{t("Email address")}<input name="email" type="email" autoComplete={mode === "password" ? "username" : "email"} required maxLength={254} placeholder="you@example.com" /></label>
           {mode === "password" ? <AccountPasswordField name="password" label={"Account password"} current disabled={busy} /> :
             <p className="field-note">{t(signup
               ? "Verify your email, then add a password or passkey and set up workspace encryption."
               : mode === "reset" ? "Reset your account password using your verified email. Your encryption key and data unlock passphrase stay the same."
               : "Email recovery works only for a verified account email. It restores account access, not your encryption key.")}</p>}
+          {signup && (
+            <label className="registration-confirmation">
+              <input type="checkbox" name="freiberuflerEuer" required disabled={busy} />
+              <span>{t(registrationConfirmation)}</span>
+            </label>
+          )}
           <button className="button primary auth-submit" disabled={busy || (mode !== "password" && !emailAvailable)}>
             {t(busy ? "Please wait…" : mode === "password" ? "Sign in with email and password" : mode === "reset" ? "Send password reset link" : "Send sign-in link")}
           </button>
@@ -125,11 +139,11 @@ export function SignIn({
         {notice && <p role="status">{errorText(notice)}</p>}
         {!emailAvailable && <p className="field-note">{t("Email links are currently unavailable. Sign in with your password or a registered passkey.")}</p>}
         {mode !== "password" && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("password")}>{t("Back to sign-in")}</button>}
-        {allowSignup && !firstUser && !signup && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("signup")}>{t("New here? Create an account")}</button>}
-        {firstUser && (
+        {allowSignup && !signup && <button className="text-button auth-switch" disabled={busy} onClick={() => choose("signup")}>{t("New here? Create an account")}</button>}
+        {firstUser && signup && (
           <p className="auth-note">
             {t(
-              "This will be your private workspace. Registration closes once your account is created.",
+              "This will be your private workspace. By default, registration closes once your account is created.",
             )}
           </p>
         )}

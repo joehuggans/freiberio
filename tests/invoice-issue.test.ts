@@ -10,7 +10,8 @@ import {
 import { initialReview, prepareDocument } from "../src/lib/invoice-issue";
 import { invoiceNumber, defaultNumbering } from "../src/lib/invoice-number";
 import { renderInvoice } from "../src/lib/invoice-pdf";
-import { type DraftInvoice } from "../src/lib/invoices";
+import { invoiceTotals, type DraftInvoice } from "../src/lib/invoices";
+import { allocate } from "./fixtures/receivables";
 import { writeData, readData } from "../src/lib/vault/data";
 import { invoicesRead } from "../src/lib/vault/invoices";
 import {
@@ -190,6 +191,43 @@ test("zero tax wording distinguishes reverse charge, non-domestic services, exem
   assert.throws(document, /VAT status/);
   profile.vatStatus = "SMALL_BUSINESS";
   assert.match(document().notices[0], /§ 19/);
+});
+
+test("2026 review excludes the entire § 4 payment even when the first line is taxable", (t) => {
+  const date = "2026-12-10";
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(date) });
+  for (const mixed of [false, true]) {
+    const { i, data, issue, customer, profile } = sample();
+    customer.countryCode = "DE";
+    i.currencyCode = "EUR";
+    const lines = data.invoices[0].lines;
+    if (mixed) {
+      lines.push({
+        ...lines[0], id: "line-2", position: 1, sourceEntries: [], trackedSeconds: null,
+        quantity: "1", amountMinor: 6000,
+      });
+    } else profile.vatStatus = "OTHER_EXEMPT";
+    Object.assign(lines.at(-1)!, {
+      vatRateBasisPoints: 0, vatAmountMinor: 0, vatReasonCode: "EXEMPT", vatReasonText: "Example basis",
+    });
+    Object.assign(i, invoiceTotals(lines));
+    const issued = issue();
+    assert.match(issued.invoices[0].issued!.notices.at(-1)!, /§ 4 UStG/);
+    const imported = writeData(issued, "/api/bank", {
+      action: "import", expectedIndices: [0],
+      rows: [{ account: "EUR", description: "Services", date, currencyCode: "EUR",
+        externalId: "sale", amountMinor: i.totalMinor }],
+    }).backup;
+    const paid = allocate(imported, 0, i.totalMinor!);
+    const preview = summary(finance(paid), "", 2026);
+    assert.equal(preview.pending.length, 1);
+    assert.deepEqual(preview.fields, []);
+    assert.throws(() => writeData(paid, "/api/bank", {
+      action: "reviewSale", revision: paid.ledger!.revision, id: paid.ledger!.conversions[0].id,
+      vatDate: date, confirmed: true, valuations: [],
+    }), /Check payment amounts, document links and classifications/);
+    assert.equal(paid.ledger!.conversions[0].confirmed, false);
+  }
 });
 
 test("v2 encrypted restore protects issued records, linked time and counter", async () => {
