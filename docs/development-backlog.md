@@ -79,7 +79,7 @@ Acceptance: tests use only synthetic data and prove that one account cannot read
 
 ## Freiberufler and EÜR scope
 
-- [ ] Review whether to retire **Stock for resale** from new expense selections, search and suggestions. Keep existing category IDs, old backups, issued documents and historical calculations readable. Retain materials used for professional services.
+- [x] Retire **Stock for resale** from new expenses, search and suggestions. Keep existing entries readable and filterable, preserve their tax mapping and retain **Project materials**.
 - [ ] Review the [current coverage gaps](accounting.md#scope-of-the-preview) for VAT-exempt professional services. Cover invoicing, external income, cash receipts, expense input VAT, mixed treatments and the correct VAT and EÜR fields together. Test against the relevant rules before enabling automatic confirmation.
 
 ## Accounting history, period locks and corrections

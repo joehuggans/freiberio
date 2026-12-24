@@ -22,11 +22,11 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import {
-  categoryIds,
+  selectableCategoryIds,
   expenseCategories,
   type Category,
 } from "@/lib/expense-categories";
-import { categorySuggestions, searchCategories } from "@/lib/category-search";
+import { categorySuggestions, filterCategoryIds, searchCategories } from "@/lib/category-search";
 import type { Expense } from "@/lib/ledger";
 import { reportingRules } from "@/lib/tax-rules";
 import { Dialog } from "./dialog";
@@ -112,10 +112,14 @@ function CategoryDialog({
     () => categorySuggestions(expenses, supplier),
     [expenses, supplier],
   );
+  const choices = useMemo(
+    () => all ? filterCategoryIds(expenses) : selectableCategoryIds,
+    [all, expenses],
+  );
   const searching = !!query.trim();
   const results = searching
-    ? searchCategories(query)
-    : categoryIds.filter((id) => expenseCategories[id].group === group);
+    ? searchCategories(query, choices)
+    : choices.filter((id) => expenseCategories[id].group === group);
   function choose(id: string) {
     set(id);
     close();

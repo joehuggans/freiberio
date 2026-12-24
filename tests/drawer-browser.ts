@@ -130,6 +130,11 @@ export async function checkDrawers(
   const supplier = drawer.getByLabel(t("Supplier"), { exact: true });
   await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
   const search = page.getByLabel(t("Search all categories"));
+  await button("Client work").click();
+  await button("Project materials").waitFor();
+  assert.equal(await button("Stock for resale").count(), 0);
+  await search.fill(t("Stock for resale"));
+  await page.locator(".category-results").getByText(t("No matches found")).waitFor();
   await search.fill(t("Software subscriptions"));
   await search.press("Enter");
   const vat = drawer.getByRole("combobox", { name: t("VAT treatment"), exact: true });

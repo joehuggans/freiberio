@@ -426,4 +426,7 @@ export const expenseCategories = {
   { group: Message; label: Message; description: Message }
 >;
 export type Category = keyof typeof expenseCategories;
+// Stored IDs also cover historical records and backup imports.
 export const categoryIds = Object.keys(expenseCategories) as Category[];
+export const isSelectableCategory = (id: Category): boolean => id !== "stock";
+export const selectableCategoryIds = categoryIds.filter(isSelectableCategory);

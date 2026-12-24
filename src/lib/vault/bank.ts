@@ -4,6 +4,7 @@ import {
   importReceiptSchema,
 } from "../import-history";
 import { profileChange, type ImportProfile } from "../import-profiles";
+import { isSelectableCategory } from "../expense-categories";
 import { billPairs } from "../bill-pairs";
 import { z } from "zod";
 import {
@@ -671,6 +672,12 @@ function applyChange(
     const feeValue = conversionFees(books).get(e.id);
     const statement = feeStatementIndex(books)(req);
     const old = previous ? index.draft(previous) : null;
+    // A retired category can stay on its original line, never on a new one.
+    for (const item of e.items) {
+      if (!isSelectableCategory(item.category) &&
+          !previous?.items.some((prior) => prior.id === item.id && prior.category === item.category))
+        invalid("This category is no longer available. Choose another expense category.");
+    }
     if (old) {
       if (
         old.payments.some(

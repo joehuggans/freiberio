@@ -95,6 +95,36 @@ const save = (draft: Draft, revision = 1) => ({
   revision,
   confirm: "confirm",
 });
+test("legacy stock survives restore and edits, but cannot be assigned to new lines", () => {
+  const d = example();
+  d.expense.items[0].category = "stock";
+  const retired = /category is no longer available/;
+  assert.throws(() => writeData(start(), "/api/bank", save(d)), retired);
+
+  const backup = writeData(start(), "/api/bank", save(example())).backup;
+  backup.ledger!.expenses[0].items[0].category = "stock";
+  const restored = parseWorkspaceBackup(JSON.parse(JSON.stringify(backup)));
+  const ledger = restored.ledger!;
+  const draft = structuredClone(draftOf(ledger, ledger.expenses[0]));
+  assert.equal(draft.expense.items[0].category, "stock");
+  const stockAmount = (data: typeof restored) =>
+    summary(finance(data), "").fields.find((f) => f.line === 29 && f.field === 100)?.amount;
+  assert.equal(stockAmount(restored), 10000);
+  draft.expense.reference = "Updated reference";
+  const edited = writeData(restored, "/api/bank", save(draft, ledger.revision)).backup;
+  assert.equal(stockAmount(edited), 10000);
+  const copy = structuredClone(draft);
+  copy.expense.items[0].id = uuid();
+  assert.throws(() => writeData(edited, "/api/bank", {
+    ...save(copy, edited.ledger!.revision), confirm: "keep",
+  }), retired);
+  draft.expense.items[0].category = "materials";
+  const revised = writeData(edited, "/api/bank", save(draft, edited.ledger!.revision)).backup;
+  assert.equal(revised.ledger!.expenses[0].items[0].category, "materials");
+  draft.expense.items[0].category = "stock";
+  assert.throws(() => writeData(revised, "/api/bank", save(draft, revised.ledger!.revision)), retired);
+});
+
 test("2026 category coverage, mixed rates and professional share", () => {
   for (const id of categoryIds) {
     const k = category2026[id];

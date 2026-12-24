@@ -6,7 +6,7 @@
 
 The workspace covers a professional activity within [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) using [EÜR](https://www.gesetze-im-internet.de/estg/__4.html). The registration confirmation describes intended use. It does not determine the activity’s tax classification or select a VAT status. The [small-business VAT scheme](https://www.gesetze-im-internet.de/ustg_1980/__19.html) is a separate choice.
 
-- Keep commercial activity outside this workspace. The current expense list still includes **Stock for resale**. Its presence and mapping to EÜR line 29 do not establish that a resale activity qualifies. Project materials used in professional work are a separate category.
+- Keep commercial activity outside this workspace. Use **Project materials** for materials consumed in professional work. **Stock for resale** is retired. Existing entries keep their label and 2026 EÜR line 29 mapping, including after backup restoration. The Expenses filter offers this category only when the workspace contains such entries.
 - The invoice editor can describe [VAT-exempt services under § 4 UStG](https://www.gesetze-im-internet.de/ustg_1980/__4.html). The 2026 tax preview cannot automatically post these invoice payments, and **Other / tax-exempt** status prevents automatic expense confirmation. Review these cases separately. Do not select small-business status just to complete review.
 
 ## Taxes
