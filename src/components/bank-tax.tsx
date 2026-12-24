@@ -1798,15 +1798,17 @@ export function Classification({
                     })}
               </small>
             )}
-            <label>
-              {t("Document reference")}
-              <input
-                value={entry.reference}
-                onChange={(ev) =>
-                  update({ ...entry, reference: ev.target.value })
-                }
-              />
-            </label>
+            {!personal && (
+              <label>
+                {t("Document reference")}
+                <input
+                  value={entry.reference}
+                  onChange={(ev) =>
+                    update({ ...entry, reference: ev.target.value })
+                  }
+                />
+              </label>
+            )}
             {!outgoing &&
               ["standard", "reduced", "eu", "domestic", "export"].includes(
                 entry.kind,
@@ -1840,7 +1842,7 @@ export function Classification({
                 {t(reviewMessage(preview.reason))}
               </p>
             )}
-            {preview && <PostingEstimate entries={preview.entries} />}
+            {!personal && preview && <PostingEstimate entries={preview.entries} />}
             <DrawerActions>
               <PreviewActions
                 actions={actions}

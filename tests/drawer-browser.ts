@@ -104,6 +104,15 @@ export async function checkDrawers(
     await button("Cancel").click();
     await closed();
     await open("Transfer");
+    const category = drawer.getByRole("combobox", { name: t("Category"), exact: true });
+    const reference = drawer.getByLabel(t("Document reference"), { exact: true });
+    const originalReference = await reference.inputValue();
+    await reference.fill("DEMO-REFERENCE");
+    await category.selectOption("personal");
+    assert.equal(await reference.count(), 0);
+    await category.selectOption("transfer");
+    assert.equal(await reference.inputValue(), "DEMO-REFERENCE");
+    await reference.fill(originalReference);
     await button("Close dialog").click();
     await closed();
     if (!narrow) {

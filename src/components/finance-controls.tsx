@@ -26,7 +26,7 @@ export function PostingEstimate({ entries }: { entries: Field[] }) {
   if (!entries.length) return null;
   return (
     <details className="posting-estimate">
-      <summary>{t("View estimated entries")}</summary>
+      <summary>{t("How this affects your taxes")}</summary>
       {entries
         .filter((p) => p.form !== "USt 2 A")
         .map((p, index) => (

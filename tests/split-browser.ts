@@ -114,6 +114,10 @@ export async function checkSplits(
     .locator(".split-balance")
     .getByText(amount(2380), { exact: true })
     .waitFor();
+  assert.equal(
+    await dialog.locator(".posting-estimate > summary").textContent(),
+    t("How this affects your taxes"),
+  );
   await shot("partial-expense");
   await button("Done").click();
   await close();
@@ -184,6 +188,9 @@ export async function checkSplits(
   await row.getByRole("link", { name: t("Awaiting tax review") }).click();
   await page.waitForURL("**/taxes/review?year=2026#transaction-" + id);
   await input.waitFor();
+  assert.equal(await dialog.locator(".posting-estimate").count(), 0);
+  assert.equal(await dialog.getByLabel(t("Document reference"), { exact: true }).count(), 0);
+  await dialog.getByText(t("Recorded as a private withdrawal. Profit stays the same.")).waitFor();
   await confirm(2380).click();
   await close();
   const confirmed = await check(9520, [], 2380);
