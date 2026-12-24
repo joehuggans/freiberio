@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { statementParty } from "@/lib/bank";
 import {
@@ -579,7 +579,9 @@ export function Taxes({
   data,
   refresh,
   review,
+  resetFilters,
 }: {
+  resetFilters: React.Ref<() => void>;
   data: Finance;
   refresh: () => Promise<void>;
   review: boolean;
@@ -588,6 +590,7 @@ export function Taxes({
   const router = useRouter();
   const params = useSearchParams();
   const [fragment, setFragment] = useState(() => window.location.hash.slice(1));
+  useImperativeHandle(resetFilters, () => () => setFragment(""), []);
   const { open, dialog, feedback } = useFinanceDialogs(data, refresh);
   // Save only view preferences on this history entry. Recompute the records
   // from the unlocked snapshot each time the user returns.

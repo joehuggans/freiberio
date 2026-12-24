@@ -1,4 +1,5 @@
 import { goToSection } from "./workspace-navigation";
+import { checkProjects, addProjectExamples } from "./projects-browser";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
 // isolated Brave contexts. Never reads or changes the owner's workspace.
 import "dotenv/config";
@@ -58,6 +59,7 @@ async function main() {
       ["en", true],
     ] as const;
     const cases =
+      process.env.BANK_TEST_PROJECTS ||
       process.env.BANK_TEST_CORE ||
       process.env.BANK_TEST_SHORTCUTS ||
       process.env.BANK_TEST_VAT ||
@@ -114,6 +116,7 @@ async function main() {
                 : undefined,
             )
           : issuedWorkspace(["GBP", "GBP", "EUR"]);
+      if (process.env.BANK_TEST_PROJECTS) addProjectExamples(backup);
       if (process.env.BANK_TEST_INCOME && narrow) {
         const credit = backup.transactions!.find((row) => row.description === "Sale")!;
         credit.rate = "1.130500";
@@ -209,6 +212,14 @@ async function main() {
             () => document.documentElement.scrollWidth <= window.innerWidth,
           ),
         );
+      if (process.env.BANK_TEST_PROJECTS) {
+        await checkProjects(page, locale, narrow, backup);
+        assert.equal(stored.revision, 1);
+        assert.deepEqual(pageErrors, []);
+        console.log("Project filters and review shortcuts passed", locale, narrow ? "mobile" : "desktop");
+        await context.close();
+        continue;
+      }
       if (process.env.BANK_TEST_IMPORTS) {
         await checkImports(page, locale, secret, () =>
           decryptWorkspace(key, stored),
@@ -360,7 +371,10 @@ async function main() {
         await fits();
       };
       await button(t("Import CSV")).waitFor();
-      const notice = page.locator('a[href="/taxes/review"]');
+      const notice = page.locator('a.tax-notice[href="/taxes/review"]');
+      const navCounts = page.locator(".sidebar .nav-count");
+      await page.locator(".bank-empty").waitFor();
+      assert.equal(await navCounts.count(), 0);
       assert.equal(await notice.count(), 0);
       const invoiceNote = page.locator("a.invoice-check");
       await invoiceNote
@@ -500,6 +514,7 @@ async function main() {
       assert.equal(saved.ledger?.expenses[0].confirmed, true);
       assert.equal(saved.ledger?.expenses[0].items[0].category, "software");
       assert.equal(saved.ledger?.matches[0].amount, 11900);
+      assert.deepEqual(await navCounts.allTextContents(), ["1"]);
       await invoiceNote.waitFor();
       assert.equal(await notice.count(), 0);
       assert.equal(await page.locator(".tax-field,.tax-card,.bank-tax").count(), 0);

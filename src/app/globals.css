@@ -395,10 +395,38 @@ p {
   background: var(--accent);
   border-radius: 0 2px 2px 0;
 }
-.nav-item small {
-  margin-left: auto;
-  color: var(--faint);
-  font-size: 0.73rem;
+.nav-with-count {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-bottom: 5px;
+  border-radius: 7px;
+}
+.nav-with-count:has(.nav-item.active) { background:var(--accent-soft); }
+.nav-with-count .nav-item { margin-bottom:0; padding-right:4px; }
+.nav-item > svg { flex-shrink:0; }
+.nav-count {
+  display: grid;
+  place-items: center;
+  min-width: 40px;
+  padding-inline: 4px 8px;
+  border-radius: 7px;
+  text-decoration: none;
+}
+.nav-count > span {
+  min-width: 24px;
+  padding: 2px 6px;
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
+  border-radius: 12px;
+  font-size: .76rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.nav-count:hover > span, .nav-count:focus-visible > span {
+  color: var(--accent-ink);
+  background: var(--brand);
 }
 .nav-divider {
   margin-top: 24px;
@@ -1347,6 +1375,11 @@ p {
 .management-toolbar input {
   font-size: 0.87rem;
 }
+.management-toolbar > .project-client-filter {
+  max-width: 285px;
+  margin-inline-end: auto;
+}
+.management-toolbar > .search-input { min-width:0; }
 .project-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2069,7 +2102,8 @@ p {
     flex-direction: column;
     gap: 14px;
   }
-  .management-toolbar > .search-input {
+  .management-toolbar > .search-input,
+  .management-toolbar > .project-client-filter {
     max-width: unset;
   }
   .client-card {

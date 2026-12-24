@@ -10,13 +10,12 @@ import {
   profileSectionSchema,
   profileSectionSchemas,
 } from "../billing-validation";
-import { finance } from "../ledger-validation";
-import { summary as taxSummary } from "../accounting";
 import { summarizeWork } from "../dashboard";
 import { type CurrencyCode } from "../billing";
 import { nextTaxReminders } from "../tax-reminders";
 import {
   workspaceRead,
+  reviewCounts,
   workspaceWrite,
   entryGroups,
   invalid,
@@ -89,11 +88,8 @@ function dashboard(
       (totals.get(i.currencyCode) ?? 0) + i.subtotalMinor,
     ),
   );
-  const books = finance(data);
-  const { toClassify, pending } = taxSummary(books, "");
   return {
-    bankToClassify: toClassify.length,
-    taxToReview: pending.length,
+    ...reviewCounts(data),
     month: summary(month),
     year: summary(start),
     readyToInvoice: {

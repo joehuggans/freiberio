@@ -1382,6 +1382,9 @@ test("classify, save, confirm and undo each move work between the correct counte
     const report = taxOverview(finance(data), "Q1");
     const result = [dashboard.bankToClassify, dashboard.taxToReview];
     assert.deepEqual(result, [report.toClassify.length, report.pending.length]);
+    const workspace = await readData(data, new URL("https://example.test/api/workspace"), "de").json();
+    assert.deepEqual([workspace.bankToClassify, workspace.taxToReview], result);
+    assert.ok(!("finance" in workspace) && !("transactions" in workspace));
     return result;
   };
   for (const category of ["bank", "conversion"] as const) {

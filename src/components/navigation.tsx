@@ -106,19 +106,21 @@ export function useUnsavedChanges(
 }
 export function WorkspaceLink({
   onNavigate,
+  onReselect,
   ...props
-}: React.ComponentProps<typeof Link>) {
+}: React.ComponentProps<typeof Link> & { onReselect?: () => void }) {
   const { confirmLeave } = useNavigationGuard();
   return (
     <Link
       {...props}
       onNavigate={(event) => {
-        // Clicking the active page is a no-op, not a request to discard its form.
+        // An active link can reset list filters without discarding the page's form.
         if (
           typeof props.href === "string" &&
           props.href === window.location.pathname + window.location.search
         ) {
           event.preventDefault();
+          onReselect?.();
           return;
         }
         const path = typeof props.href === "string" ? props.href : undefined;

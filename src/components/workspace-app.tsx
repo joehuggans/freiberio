@@ -10,6 +10,8 @@ import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import {
   workspacePaths,
+  bankClassificationPath,
+  taxReviewPath,
   invoicePath,
   type WorkspaceSection,
 } from "@/lib/routes";
@@ -95,7 +97,7 @@ type NavGroup = { label: Message; Icon: LucideIcon; pages: [Tab, ...Tab[]] };
 const primaryGroups: NavGroup[] = [
   { label: "Home", Icon: House, pages: ["home"] },
   { label: "Time", Icon: Clock3, pages: ["tracker", "reports"] },
-  { label: "Clients & Projects", Icon: Users, pages: ["clients", "projects"] },
+  { label: "Projects & Clients", Icon: FolderKanban, pages: ["projects", "clients"] },
   { label: "Invoices", Icon: ReceiptText, pages: ["invoices"] },
   { label: "Bookkeeping", Icon: Landmark, pages: ["bank", "expenses"] },
   { label: "Taxes", Icon: Calculator, pages: ["taxes"] },
@@ -152,11 +154,13 @@ export function WorkspaceApp({
     [page, setPage] = useState(1),
     [selected, setSelected] = useState<string[]>([]),
     [archived, setArchived] = useState(false),
-    [manageSearch, setManageSearch] = useState("");
+    [manageSearch, setManageSearch] = useState(""),
+    [clientFilter, setClientFilter] = useState("");
   const [now, setNow] = useState<number | null>(null),
     [refreshKey, setRefreshKey] = useState(0);
   const [entryMode, setEntryMode] = useState<TimeEntryMode>("manual");
   const latestFetch = useRef(0);
+  const resetTaskFilters = useRef<(() => void) | null>(null);
   const [invoiceDirty, setInvoiceDirty] = useState(false);
   const [reportIssueOpen, setReportIssueOpen] = useState(false);
   const reportIssueTrigger = useRef<HTMLButtonElement>(null);
@@ -324,6 +328,14 @@ export function WorkspaceApp({
       (p) => !p.archived && !p.client.archived,
     ),
     activeClients = clients.filter((c) => !c.archived);
+  const filterClients = archived ? clients : activeClients;
+  const selectedClient = filterClients.find((client) => client.id === clientFilter);
+  const projectFilterActive = !!manageSearch || !!selectedClient;
+  const visibleProjects = tab === "projects" ? (archived ? projects : activeProjects).filter(
+    (project) =>
+      (!selectedClient || project.clientId === selectedClient.id) &&
+      (project.name + " " + project.client.name).toLowerCase().includes(manageSearch.toLowerCase()),
+  ) : [];
   const totals = Object.fromEntries(
     (data?.groups || []).map((g) => [g.status, g._sum.durationSeconds || 0]),
   ) as Record<Status, number>;
@@ -663,7 +675,7 @@ export function WorkspaceApp({
     const { Icon, pages, label } = item;
     const href = workspacePaths[pages[0]];
     const selected = item === group;
-    return (
+    const link = (
       <WorkspaceLink
         key={href}
         href={href}
@@ -678,6 +690,32 @@ export function WorkspaceApp({
         <span>{t(label)}</span>
         {pages[0] === "tracker" && running && <span className="running-dot" />}
       </WorkspaceLink>
+    );
+    const bookkeeping = pages[0] === "bank";
+    const count = bookkeeping ? data?.bankToClassify : pages[0] === "taxes" ? data?.taxToReview : 0;
+    if (!count) return link;
+    const task = bookkeeping
+      ? t(count === 1 ? "Classify 1 bank transaction" : "Classify {count} bank transactions", { count })
+      : t(count === 1 ? "Review 1 record for tax" : "Review {count} records for tax", { count });
+    const target = bookkeeping ? bankClassificationPath() : taxReviewPath;
+    function openTasks() {
+      setMobile(false);
+      if (window.location.pathname !== (bookkeeping ? workspacePaths.bank : taxReviewPath)) return;
+      // The count covers the whole workspace, including rows hidden by a local search or a transaction link.
+      resetTaskFilters.current?.();
+      if (window.location.hash && target === window.location.pathname + window.location.search)
+        window.history.pushState(null, "", target);
+      window.scrollTo(0, 0);
+    }
+    return (
+      <div key={href} className="nav-with-count">
+        {link}
+        <WorkspaceLink className="nav-count" href={target} title={task} aria-label={task}
+          onReselect={openTasks}
+          onNavigate={openTasks}>
+          <span>{count}</span>
+        </WorkspaceLink>
+      </div>
     );
   }
   return (
@@ -880,9 +918,9 @@ export function WorkspaceApp({
             (!finance ? (
               <p role="status">{t("Loading workspace…")}</p>
             ) : tab === "bank" ? (
-              <Bank data={finance} refresh={refresh} />
+              <Bank data={finance} refresh={refresh} resetFilters={resetTaskFilters} />
             ) : tab === "taxes" ? (
-              <Taxes data={finance} refresh={refresh} review={taxReview} />
+              <Taxes data={finance} refresh={refresh} review={taxReview} resetFilters={resetTaskFilters} />
             ) : (
               <Expenses data={finance} refresh={refresh} />
             ))}
@@ -1375,11 +1413,32 @@ export function WorkspaceApp({
                     onChange={(e) => setManageSearch(e.target.value)}
                   />
                 </div>
+                {tab === "projects" && (
+                  <SelectField
+                    className="project-client-filter"
+                    aria-label={t("Filter projects by client")}
+                    searchable
+                    singleLine
+                    maxMenuWidth={440}
+                    value={selectedClient?.id ?? ""}
+                    onChange={setClientFilter}
+                    options={[
+                      { value: "", label: t("All clients") },
+                      ...filterClients.map((client) => ({
+                        value: client.id,
+                        label: client.name + (client.archived ? t(" (archived)") : ""),
+                      })),
+                    ]}
+                  />
+                )}
                 <label className="check-label">
                   <input
                     type="checkbox"
                     checked={archived}
-                    onChange={(e) => setArchived(e.target.checked)}
+                    onChange={(e) => {
+                      if (!e.target.checked && selectedClient?.archived) setClientFilter("");
+                      setArchived(e.target.checked);
+                    }}
                   />
                   {t("Show archived")}
                 </label>
@@ -1560,15 +1619,7 @@ export function WorkspaceApp({
                 </div>
               ) : (
                 <div className="project-grid">
-                  {projects
-                    .filter(
-                      (p) =>
-                        (archived || (!p.archived && !p.client.archived)) &&
-                        (p.name + " " + p.client.name)
-                          .toLowerCase()
-                          .includes(manageSearch.toLowerCase()),
-                    )
-                    .map((p) => (
+                  {visibleProjects.map((p) => (
                       <article
                         className={`project-card ${p.archived || p.client.archived ? "archived" : ""}`}
                         key={p.id}
@@ -1702,29 +1753,30 @@ export function WorkspaceApp({
                         </footer>
                       </article>
                     ))}
-                  {!projects.filter(
-                    (p) =>
-                      (archived || (!p.archived && !p.client.archived)) &&
-                      (p.name + " " + p.client.name)
-                        .toLowerCase()
-                        .includes(manageSearch.toLowerCase()),
-                  ).length && (
+                  {!visibleProjects.length && (
                     <Empty
                       icon={<FolderKanban size={27} />}
                       title={
-                        manageSearch
+                        projectFilterActive
                           ? t("No matching projects.")
                           : t("No projects")
                       }
                       text={
-                        manageSearch
-                          ? t("Try a different project name.")
+                        projectFilterActive
+                          ? t("Try another client or project name.")
                           : activeClients.length
                             ? t("Add a project and assign it to a client.")
                             : t("Add a client before creating projects.")
                       }
                       action={
-                        !manageSearch ? (
+                        projectFilterActive ? (
+                          <button
+                            className="button secondary"
+                            onClick={() => { setManageSearch(""); setClientFilter(""); }}
+                          >
+                            {t("Clear filters")}
+                          </button>
+                        ) : (
                           <button
                             className="button primary"
                             onClick={() =>
@@ -1740,7 +1792,7 @@ export function WorkspaceApp({
                               ? t("Add a project")
                               : t("Add a client")}
                           </button>
-                        ) : undefined
+                        )
                       }
                     />
                   )}
@@ -1807,6 +1859,7 @@ export function WorkspaceApp({
           ) : modal.kind === "project" ? (
             <ProjectForm
               project={modal.item}
+              defaultClient={selectedClient?.archived ? undefined : selectedClient}
               clients={clients}
               defaultHourlyRateMinor={data?.defaultHourlyRateMinor ?? null}
               defaultCurrencyCode={data?.defaultCurrencyCode ?? "GBP"}

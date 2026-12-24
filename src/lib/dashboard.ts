@@ -1,5 +1,5 @@
 import { effectiveRate, type CurrencyCode, type VatFrequency } from "./billing";
-import type { Status } from "./types";
+import type { ReviewCounts, Status } from "./types";
 import type { TaxReminder } from "./tax-reminders";
 
 export type DashboardPeriod = {
@@ -109,9 +109,7 @@ export function summarizeWork(
   return summary;
 }
 
-export type DashboardData = {
-  bankToClassify: number;
-  taxToReview: number;
+export type DashboardData = ReviewCounts & {
   month: WorkSummary;
   year: WorkSummary;
   readyToInvoice: { seconds: number; count: number };

@@ -40,7 +40,11 @@ export type Entry = {
   durationSeconds: number | null;
   invoiceLine: { invoiceId: string } | null;
 };
-export type Data = {
+export type ReviewCounts = {
+  bankToClassify: number;
+  taxToReview: number;
+};
+export type Data = ReviewCounts & {
   finance?: import("./ledger").Finance;
   transactions?: import("./bank").BankTransaction[];
   defaultHourlyRateMinor: number | null;

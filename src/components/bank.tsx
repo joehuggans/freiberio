@@ -1,5 +1,5 @@
 "use client";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useImperativeHandle, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowDown,
@@ -45,7 +45,9 @@ export type BankActions = Actions;
 export function Bank({
   data,
   refresh,
+  resetFilters,
 }: {
+  resetFilters: React.Ref<() => void>;
   data: Finance;
   refresh: () => Promise<void>;
 }) {
@@ -76,6 +78,11 @@ export function Bank({
   const [sort, setSort] = useState("latest");
   const [expanded, setExpanded] = useState<string>();
   const [page, setPage] = useState(0);
+  useImperativeHandle(resetFilters, () => () => {
+    setFilter({ search: "", account: "", month: "" });
+    setExpanded(undefined);
+    setPage(0);
+  }, []);
   const accounts = data.accounts ?? [];
   const months = useMemo(
     () =>
