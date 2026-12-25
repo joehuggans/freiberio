@@ -25,6 +25,8 @@ import { expenseValidationRules, reportingRules, savedReviewRules } from "./tax-
 import { convert, rateFromAmounts, settlement, euros } from "./exchange";
 import type { CurrencyCode } from "./billing";
 
+// Rebuild the sales view from frozen issue data and external payment facts.
+// A later edit to a client, rate or tax setting must leave old sales intact.
 export function finance(data: WorkspaceBackup): Finance {
   const current = data.businessProfile && profileOn(data.businessProfile);
   const versions = current?.history?.tax;
@@ -118,6 +120,8 @@ export function validateLedger(data: Finance) {
           active.push(row);
         }
       }
+      // The receipt describes the original batch. Its totals can only be
+      // reconstructed while all the inserted rows are still present.
       if (active.length === batch.rowIds.length)
         requireValid(
           JSON.stringify(bankTotals(active)) === JSON.stringify(batch.totals),
@@ -161,6 +165,8 @@ export function validateLedger(data: Finance) {
     }
   }
   const conversionPayments = new Set(b.conversions.map((c) => c.paymentId));
+  // Uniqueness and equal counts here, then membership below, establish
+  // one review record per sale payment for summary() to look up by ID.
   requireValid(
     conversionPayments.size === b.conversions.length &&
       salePayments.size === conversionPayments.size,
@@ -212,6 +218,8 @@ export function validateLedger(data: Finance) {
           (!c.external.documentId || documents.get(c.external.documentId)?.type === "pdf"),
       );
     } else requireValid(!invoice.external);
+    // Either side can be split. Restrict both cases to plain EUR because
+    // no rule allocates a shared fee or exchange difference across shares.
     if (p.amount !== invoice.total || m.bankAmount !== r.amountMinor) {
       requireValid(
         p.currency === "EUR" &&
@@ -281,6 +289,8 @@ export function validateLedger(data: Finance) {
     }
     linked.set(p.id, (linked.get(p.id) ?? 0) + m.amount);
   }
+  // Each payment belongs in full to one target, even when only some of it
+  // is matched. The bank-side limit is checked separately after classifications.
   for (const p of payments.values())
     requireValid(
       assigned.get(p.id) === p.amount && (linked.get(p.id) ?? 0) <= p.amount,
@@ -352,6 +362,8 @@ export function validateLedger(data: Finance) {
         r,
         bank.currencyCode,
       );
+      // The source statement can document receipt, principal and fee once
+      // each. Equal-valued rows cannot both stand for the same leg.
       requireValid(role && !legs.has(conv.id + role));
       legs.add(conv.id + role);
     }

@@ -137,6 +137,8 @@ export function exactTrackedSeconds(
     (sum, entry) => sum + entry.durationSeconds,
     0,
   );
+  // The six-decimal hour display can lose a fraction of a second. Price
+  // from source seconds whenever the entered quantity still represents it.
   return quantityUnits(quantity) === quantityUnits(trackedQuantity(seconds))
     ? seconds
     : null;
@@ -187,6 +189,8 @@ export function linesFromEntries(
 ): EditorLine[] {
   const groups = new Map<string, Candidate[]>();
   for (const entry of entries) {
+    // Each group becomes one priced and rounded line. Combining work at
+    // different rates would price every second at the first entry's rate.
     const key =
       grouping === "ENTRY"
         ? entry.id
@@ -239,6 +243,8 @@ export function invoiceTotals(
   lines: { amountMinor: number; vatAmountMinor: number | null }[],
 ) {
   const subtotalMinor = invoiceSubtotal(lines.map((line) => line.amountMinor));
+  // Null records an undecided VAT treatment. A zero amount is a decision
+  // and can participate in a final total once every line has one.
   if (lines.some((line) => line.vatAmountMinor == null))
     return { subtotalMinor, vatMinor: null, totalMinor: null };
   const vatMinor = invoiceSubtotal(lines.map((line) => line.vatAmountMinor!));

@@ -203,6 +203,9 @@ export function ExpenseEditor({
   const sameDates = useExpenseDate &&
     [e.serviceDate, e.received, e.vatDate].every((date) => date === e.date);
   const m = (n: number) => formatRate(n, e.currency);
+  // A queued file can satisfy the preview before it has a document ID.
+  // Keep the marker out of the draft. The vault assigns real IDs after
+  // checking the originals and revalidates the expense on save.
   const preview = expensePreview(
     {
       ...d,
@@ -377,6 +380,8 @@ export function ExpenseEditor({
       ? -preferred.amountMinor - (bankBalances(b).get(preferred.id) ?? 0)
       : 0;
     const original = preferred?.original;
+    // The statement's original amount describes the full debit. Once
+    // part is allocated, the remaining foreign amount cannot be inferred.
     const total =
       created && preferred && e.items.length === 1
         ? preferred.currencyCode === currency

@@ -150,7 +150,12 @@ export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
 export const invalidBackupMessage =
   "This backup is invalid, incomplete or from an unsupported version.";
 
-/** Validate relationships before a backup can be downloaded or restored. */
+/**
+ * Read the live workspace format after decryption, restoration or an edit.
+ * The schema checks individual records. This pass also checks relationships
+ * across collections and upgrades older shapes in memory. Persisting the
+ * result requires a separate encrypted save.
+ */
 export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
   // Only pre-release Bank annotations are retired. Preserve the statement facts and all other collections.
   if (
@@ -241,6 +246,8 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
     (!data.businessProfile?.logo || numbering) &&
       (data.version >= 3 || (data.version === 2) === !!numbering),
   );
+  // Invoices and corrections share one counter. Two documents can display
+  // different prefixes or years and still have reused the same sequence.
   const numbers = new Set<string>();
   const issuedLines = new Set<string>();
   const sequences = new Set<number>();
@@ -276,6 +283,8 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
     );
   }
   unique(adjustments ?? []);
+  // Replay corrections in saved order. A positive sequence authorises
+  // one linked replacement. Zero marks cancellation without replacement.
   const reversals = new Map<string, number>(),
     addresses = new Map<string, string>();
   for (const a of adjustments ?? []) {
@@ -352,7 +361,8 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
   const reserved = new Set<string>();
   for (const invoice of data.invoices) {
     requireValid(clients.has(invoice.clientId));
-    // Verify saved totals without re-pricing historical lines from live rates.
+    // Check sums of stored lines for all versions. Only issued records
+    // pass through checkDocument above for a separate line-price check.
     requireValid(
       invoice.subtotalMinor ===
         invoice.lines.reduce((sum, line) => sum + line.amountMinor, 0),

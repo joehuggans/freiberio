@@ -188,6 +188,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
       )
         invalid("Confirm reuse of the billed hours.");
       const { issued, ...base } = target;
+      // Copy the work snapshots into a new draft with fresh line IDs.
+      // Moving the Billed entries would break the original's reservation.
       data.invoices.push({
         ...base,
         id: crypto.randomUUID(),
@@ -221,6 +223,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     if (!profile || review.date !== berlinDay())
       invalid("Reload the draft and confirm the review before issuing.", 409);
     const customer = data.clients.find((c) => c.id === target.clientId)!;
+    // The draft version cannot detect a changed address or a number taken
+    // by another invoice. Rebuild the document the user approved before issue.
     const issued = prepareDocument(target, { profile, customer }, review);
     if (
       JSON.stringify(issued) !== JSON.stringify(request.document) ||
@@ -242,6 +246,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
         (!ids.has(entry.invoiceLineId) && !reused.has(entry.id))
       )
         continue;
+      // The end is exclusive. Work stopping exactly at Berlin midnight
+      // belongs to the preceding service day.
       if (
         !entry.endedAt ||
         Date.parse(entry.endedAt) > Date.parse(timestamp) ||
@@ -259,6 +265,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     target.updatedAt = timestamp;
     target.version++;
     if (data.version === 1) data.version = 2;
+    // Invoice and counter live in the same encrypted save. A competing
+    // tab that loses the revision check must review the new number.
     profile.numbering = {
       ...issued.numbering,
       next: issued.numbering.next + 1,
@@ -330,6 +338,9 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     const old = line.id ? oldLines.get(line.id) : undefined;
     let sourceEntries: SourceEntry[];
     if (old) {
+      // A saved line owns its source snapshots. Requiring remove and
+      // re-add for a different selection goes through release() and the
+      // same stale-entry checks used by a brand new line.
       sourceEntries = old.sourceEntries;
       if (
         sourceEntries.length !== line.entries.length ||

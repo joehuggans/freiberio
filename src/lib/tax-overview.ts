@@ -59,6 +59,9 @@ export function taxOverview(data: Finance, period: string, year: number = report
   const income = fields.filter((f) => f.form === "EÜR");
   const advances = fields.filter((f) => f.form === "UStVA");
   const annual = fields.filter((f) => f.form === "USt 2 A");
+  // Compare VAT received in cash with the advance return for the same
+  // period. The 2026 EÜR contribution uses payment day, so it can fall
+  // in a different month from the sale's selected VAT period.
   const receipts = income.find((f) => f.line === calculator?.collectedVatLine)?.contributions ?? [];
   const collected = receipts.reduce(
     (sum, c) => (inVatPeriod(c.date, period, year) ? sum + c.amount : sum),
@@ -75,6 +78,9 @@ export function taxOverview(data: Finance, period: string, year: number = report
       (e) =>
         (e.vatDate ?? e.date).startsWith(year + "-") && e.items.some((i) => isReverse(i.vat)),
     ));
+  // Adjustments have no per-return tax calculation yet. Even an address
+  // correction currently blocks the final balance across all years while
+  // leaving the confirmed contributions available for inspection.
   const incomplete =
     !calculator ||
     !!data.ledger.adjustments?.length ||

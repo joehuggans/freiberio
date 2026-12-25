@@ -54,6 +54,8 @@ export async function inspect(name: string, bytes: Uint8Array<ArrayBuffer>) {
     ),
   };
 }
+// An original survives many workspace revisions. Bind it to the object
+// ID instead of the save number so an unrelated edit can reuse its bytes.
 function context(meta: Context, id: string) {
   return new TextEncoder().encode(
     JSON.stringify([
@@ -148,6 +150,8 @@ export async function upload(
     salt,
     iv,
   };
+  // Verify the stored bytes while the upload is still pending. The next
+  // workspace save can then commit the ID together with its metadata.
   await openFile(key, meta, file, await readObject(objectId, signal));
   return file;
 }
@@ -180,6 +184,8 @@ export async function lockedBundle(meta: VaultEnvelope) {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(unavailable);
   const { ids, revision } = await res.json();
+  // Without the key we cannot read the document list in the snapshot.
+  // Refuse to pair its ciphertext with inventory from a later save.
   if (revision !== meta.revision) throw new Error(unavailable);
   const objects: Objects = {};
   for (const id of z.array(z.uuid()).parse(ids))
@@ -230,6 +236,8 @@ export async function restoreObjects(
   for (const file of backup.ledger?.documents ?? []) {
     const bytes = await verified(file, decode(objects[file.objectId] ?? ""));
     const restored = await upload(key, meta, file.filename, bytes, signal);
+    // Bills refer to the logical document ID. The fresh upload supplies
+    // a different storage ID, salt and IV under the destination key.
     Object.assign(file, restored, { id: file.id });
     ids.push(file.objectId);
   }

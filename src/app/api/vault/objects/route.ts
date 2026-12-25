@@ -115,6 +115,8 @@ async function handle(req: Request) {
     offset += value.length;
   }
   if (offset !== obj.size) return unavailable();
+  // Claim the reservation before writing outside MySQL. Keep the object
+  // ineligible for a workspace commit until the file write has finished.
   const claimed = await db.vaultObject.updateMany({
     where: { id, workspaceId, state: "reserved" },
     data: { state: "writing" },

@@ -20,7 +20,7 @@ Upgrade reminders emitted by this project's installed Next.js CLI during `next d
 
 See [the development backlog](docs/development-backlog.md) for the privacy and security safeguards planned for release. Treat unchecked items as planned work, not completed safeguards or an instruction to implement them during unrelated tasks.
 
-See [the invoicing roadmap](docs/invoicing-roadmap.md) for hourly billing, multi-currency reconciliation and invoice requirements. Full invoice PDF export is required before the first deployment. The homepage intentionally describes that planned launch; do not treat its copy as proof that PDF export or invoice issuing is implemented.
+See [the invoicing roadmap](docs/invoicing-roadmap.md) for hourly billing, multi-currency reconciliation and invoice requirements. Full invoice PDF export is required before the first deployment. Issuing and PDF export are available for fictional testing. Check implementation and release requirements independently of planned homepage copy.
 
 ## Continuing development
 
@@ -31,6 +31,15 @@ Read [encryption architecture](docs/encryption.md) and [backup/recovery instruct
 Read [account authentication](docs/authentication.md) before changing sign-in. Email/password, passkeys and verified-email recovery authenticate the account; encryption keys and data unlock passphrases remain browser-only. Preserve verified-email-only password access, fresh-session password management, session revocation and the guarded interactive sole-owner reset command. Do not recover old password hashes from backups or set a real user password through agent tooling. Email recovery still requires mailbox verification. Do not enroll an agent-controlled authenticator for their account.
 
 New registrations must verify mailbox ownership before account/session creation, passkey enrollment or workspace setup. Preserve the email-link-first flow described in [account authentication](docs/authentication.md); do not introduce an unverified registration shortcut.
+
+## Maintaining code and documentation
+
+- Name domain concepts, units and date meanings explicitly. Keep calculations testable separately from rendering and persistence. Prefer one clear rule over parallel interpretations. Preserve independent validation at trust boundaries.
+- Comment on reasoning, constraints, rounding, side effects and surprising edge cases where the code alone leaves them unclear. Keep comments current and avoid narrating routine steps.
+- Update the [architecture and module index](docs/architecture.md) and [reading guide](docs/CODEBASE_READING_GUIDE.md) in the same change when responsibilities, paths, entry points, workflows or relevant tests move. Record significant design decisions near the affected documentation with their date, rationale, alternatives, consequences and compatibility needs.
+- Keep [business rules](docs/business-rules.md) and [accounting](docs/accounting.md) aligned with financial changes. Include a worked example, implementation and test references, applicable tax years and rule revisions. Link primary sources for tax interpretations and flag unverified assumptions. Preserve the historical basis for saved decisions.
+- Cover new and changed behaviour with focused tests including boundaries and failures. Reproduce fixes with regression cases. Check historical data and both languages where affected. Run `npm test` and the relevant [additional checks](docs/testing.md). Report skipped or failed checks.
+- Verify changed links, symbols and examples against the implementation. Keep one detailed explanation per topic and link to it. Leave unaffected documentation alone.
 
 ## Contextual form fields
 

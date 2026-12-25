@@ -42,7 +42,12 @@ export function impact(i: Item, status: Expense["status"]) {
   const vat = ratio(i.amount, rate, i.inclusive ? 10000 + rate : 10000);
   const gross = i.inclusive ? i.amount : i.amount + vat;
   const business = ratio(gross, i.business, 10000);
+  // 2026 preview, §§ 13b and 15 UStG. Reverse charge creates a liability
+  // outside the supplier price. Deducting its input VAT from that price
+  // would understate the expense. Eligibility is checked in expensePreview.
   const reverse = isReverse(i.vat) ? ratio(gross, rules.standard, 10000) : 0;
+  // Both percentages use basis points. Apply them together to avoid
+  // rounding away a cent between business use and input entitlement.
   const input =
     inputVatApplies(i, status)
       ? ratio(vat + reverse, i.business * i.input, 100000000)
@@ -110,7 +115,9 @@ export function cumulativeShares(items: Impact[], paid: number) {
   const gross = distribute(items, paid);
   return items.map((item, k) => {
     const business = part(gross[k], item.business, item.gross);
-    // Reverse charge tax is settled separately from the supplier payment.
+    // Divide the business share into cost and residual input VAT. For
+    // €9.99 of a €19.98 purchase at 19%, this assigns €8.40 to cost
+    // and €1.59 to input VAT. The next instalment gets the other cent.
     const cost = part(business, item.cost, item.business);
     const deductible = part(cost, item.deductible, item.cost);
     return {
@@ -125,6 +132,9 @@ export function assetOptions(item: Item, e: Expense) {
   const k = category2026[item.category];
   if (typeof k === "number" || k === "review") return null;
   const it = k === "it" || k === "peripheral" || k === "software";
+  // 2026, § 6(2) EStG. The thresholds use net acquisition value, while
+  // the schedule below uses cost. Category eligibility is a product
+  // assumption documented in docs/accounting.md.
   const { net } = impact(item, e.status);
   return {
     it,
@@ -147,6 +157,8 @@ export function assetSchedule(asset: Asset, cost: number) {
   const firstMonth = Number(asset.date.slice(5, 7));
   let remaining = cost;
   const result = [];
+  // 2026, § 7(1) EStG. Include the acquisition month. Rounding cumulative
+  // depreciation keeps the final instalment equal to the remaining cost.
   for (let n = 0; n <= asset.years && remaining > 0; n++) {
     const months = Math.min(12 * (n + 1) - firstMonth + 1, asset.years * 12);
     const balance = cost - ratio(cost, months, asset.years * 12);
@@ -172,7 +184,10 @@ export function yearEndConversionFee({ expense, payments }: Draft) {
     nearBoundary(payment.date);
 }
 
-// Both payment and contractual due date must fall in the same year-end window.
+// The 2026 preview applies the timing test from § 11 EStG and BFH X R 2/21
+// to monthly rent. A shift requires both payment and due date to fall in
+// the same year-end window (22 December through 10 January).
+// A missing fact leaves the decision open instead of defaulting to cash year.
 export function rentEuerYear(item: Item, paidOn: string): number | null {
   if (!paidOn) return null;
   const paidYear = Number(paidOn.slice(0, 4));
@@ -196,6 +211,9 @@ export type Field = {
   date: string;
   difference?: boolean;
 };
+// A 2026 posting carries both its printed form line and its Kennzahl.
+// Emit both VAT forms from the same amount so summary() can filter the
+// advance period without dropping the amount from the annual return.
 function collector() {
   const entries: Field[] = [];
   function euer(line: number, amount: number, date: string) {
@@ -255,7 +273,9 @@ export function conversionFees({ ledger, rows }: Finance) {
   }
   return values;
 }
-// Use the same timing rules for the editor suggestion and the monthly checks.
+// 2026 preview, §§ 15 and 13b(1)–(2) UStG. Ordinary input VAT waits for
+// supply and invoice receipt. For the supported non-EU service, cap the
+// invoice date at the end of the month after supply. See docs/business-rules.md.
 function expenseVatDay(e: Expense, vat: Item["vat"]) {
   if (!e.serviceDate) return null;
   if (!isReverse(vat))
@@ -438,6 +458,8 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
   if (!reasons.size && gbpFee) {
     euer(61, feeValue, payments[0].date);
   } else if (!reasons.size) {
+    // Subtract successive cumulative shares. Rounding each payment on
+    // its own would make the total depend on the number of instalments.
     let cumulative = 0;
     let previous = cumulativeShares(items, 0);
     for (const p of [...payments].sort(
@@ -451,6 +473,8 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
         // payment date on its contribution even when it falls in an adjacent year.
         if (item.category === "homeRent" && rentEuerYear(item, p.date) !== rules.year) return;
         const line = category2026[item.category];
+        // Asset principal was already handled by the schedule above.
+        // Its paid input VAT still belongs on 2026 EÜR line 58.
         if (typeof line === "number")
           euer(line, value.deductible - previous[k].deductible, p.date);
         euer(58, value.input - previous[k].input, p.date);
@@ -464,6 +488,8 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
     vatDates,
     revision,
     rentYears: [...rentYears],
+    // Confirmation covers the whole bill. A blocked item must also
+    // suppress postings collected from earlier, individually valid items.
     entries: reasons.size ? [] : entries,
     reasons: [...reasons],
     paid,
@@ -509,6 +535,9 @@ export function directPreview(
   )
     return hold(check);
   else {
+    // The 2026 EUR path accepts a manually chosen period within the year.
+    // It does not check the month against service or payment as the GBP
+    // path does. See docs/codebase-review.md#financial-decisions.
     if (!c.reference || !c.vatDate)
       return hold("Check the document and VAT reporting period.");
     if (nearBoundary(r.date)) return hold(yearEnd);
@@ -580,6 +609,9 @@ function sterlingPreview(
   let proceeds, base, before;
   const net = invoice.lines.reduce((a, l) => a + l.net, 0);
   try {
+    // Keep gross value on receipt, net VAT base for the reporting month
+    // (§ 16(6) UStG) and pre-fee exchange proceeds separate. The 2026
+    // EÜR valuation method still needs independent review.
     proceeds = euros(p.amount, income);
     base = euros(net, tax);
     before = settlement(
@@ -605,6 +637,9 @@ function sterlingPreview(
     euer(17, proceeds - receivedNet, p.date);
   } else euer(16, proceeds, p.date);
   vat(kind, base, c.vatDate);
+  // Compare before fees because the fee has its own expense. The 2026
+  // gain/loss line choices are assumptions requiring independent review
+  // (docs/accounting.md, “Confirming a GBP receipt in 2026”).
   const difference = before - proceeds;
   if (difference) {
     euer(difference > 0 ? 16 : 61, Math.abs(difference), c.date);
@@ -631,6 +666,8 @@ export function invoicePreview(
     return hold(unknown);
   if (conversion.vatDate && !supported(conversion.vatDate)) return hold(unknown);
   if (conversion.fee === null) return hold("Check the conversion fee before completing tax review.");
+  // This gate uses the invoice payment currency. An EUR invoice credited
+  // to a foreign bank balance still takes the ordinary EUR path below.
   if (
     payment.currency !== "EUR" &&
     (payment.currency !== "GBP" || bankCurrency !== "EUR")
@@ -697,6 +734,8 @@ export function invoicePreview(
     if (preview.reason) return hold(preview.reason);
     const gross = end[k] - start[k];
     if (!gross) continue;
+    // Apportion the issued VAT itself. Recomputing VAT on each small
+    // receipt can make the settled invoice differ from its frozen total.
     const tax =
       ratio(end[k], line.vat, weights[k].gross) -
       ratio(start[k], line.vat, weights[k].gross);

@@ -132,6 +132,8 @@ export function InvoiceReview({
       if (url) URL.revokeObjectURL(url);
     };
   }, [invoice, doc]);
+  // Rendering is asynchronous. A changed review invalidates the previous
+  // preview immediately so issue() cannot approve a PDF for older inputs.
   const url = pdf?.doc === doc ? pdf.url : undefined;
   function edit(patch: Partial<Review>) {
     setReview({ ...review, ...patch });

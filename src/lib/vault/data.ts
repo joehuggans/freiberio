@@ -47,6 +47,8 @@ function dashboard(
   )
     invalid("Choose a valid dashboard period.");
   const now = new Date();
+  // Reports and draft selection accept an end entered in advance.
+  // Home and invoice issuing both wait for the work to finish.
   const complete = data.entries.filter(
     (e) => e.endedAt && Date.parse(e.endedAt) <= now.getTime(),
   );
@@ -137,6 +139,8 @@ export function writeData(
   path: string,
   input: unknown,
 ) {
+  // Bank owns its clone. Its single-use Undo looks up the previous ledger
+  // by object identity, which an extra clone here would discard.
   if (path === "/api/bank") return bankWrite(snapshot, input);
   const data = structuredClone(snapshot);
   let result: unknown;

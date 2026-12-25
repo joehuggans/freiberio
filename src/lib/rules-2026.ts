@@ -1,7 +1,9 @@
 import type { Message } from "./i18n";
 import type { Category } from "./expense-categories";
 import { outsideEuExport } from "./vat";
-// See docs/accounting.md for scope and field sources. Freeze each released revision.
+// Product interpretations of the 2026 Anlage EÜR. Each number is a line,
+// resolved to a Kennzahl through rules2026.euer. Keep released mappings
+// stable. See docs/accounting.md#form-definitions-and-assumptions.
 export const category2026 = {
   software: 51,
   ai: 51,

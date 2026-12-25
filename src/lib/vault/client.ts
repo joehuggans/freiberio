@@ -142,6 +142,8 @@ export async function serverJson(path: string, options: RequestInit = {}) {
   }
   return result;
 }
+// Reads can replace the snapshot during refresh, so queue them with edits.
+// Keep a failure local to its caller and let the next operation proceed.
 function sequential<T>(work: () => Promise<T>): Promise<T> {
   const next = queue.then(work, work);
   queue = next.catch(() => {});
@@ -151,6 +153,8 @@ function current() {
   if (!session) throw new DataError(lockedMessage, 423);
   return session;
 }
+// Async work may outlive lock and unlock, even for the same owner.
+// Recheck the session that started it before publishing decrypted state.
 function stillOpen(original: Session, epoch: number) {
   if (session !== original || epoch !== generation)
     throw new DataError(lockedMessage, 423);
@@ -210,11 +214,18 @@ async function save(
     if (error instanceof DataError) throw error;
     throw new DataError(saveMessage, 503);
   }
+  // Lock can retire this session while PUT is in flight. The server may
+  // already have committed, so let the next unlock read that revision.
   stillOpen(original, epoch);
   original.backup = backup;
   original.envelope = envelope;
 }
-/** Local request facade. Business values and query strings never go to the server. */
+/**
+ * Dispatch business requests within the unlocked tab. The URL and request
+ * body stay local. A GET refreshes the encrypted snapshot first. An edit
+ * uses the version in memory and relies on the conditional PUT to detect
+ * competing saves. Check the returned Response even for local errors.
+ */
 export async function workspaceRequest(
   path: string,
   options: RequestInit & { receipts?: File[] } = {},
@@ -264,6 +275,9 @@ export async function workspaceRequest(
             409,
           );
         const restored = parseWorkspaceBackup(input.backup);
+        // A well-formed older backup can still erase an issued document
+        // or reuse a number. Only an unlocked restore can compare both
+        // histories. Lost-key replacement has no access to the old one.
         const byId = new Map(restored.invoices.map((i) => [i.id, i]));
         const adjustments = new Map(
           restored.ledger?.adjustments?.map((a) => [a.id, a]),
@@ -298,6 +312,8 @@ export async function workspaceRequest(
         if (external && (options.receipts?.length ?? 0) > 1)
           throw new Error("Choose one PDF up to 10 MB.");
         input.documents = [];
+        // Include previously unlinked originals and uploads from this
+        // same save so repeated content consumes only one storage slot.
         const known = [...(original.backup.ledger?.documents ?? [])];
         const signal = operations.signal;
         for (const file of options.receipts ?? []) {

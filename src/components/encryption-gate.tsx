@@ -294,6 +294,8 @@ function LockedWorkspace({ owner }: { owner: string }) {
   async function unlock(submittedPassphrase = passphrase) {
     if (!envelope) return;
     await run(async () => {
+      // Another device may have replaced the key while this prompt was
+      // open. Look up the local wrapper using the latest envelope's key ID.
       const saved = await readExisting();
       const storageKey = deviceKey(owner, workspaceId, saved.keyId);
       const value =

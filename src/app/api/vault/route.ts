@@ -56,6 +56,9 @@ export async function PUT(req: Request) {
   try {
     const result = await db.$transaction(async (tx) => {
       const workspaceId = ctx.workspaceId;
+      // Put the expected revision in the update itself. Two tabs can
+      // read the same revision, but only one can advance it. Recovery
+      // may replace the key and still has to win this check.
       const saved = await tx.encryptedWorkspace.updateMany({
         where: {
           workspaceId: ctx.workspaceId,
@@ -69,6 +72,8 @@ export async function PUT(req: Request) {
         },
       });
       if (!saved.count) return saved;
+      // Uploads precede this transaction. Commit their inventory with the
+      // envelope so a conflict or quota failure cannot switch just one side.
       if (recovery || input.replaceFiles) {
         await tx.vaultObject.updateMany({
           where: { workspaceId, state: "committed" },
