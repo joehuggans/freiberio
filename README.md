@@ -36,13 +36,13 @@ The app works in English and German. You can choose the invoice language indepen
 
 **2026 is the only year with tax calculations.** You can record transactions for other years and review them separately. [2027 support is planned](docs/accounting.md#preparing-2027). Each year needs its own checked rules, forms and expected results.
 
-1. **Test whole years after every change.** The [regression plan](docs/tax-year-testing.md) follows ten fictional professional practices across a complete year and its boundaries. Compare each VAT period, annual VAT and EÜR with independently calculated amounts. Keep earlier years in the suite. See the [worked 2026 example](docs/tax-year-testing.md#worked-example-for-2026).
+1. **Test whole years after every change.** The [architect](docs/tax-year-testing.md#worked-example-for-2026), [consulting engineer](docs/tax-year-testing.md#consulting-engineer-in-2026) and [web developer](docs/tax-year-testing.md#web-developer-in-2026) simulations compare quarterly and monthly VAT returns, annual VAT and EÜR with separate calculations. Have all three cases independently reviewed, then extend the suite to the [other eight practices](docs/tax-year-testing.md#profiles-to-cover) and future tax years.
 2. **Protect the accounting history.** Preserve submitted figures and show how late entries, corrections and rule changes affect them. Arrange independent tax and invoice review.
 3. **Prove the app is recoverable.** Complete security and privacy checks, rehearse upgrades and restore both the database and receipts. Test the full workflow on desktop and mobile in both languages before a pilot.
 
 The [release plan](docs/development-backlog.md#release-plan) lists the work and how to verify it. The [changelog](CHANGELOG.md) covers changes already available for testing.
 
-**Ausblick.** Die Steuervorschau berechnet derzeit nur ausgewählte Fälle für 2026. Für 2027 prüfen wir die Regeln und Formulare gesondert. Geplant sind Tests mit vollständigen fiktiven Geschäftsjahren nach jeder Änderung. Dabei vergleichen wir die Umsatzsteuer-Voranmeldungen, die Umsatzsteuer-Jahreserklärung und die Anlage EÜR mit unabhängig berechneten Sollwerten. Vor der Freigabe stehen außerdem die Änderungshistorie, die fachliche Prüfung, der Datenschutz und die Wiederherstellung auf einem neuen Server an.
+**Ausblick.** Die Steuervorschau berechnet derzeit nur ausgewählte Fälle für 2026. Die [Jahrestests](docs/tax-year-testing.md#run-after-every-change) simulieren ein Architekturbüro, ein beratendes Ingenieurbüro und einen Webentwickler mit britischen Geschäftskunden. Sie vergleichen vierteljährliche und monatliche Umsatzsteuer-Voranmeldungen, die Umsatzsteuer-Jahreserklärung und die Anlage EÜR mit separat berechneten Sollwerten. Mit `npm run test:annual:show -- --year=2026 --locale=de` lassen sich alle Fälle dieses Jahres im Browser verfolgen. Die fachliche Prüfung, weitere Berufsbilder, die Regeln für 2027, die Änderungshistorie, der Datenschutz und die Wiederherstellung auf einem neuen Server stehen noch aus.
 
 ## How to contribute
 
@@ -65,7 +65,7 @@ npm run version:check
 npm test
 ```
 
-The current suite includes [2026 reference calculations](tests/tax-history.test.ts) and focused checks of imports, invoices, payments and backups. The [full-year simulations](docs/tax-year-testing.md#run-after-every-change) are planned. For additional local and browser checks, see [testing](docs/testing.md).
+The suite includes [2026 practice simulations](docs/tax-year-testing.md#adding-a-practice) and [tax history checks](tests/tax-history.test.ts). Both test drivers check that every practice has a [calendar and independent results](tests/annual/) for [each enabled year](docs/tax-year-testing.md#reuse-across-years). Run one case with `npm run test:annual -- --year=2026 --profile=architect`. Run `npm run test:annual:watch` to repeat the financial checks as you edit. To watch invoice approvals and tax reviews in a browser, run `npm run test:annual:show -- --locale=en` on your host. See [testing](docs/testing.md#accounting-regression-coverage) for browser setup and coverage.
 
 ## Run the app locally
 

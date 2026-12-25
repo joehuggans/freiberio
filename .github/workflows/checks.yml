@@ -2,7 +2,7 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
     tags: ["v*"]
   pull_request:
   release:
@@ -11,10 +11,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: checks-${{ github.event_name }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   checks:
@@ -44,8 +40,12 @@ jobs:
           RELEASE_TAG: ${{ github.event_name == 'release' && github.event.release.tag_name || github.ref_type == 'tag' && github.ref_name || '' }}
       - name: Generate Prisma client
         run: npm run db:generate
-      - name: Run unit tests
+      - name: Run unit tests and annual financial regressions
         run: npm test
+      - name: Replay all annual scenarios in English and German
+        run: npm run test:annual:browser
+        env:
+          ANNUAL_TEST_BROWSER: /usr/bin/google-chrome
       - name: Check types
         run: npm run typecheck
       - name: Build production application

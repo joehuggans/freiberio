@@ -8,6 +8,10 @@
     "start": "next start --hostname 0.0.0.0",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "test:annual": "node --import tsx tests/annual.test.ts",
+    "test:annual:watch": "tsx watch --include 'src/**/*' --include 'tests/**/*' tests/annual.test.ts",
+    "test:annual:browser": "node --import tsx tests/annual-browser.ts",
+    "test:annual:show": "npm run test:annual:browser -- --headed",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate deploy",
     "setup": "node scripts/setup.mjs && prisma generate && tsx scripts/init-dev-db.ts",
@@ -50,7 +54,8 @@
     "prisma": "^7.0.0",
     "sharp": "0.35.6",
     "tsx": "^4.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "yaml": "^1.10.3"
   },
   "description": "Time tracking and invoicing exclusively for Freiberufler in Germany using EÜR.",
   "license": "GPL-3.0-only",
