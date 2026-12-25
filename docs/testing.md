@@ -8,14 +8,16 @@ The commands below run existing checks. The [release plan](development-backlog.m
 | --- | --- |
 | [unit](../tests/unit/) | Focused checks of individual rules, components and in-memory workflows. |
 | [annual](../tests/annual/) | Financial and browser drivers, assertions, coverage and [year references](../tests/annual/years/). |
-| [annual/professions](../tests/annual/professions/) | Dated YAML calendars and their separate expected results. Edit these to change a fictional practice. |
+| [annual/professions](../tests/annual/professions/) | Reusable YAML calendars and separate expected journals. Edit these to change a fictional practice. |
+| [annual/years](../tests/annual/years/) | [Year inputs and independent expected overrides](tax-year-testing.md#reuse-across-years) for practices and edge cases. |
+| [annual/edge-cases](../tests/annual/edge-cases/) | Calendar changes, checkpoint actions, independent journals and tests for [financial edge cases](tax-year-testing.md#annual-edge-cases). |
 | [browser](../tests/browser/) | Standalone browser checks of screens and user journeys, with shared navigation helpers. |
 | [integration](../tests/integration/) | Checks requiring a disposable app, database, mail service or command-line environment. |
 | [fixtures](../tests/fixtures/) | Shared example records, imports and test helpers. |
 
-`npm test` discovers `*.test.ts` recursively under `tests/`. Standalone browser and integration scripts use separate commands. The [annual browser replay](#accounting-regression-coverage) stays next to the financial driver because they share one set of calendars. See the [planned edge cases and stress tests](tax-year-testing.md#planned-edge-cases-and-stress-tests) for later work.
+`npm test` discovers `*.test.ts` recursively under `tests/`. Standalone browser and integration scripts use separate commands. The [annual browser replay](#accounting-regression-coverage) stays next to the financial driver because they share one set of calendars. `npm test` also includes the financial edge cases. [Large-volume stress tests](tax-year-testing.md#planned-stress-tests) remain separate future work.
 
-**Testordner.** Die Jahresabläufe und Sollwerte stehen in `tests/annual/professions/`, die Jahresvorgaben in `tests/annual/years/`. Mit `npm test` laufen die Fachtests und die finanziellen Jahrestests. Browser- und Integrationstests haben eigene Befehle.
+**Testordner.** Die Vorlagen stehen in `tests/annual/professions/` und `tests/annual/edge-cases/`. Unter `tests/annual/years/` stehen die jährlichen Eingaben und die davon getrennten Änderungen an den Sollwerten. Mit `npm test` laufen die Fachtests und die finanziellen Jahrestests. Die Grenzfälle laufen auch separat mit `npm run test:annual:edge`. Browser- und Integrationstests haben eigene Befehle.
 
 ## Checks without a database
 
@@ -94,12 +96,15 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 
 **Current checks.** The [2026 reference books](../tests/unit/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/unit/accounting.test.ts), [receivables](../tests/unit/receivables.test.ts), [invoice adjustments](../tests/unit/invoice-adjustments.test.ts) and [currency conversion](../tests/unit/sterling.test.ts) cover individual workflows.
 
-**Annual simulations.** Both drivers load [eleven fictional practices](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
+**Annual simulations.** Both drivers load [eleven fictional practices](tax-year-testing.md) from shared YAML templates for every enabled release. The [year files](tax-year-testing.md#reuse-across-years) supply the inputs and independent expected differences. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run test:annual` | Run the financial checks, including mixed expense categories, invoice grouping, tax payments, date changes, missing evidence and encrypted recovery. |
 | `npm run test:annual -- --year=2026 --profile=architect` | Run the framework checks and only the 2026 architect simulation and its variants. |
+| `npm run test:annual:edge` | Run all 34 [financial variants](tax-year-testing.md#annual-edge-cases) for each enabled year, including encrypted recovery. |
+| `npm run test:annual:edge -- --profile=consulting-engineer --year=2026 --edge=uneven-instalments` | Check the May and June receipt shares, both monthly returns and the annual difference. |
+| `npm run test:annual:edge -- --profile=journalist --edge=mixed-rate-instalments` | [Check each invoice line](tax-year-testing.md#mixed-rate-instalments) across June, July, both VAT quarters and encrypted restoration. |
 | `npm run test:annual:coverage` | Print [expense category coverage](tax-year-testing.md#expense-category-coverage) for each profession and tax year. Add `-- --locale=de` for German. |
 | `npm run test:annual:watch` | Rerun those checks when source or test files change, including the calendar, journal and year reference. Stop with Ctrl+C. |
 | `npm run test:annual:browser` | Run every calendar in both languages headlessly, including PDF generation and invoice approval. |
@@ -109,7 +114,7 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 | `npm run test:annual:show -- --profile=translator --locale=en` | Compare the translator’s German, Austrian and UK invoices. |
 | `npm run test:annual:show -- --profile=web-developer --locale=en` | Watch the web developer enter fees in GBP against net EUR credits. |
 
-The additional [review-only purchases](tax-year-testing.md#expense-category-coverage) and deliberate changes to a calendar run in the financial tests. The browser replays the baseline. The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
+The additional [review-only purchases](tax-year-testing.md#expense-category-coverage) and deliberate changes to a calendar run in the financial tests. The browser replays the baseline. The dedicated edge command accepts any combination of `--profile`, `--year` and `--edge`. Its cases run through `npm test` in CI. The original `test:annual`, watch and expense coverage commands keep their existing scope. The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
 
 The [browser steps](../tests/annual/annual-browser.ts) operate the real invoice review, conversion fee and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
 

@@ -1,0 +1,212 @@
+# Fictional practice. All times UTC and all amounts EUR. See docs/tax-year-testing.md.
+# Separate contracts for publication rights and research. Cash-basis VAT. March and September settle next quarter.
+profile: journalist
+title: { en: Journalist, de: Journalismus }
+start: prev-12-31 12:00
+business:
+  name: Jan Beispiel
+  street: Beispielweg 10
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Geschäftskonto
+  hourlyRate: 75
+  service: Editorial services
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: standard
+
+clients:
+  - { name: Testmagazin, street: Testweg 1, project: Article rights }
+  - { name: Beispielredaktion, street: Testweg 2, project: Research reports }
+
+annualReview: { declaredAdvances: 2074.25, paymentsOnly: 1286 }
+
+activities:
+  # January
+  - { at: Y-01-02 08:00, action: open-practice }
+  - { at: Y-01-11 07:00, action: purchase, reference: camera-1, category: camera, supplier: Fotoladen, net: 690, vat: 131.10, asset: { name: Camera, method: gwg, years: 1, standalone: true } }
+  - { at: Y-01-12 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-01-13 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-01-14 08:00, action: work, project: Article rights, hours: 5, description: Grant of publication rights }
+  - { at: Y-01-15 08:00, action: work, project: Article rights, hours: 5, description: Grant of publication rights }
+  - { at: Y-01-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-01-16 09:15, action: issue-invoice }
+  - { at: Y-01-20 16:00, action: receive-payment, reference: credit-1, invoice: INV-Y-0001, amount: 1765.50 }
+  - { at: Y-01-21 08:00, action: import-statement }
+  - { at: Y-01-21 08:15, action: confirm-expenses }
+  - { at: Y-01-21 09:00, action: match-payment, reference: credit-1 }
+  - { at: Y-01-21 09:15, action: confirm-sale, reference: credit-1, vatDate: Y-01-20 }
+  - { at: Y-01-end 13:00, action: close-month }
+
+  # February
+  - { at: Y-02-11 07:00, action: purchase, reference: telephone-2, category: telephone, supplier: Mobilfunk, net: 50, vat: 9.50, businessPercent: 60 }
+  - { at: Y-02-13 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-02-14 08:00, action: work, project: Research reports, hours: 5, description: Research without rights transfer }
+  - { at: Y-02-15 08:00, action: work, project: Research reports, hours: 5, description: Research without rights transfer }
+  - { at: Y-02-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-02-16 09:15, action: issue-invoice }
+  - { at: Y-02-20 16:00, action: receive-payment, reference: credit-2, invoice: INV-Y-0002, amount: 1428 }
+  - { at: Y-02-21 08:00, action: import-statement }
+  - { at: Y-02-21 08:15, action: confirm-expenses }
+  - { at: Y-02-21 09:00, action: match-payment, reference: credit-2 }
+  - { at: Y-02-21 09:15, action: confirm-sale, reference: credit-2, vatDate: Y-02-20 }
+  - { at: Y-02-end 13:00, action: close-month }
+
+  # March
+  - { at: Y-03-11 07:00, action: purchase, reference: rail-3, category: rail, supplier: Bahnreise, net: 100, vat: 7, vatTreatment: reduced }
+  - { at: Y-03-12 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-03-13 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-03-14 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-03-15 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-03-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-03-16 09:15, action: issue-invoice }
+  - { at: Y-03-21 08:00, action: import-statement }
+  - { at: Y-03-21 08:15, action: confirm-expenses }
+  - { at: Y-03-end 13:00, action: close-month }
+
+  # April
+  - { at: Y-04-09 08:00, action: pay-tax, type: vat, period: Q1, reference: vat-q1, amount: 199.70 }
+  - { at: Y-04-11 07:00, action: purchase, reference: lodging-4, category: lodging, supplier: Testhotel, net: 200, vat: 14, vatTreatment: reduced }
+  - { at: Y-04-13 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-04-13 16:00, action: receive-payment, reference: credit-3, invoice: INV-Y-0003, amount: 1926 }
+  - { at: Y-04-14 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-04-15 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-04-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-04-16 09:15, action: issue-invoice }
+  - { at: Y-04-20 16:00, action: receive-payment, reference: credit-4, invoice: INV-Y-0004, amount: 1606.50 }
+  - { at: Y-04-21 08:00, action: import-statement }
+  - { at: Y-04-21 08:15, action: confirm-expenses }
+  - { at: Y-04-21 08:30, action: classify-taxes }
+  - { at: Y-04-21 09:00, action: match-payment, reference: credit-3 }
+  - { at: Y-04-21 09:15, action: confirm-sale, reference: credit-3, vatDate: Y-04-13 }
+  - { at: Y-04-21 10:00, action: match-payment, reference: credit-4 }
+  - { at: Y-04-21 10:15, action: confirm-sale, reference: credit-4, vatDate: Y-04-20 }
+  - { at: Y-04-end 13:00, action: close-month }
+
+  # May
+  - { at: Y-05-11 07:00, action: purchase, reference: conference-5, category: conference, supplier: Presseforum, net: 180, vat: 34.20 }
+  - { at: Y-05-11 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-05-12 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-05-13 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-05-14 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-05-15 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-05-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-05-16 09:15, action: issue-invoice }
+  - { at: Y-05-20 16:00, action: receive-payment, reference: credit-5, invoice: INV-Y-0005, amount: 2568 }
+  - { at: Y-05-21 08:00, action: import-statement }
+  - { at: Y-05-21 08:15, action: confirm-expenses }
+  - { at: Y-05-21 09:00, action: match-payment, reference: credit-5 }
+  - { at: Y-05-21 09:15, action: confirm-sale, reference: credit-5, vatDate: Y-05-20 }
+  - { at: Y-05-end 13:00, action: close-month }
+
+  # June
+  - { at: Y-06-11 07:00, action: purchase, reference: internet-6, category: internet, supplier: Büroanschluss, net: 60, vat: 11.40, businessPercent: 50 }
+  - { at: Y-06-14 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-06-15 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-06-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-06-16 09:15, action: issue-invoice }
+  - { at: Y-06-20 16:00, action: receive-payment, reference: credit-6, invoice: INV-Y-0006, amount: 1071 }
+  - { at: Y-06-21 08:00, action: import-statement }
+  - { at: Y-06-21 08:15, action: confirm-expenses }
+  - { at: Y-06-21 09:00, action: match-payment, reference: credit-6 }
+  - { at: Y-06-21 09:15, action: confirm-sale, reference: credit-6, vatDate: Y-06-20 }
+  - { at: Y-06-30 12:00, action: restore-backup }
+  - { at: Y-06-end 13:00, action: close-month }
+
+  # July
+  - { at: Y-07-09 08:00, action: pay-tax, type: vat, period: Q2, reference: vat-q2, amount: 667.60 }
+  - { at: Y-07-11 07:00, action: purchase, reference: liability-7, category: liability, supplier: Testversicherung, net: 240, vat: 0, vatTreatment: exempt }
+  - { at: Y-07-12 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-07-13 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-07-14 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-07-15 08:00, action: work, project: Article rights, hours: 7, description: Grant of publication rights }
+  - { at: Y-07-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-07-16 09:15, action: issue-invoice }
+  - { at: Y-07-20 16:00, action: receive-payment, reference: credit-7, invoice: INV-Y-0007, amount: 2247 }
+  - { at: Y-07-21 08:00, action: import-statement }
+  - { at: Y-07-21 08:15, action: confirm-expenses }
+  - { at: Y-07-21 08:30, action: classify-taxes }
+  - { at: Y-07-21 09:00, action: match-payment, reference: credit-7 }
+  - { at: Y-07-21 09:15, action: confirm-sale, reference: credit-7, vatDate: Y-07-20 }
+  - { at: Y-07-end 13:00, action: close-month }
+
+  # August
+  - { at: Y-08-11 07:00, action: purchase, reference: hosting-8, category: hosting, supplier: Webserver, net: 120, vat: 22.80 }
+  - { at: Y-08-13 08:00, action: work, project: Research reports, hours: 7, description: Research without rights transfer }
+  - { at: Y-08-14 08:00, action: work, project: Research reports, hours: 7, description: Research without rights transfer }
+  - { at: Y-08-15 08:00, action: work, project: Research reports, hours: 7, description: Research without rights transfer }
+  - { at: Y-08-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-08-16 09:15, action: issue-invoice }
+  - { at: Y-08-20 16:00, action: receive-payment, reference: credit-8, invoice: INV-Y-0008, amount: 1874.25 }
+  - { at: Y-08-21 08:00, action: import-statement }
+  - { at: Y-08-21 08:15, action: confirm-expenses }
+  - { at: Y-08-21 09:00, action: match-payment, reference: credit-8 }
+  - { at: Y-08-21 09:15, action: confirm-sale, reference: credit-8, vatDate: Y-08-20 }
+  - { at: Y-08-end 13:00, action: close-month }
+
+  # September
+  - { at: Y-09-11 07:00, action: purchase, reference: domain-9, category: domain, supplier: Domainservice, net: 25, vat: 4.75 }
+  - { at: Y-09-11 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-09-12 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-09-13 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-09-14 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-09-15 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-09-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-09-16 09:15, action: issue-invoice }
+  - { at: Y-09-21 08:00, action: import-statement }
+  - { at: Y-09-21 08:15, action: confirm-expenses }
+  - { at: Y-09-end 13:00, action: close-month }
+
+  # October
+  - { at: Y-10-09 08:00, action: pay-tax, type: vat, period: Q3, reference: vat-q3, amount: 418.70 }
+  - { at: Y-10-11 07:00, action: purchase, reference: courier-10, category: courier, supplier: Kurierdienst, net: 30, vat: 5.70 }
+  - { at: Y-10-13 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-10-13 16:00, action: receive-payment, reference: credit-9, invoice: INV-Y-0009, amount: 2407.50 }
+  - { at: Y-10-14 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-10-15 08:00, action: work, project: Research reports, hours: 6, description: Research without rights transfer }
+  - { at: Y-10-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-10-16 09:15, action: issue-invoice }
+  - { at: Y-10-20 16:00, action: receive-payment, reference: credit-10, invoice: INV-Y-0010, amount: 1606.50 }
+  - { at: Y-10-21 08:00, action: import-statement }
+  - { at: Y-10-21 08:15, action: confirm-expenses }
+  - { at: Y-10-21 08:30, action: classify-taxes }
+  - { at: Y-10-21 09:00, action: match-payment, reference: credit-9 }
+  - { at: Y-10-21 09:15, action: confirm-sale, reference: credit-9, vatDate: Y-10-13 }
+  - { at: Y-10-21 10:00, action: match-payment, reference: credit-10 }
+  - { at: Y-10-21 10:15, action: confirm-sale, reference: credit-10, vatDate: Y-10-20 }
+  - { at: Y-10-end 13:00, action: close-month }
+
+  # November
+  - { at: Y-11-10 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-11 07:00, action: purchase, reference: peripherals-11, category: peripherals, supplier: Bürotechnik, net: 120, vat: 22.80, asset: { name: Printer, method: it, years: 1, standalone: false } }
+  - { at: Y-11-11 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-12 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-13 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-14 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-15 08:00, action: work, project: Article rights, hours: 6, description: Grant of publication rights }
+  - { at: Y-11-16 09:00, action: draft-invoice, client: Testmagazin, vatPercent: reduced }
+  - { at: Y-11-16 09:15, action: issue-invoice }
+  - { at: Y-11-20 16:00, action: receive-payment, reference: credit-11, invoice: INV-Y-0011, amount: 2889 }
+  - { at: Y-11-21 08:00, action: import-statement }
+  - { at: Y-11-21 08:15, action: confirm-expenses }
+  - { at: Y-11-21 09:00, action: match-payment, reference: credit-11 }
+  - { at: Y-11-21 09:15, action: confirm-sale, reference: credit-11, vatDate: Y-11-20 }
+  - { at: Y-11-end 13:00, action: close-month }
+
+  # December
+  - { at: Y-12-11 07:00, action: purchase, reference: bank-12, category: bank, supplier: Testbank, net: 60, vat: 0, vatTreatment: exempt }
+  - { at: Y-12-13 08:00, action: work, project: Research reports, hours: 5, description: Research without rights transfer }
+  - { at: Y-12-14 08:00, action: work, project: Research reports, hours: 5, description: Research without rights transfer }
+  - { at: Y-12-15 08:00, action: work, project: Research reports, hours: 5, description: Research without rights transfer }
+  - { at: Y-12-16 09:00, action: draft-invoice, client: Beispielredaktion }
+  - { at: Y-12-16 09:15, action: issue-invoice }
+  - { at: Y-12-20 16:00, action: receive-payment, reference: credit-12, invoice: INV-Y-0012, amount: 1338.75 }
+  - { at: Y-12-21 08:00, action: import-statement }
+  - { at: Y-12-21 08:15, action: confirm-expenses }
+  - { at: Y-12-21 09:00, action: match-payment, reference: credit-12 }
+  - { at: Y-12-21 09:15, action: confirm-sale, reference: credit-12, vatDate: Y-12-20 }
+  - { at: Y-12-31 12:00, action: restore-backup }
+  - { at: Y-12-end 13:00, action: close-month }
+
+  - { at: next-01-15 10:00, action: review-year }

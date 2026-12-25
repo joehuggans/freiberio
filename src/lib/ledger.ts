@@ -259,6 +259,29 @@ export const emptyLedger = (): Ledger => ({
   documents: [],
   history: [],
 });
+// Cumulative rounding follows receipt dates. Preserve same-day order and the
+// slots of unrelated allocations. Only an edit or a match opts into reordering,
+// so reading an existing workspace never changes its confirmed postings.
+export function orderInstalments(ledger: Ledger, targets: Set<string>, edit?: Pick<Payment, "id" | "date">) {
+  const slots = new Map<string, number[]>();
+  ledger.allocations.forEach((a, index) => {
+    if (a.kind !== "invoice" || !targets.has(a.target)) return;
+    const group = slots.get(a.target) ?? [];
+    group.push(index);
+    slots.set(a.target, group);
+  });
+  if (![...slots.values()].some((group) => group.length > 1)) return ledger;
+  const dates = new Map(ledger.payments.map((p) => [p.id, p.date]));
+  if (edit) dates.set(edit.id, edit.date);
+  const allocations = ledger.allocations.slice();
+  for (const group of slots.values()) {
+    const ordered = group.map((i) => allocations[i]).sort((a, b) =>
+      dates.get(a.paymentId)!.localeCompare(dates.get(b.paymentId)!));
+    group.forEach((index, i) => { allocations[index] = ordered[i]; });
+  }
+  return { ...ledger, allocations };
+}
+
 // One payment per allocation keeps dates, tax review and unlinking independent.
 // A statement credit may fund several of these payments.
 export function invoiceBalances(ledger: Ledger | undefined) {

@@ -1,0 +1,202 @@
+# Independent journal. See docs/tax-year-testing.md for assumptions and arithmetic.
+# Amounts in EUR.
+profile: tax-adviser
+
+months:
+  # January
+  - yearToDate: { income: 2998.80, expenses: 600, profit: 2398.80 }
+    invoices:
+      - invoice: INV-Y-0001
+        client: Atelier Beispiel
+        sellerStreet: Musterweg 14
+        visits: 3
+        serviceFrom: Y-01-12
+        serviceTo: Y-01-14
+        issued: Y-01-15
+        payments:
+          - { source: credit-1, paid: Y-01-20, vatDate: Y-01-20, net: 2520, vat: 478.80 }
+  # February
+  - yearToDate: { income: 4998, expenses: 970.40, profit: 4027.60 }
+    invoices:
+      - invoice: INV-Y-0002
+        client: Musterbüro
+        sellerStreet: Musterweg 14
+        visits: 2
+        serviceFrom: Y-02-13
+        serviceTo: Y-02-14
+        issued: Y-02-15
+        payments:
+          - { source: credit-2, paid: Y-02-20, vatDate: Y-02-20, net: 1680, vat: 319.20 }
+  # March
+  - yearToDate: { income: 9163, expenses: 1864.40, profit: 7298.60 }
+    invoices:
+      - invoice: INV-Y-0003
+        client: Testpraxis
+        sellerStreet: Musterweg 14
+        visits: 5
+        serviceFrom: Y-03-10
+        serviceTo: Y-03-14
+        issued: Y-03-15
+        payments:
+          - { source: credit-3, paid: Y-03-20, vatDate: Y-03-20, net: 3500, vat: 665 }
+  # April
+  - yearToDate: { income: 11828.60, expenses: 3505.80, profit: 8322.80 }
+    invoices:
+      - invoice: INV-Y-0004
+        client: Atelier Beispiel
+        sellerStreet: Musterweg 14
+        visits: 3
+        serviceFrom: Y-04-12
+        serviceTo: Y-04-14
+        issued: Y-04-15
+        payments:
+          - { source: credit-4, paid: Y-04-20, vatDate: Y-04-20, net: 2240, vat: 425.60 }
+  # May
+  - yearToDate: { income: 15160.60, expenses: 4102.30, profit: 11058.30 }
+    invoices:
+      - invoice: INV-Y-0005
+        client: Musterbüro
+        sellerStreet: Musterweg 14
+        visits: 4
+        serviceFrom: Y-05-11
+        serviceTo: Y-05-14
+        issued: Y-05-15
+        payments:
+          - { source: credit-5, paid: Y-05-20, vatDate: Y-05-20, net: 2800, vat: 532 }
+  # June
+  - yearToDate: { income: 19825.40, expenses: 4492.30, profit: 15333.10 }
+    invoices:
+      - invoice: INV-Y-0006
+        client: Testpraxis
+        sellerStreet: Musterweg 14
+        visits: 5
+        serviceFrom: Y-06-10
+        serviceTo: Y-06-14
+        issued: Y-06-15
+        payments:
+          - { source: credit-6, paid: Y-06-20, vatDate: Y-06-20, net: 3920, vat: 744.80 }
+  # July
+  - yearToDate: { income: 23324, expenses: 6612.40, profit: 16711.60 }
+    invoices:
+      - invoice: INV-Y-0007
+        client: Atelier Beispiel
+        sellerStreet: Testallee 28
+        visits: 4
+        serviceFrom: Y-07-11
+        serviceTo: Y-07-14
+        issued: Y-07-15
+        payments:
+          - { source: credit-7, paid: Y-07-20, vatDate: Y-07-20, net: 2940, vat: 558.60 }
+  # August
+  - yearToDate: { income: 25823, expenses: 6905.70, profit: 18917.30 }
+    invoices:
+      - invoice: INV-Y-0008
+        client: Musterbüro
+        sellerStreet: Testallee 28
+        visits: 3
+        serviceFrom: Y-08-12
+        serviceTo: Y-08-14
+        issued: Y-08-15
+        payments:
+          - { source: credit-8, paid: Y-08-20, vatDate: Y-08-20, net: 2100, vat: 399 }
+  # September
+  - yearToDate: { income: 29821.40, expenses: 7306.10, profit: 22515.30 }
+    invoices:
+      - invoice: INV-Y-0009
+        client: Testpraxis
+        sellerStreet: Testallee 28
+        visits: 4
+        serviceFrom: Y-09-11
+        serviceTo: Y-09-14
+        issued: Y-09-15
+        payments:
+          - { source: credit-9, paid: Y-09-20, vatDate: Y-09-20, net: 3360, vat: 638.40 }
+  # October
+  - yearToDate: { income: 32653.60, expenses: 8880.90, profit: 23772.70 }
+    invoices:
+      - invoice: INV-Y-0010
+        client: Atelier Beispiel
+        sellerStreet: Testallee 28
+        visits: 3
+        serviceFrom: Y-10-12
+        serviceTo: Y-10-14
+        issued: Y-10-15
+        payments:
+          - { source: credit-10, paid: Y-10-20, vatDate: Y-10-20, net: 2380, vat: 452.20 }
+  # November
+  - yearToDate: { income: 36152.20, expenses: 9566.90, profit: 26585.30 }
+    invoices:
+      - invoice: INV-Y-0011
+        client: Musterbüro
+        sellerStreet: Testallee 28
+        visits: 4
+        serviceFrom: Y-11-11
+        serviceTo: Y-11-14
+        issued: Y-11-15
+        payments:
+          - { source: credit-11, paid: Y-11-20, vatDate: Y-11-20, net: 2940, vat: 558.60 }
+  # December
+  - yearToDate: { income: 41150.20, expenses: 9848.90, profit: 31301.30 }
+    invoices:
+      - invoice: INV-Y-0012
+        client: Testpraxis
+        sellerStreet: Testallee 28
+        visits: 5
+        serviceFrom: Y-12-10
+        serviceTo: Y-12-14
+        issued: Y-12-15
+        payments:
+          - { source: credit-12, paid: Y-12-20, vatDate: Y-12-20, net: 4200, vat: 798 }
+
+purchases:
+  - { source: homeRent-1, date: Y-01-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: chamber-1, date: Y-01-11, field: income.insuranceAndDues, deduction: 420, inputVat: 0 }
+  - { source: homeRent-2, date: Y-02-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: software-2, date: Y-02-11, field: income.software, deduction: 160, inputVat: 30.40 }
+  - { source: homeRent-3, date: Y-03-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: audit-3, date: Y-03-11, field: income.advice, deduction: 600, inputVat: 114 }
+  - { source: homeRent-4, date: Y-04-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: admin-4, date: Y-04-11, field: income.otherExpenses, deduction: 120, inputVat: 22.80 }
+  - { source: homeRent-5, date: Y-05-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: conference-5, date: Y-05-11, field: income.training, deduction: 350, inputVat: 66.50 }
+  - { source: homeRent-6, date: Y-06-05, field: income.homeOffice, deduction: 180, inputVat: 0 }
+  - { source: rent-6, date: Y-06-11, field: income.rent, deduction: 210, inputVat: 0 }
+  - { source: homeRent-7, date: Y-07-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: furniture-7, date: Y-07-11, field: income.depreciation, deduction: 50, inputVat: 247 }
+  - { source: homeRent-8, date: Y-08-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: internet-8, date: Y-08-11, field: income.communications, deduction: 70, inputVat: 13.30 }
+  - { source: homeRent-9, date: Y-09-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: security-9, date: Y-09-11, field: income.software, deduction: 160, inputVat: 30.40 }
+  - { source: homeRent-10, date: Y-10-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: print-10, date: Y-10-11, field: income.office, deduction: 50, inputVat: 9.50 }
+  - { source: homeRent-11, date: Y-11-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: course-11, date: Y-11-11, field: income.training, deduction: 400, inputVat: 76 }
+  - { source: homeRent-12, date: Y-12-05, field: income.homeOffice, deduction: 210, inputVat: 0 }
+  - { source: bank-12, date: Y-12-11, field: income.otherExpenses, deduction: 72, inputVat: 0 }
+
+taxPayments:
+  - { source: vat-q1, date: Y-04-09, field: income.vatPaid, amount: 1318.60 }
+  - { source: vat-q2, date: Y-07-09, field: income.vatPaid, amount: 1613.10 }
+  - { source: vat-q3, date: Y-10-09, field: income.vatPaid, amount: 1305.30 }
+
+# Additional expenses must stay out of all the figures below, even after restore.
+reviews:
+  - { source: home-2, category: home, reason: Check the expense category. Freiberio can’t include this category in the tax preview. }
+  - { source: premises-6, category: premises, reason: Check the expense category. Freiberio can’t include this category in the tax preview. }
+
+periods:
+  Q1: { fields: { advance.input: 144.40, advance.standard: 7700 }, sales: 1463, net: 1318.60 }
+  Q2: { fields: { advance.input: 89.30, advance.standard: 8960 }, sales: 1702.40, net: 1613.10 }
+  Q3: { fields: { advance.input: 290.70, advance.standard: 8400 }, sales: 1596, net: 1305.30 }
+  Q4: { fields: { advance.input: 85.50, advance.standard: 9520 }, sales: 1808.80, net: 1723.30 }
+
+annual:
+  fields: { annual.standard: 34580, annual.input: 609.90 }
+  totals: { sales: 6570.20, reverse: 0, input: 609.90, net: 5960.30 }
+  declared: 5960.30
+  balance: 0
+  usingPaymentsOnly: { declared: 4237, balance: 1723.30 }
+
+income:
+  fields: { income.fees: 34580, income.depreciation: 50, income.collected: 6570.20, income.rent: 210, income.homeOffice: 2340, income.otherExpenses: 192, income.input: 609.90, income.vatPaid: 4237, income.advice: 600, income.insuranceAndDues: 420, income.software: 320, income.office: 50, income.communications: 70, income.training: 750 }
+  totals: { income: 41150.20, expenses: 9848.90, profit: 31301.30 }

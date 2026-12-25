@@ -1,0 +1,23 @@
+profile: web-developer
+cases:
+  january-sterling:
+    december:
+      # Withhold the original €2,332.51 gross receipt, €5.54 fee and €2,332.91 VAT base.
+      absent: [credit-12]
+      exclude: [credit-12, INV-Y-0012]
+      outstanding: { INV-Y-0012: 2000 }
+      income: { income: 34345.39, expenses: 81.66, profit: 34263.73 }
+      periods:
+        Q4: { fields: { advance.outside: 6961.96 }, sales: 0, net: 0 }
+      annual:
+        fields: { annual.outside: 34517.39 }
+        totals: { sales: 0, input: 0, reverse: 0, net: 0 }
+    checks:
+      matched:
+        # £2,000 × 1.16 = €2,320. A full allocation cannot confirm an unsupported payment year.
+        skipped: [0]
+        rejected: No verified rules for this tax year.
+        rows: [{ reference: january-fx, date: next-01-11, amount: 2320 }]
+        pending: { january-fx: No verified rules for this tax year. }
+        settlements:
+          - { source: january-fx, invoice: INV-Y-0012, amount: 2000, paid: next-01-11, vatDate: null, bankRate: "1.16" }

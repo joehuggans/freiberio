@@ -1,0 +1,193 @@
+# Hand calculation in EUR, independent of the activity file and application code.
+# See docs/tax-year-testing.md for assumptions and pending independent review.
+profile: architect
+
+# Each invoice is paid in full. VAT uses the last service date.
+# EÜR uses the bank dates. Year-to-date expenses include only paid advances.
+months:
+  - yearToDate: { income: 1190, expenses: 119, profit: 1071 }
+    invoices:
+      - invoice: INV-Y-0001
+        visits: 2
+        serviceFrom: Y-01-11
+        serviceTo: Y-01-12
+        issued: Y-01-14
+        payments:
+          - { source: sale-1, paid: Y-01-20, net: 1000, vat: 190, vatDate: Y-01-12 }
+  - yearToDate: { income: 2380, expenses: 238, profit: 2142 }
+    invoices:
+      - invoice: INV-Y-0002
+        visits: 2
+        serviceFrom: Y-02-11
+        serviceTo: Y-02-12
+        issued: Y-02-14
+        payments:
+          - { source: sale-2, paid: Y-02-20, net: 1000, vat: 190, vatDate: Y-02-12 }
+  - yearToDate: { income: 3570, expenses: 357, profit: 3213 }
+    invoices:
+      - invoice: INV-Y-0003
+        visits: 2
+        serviceFrom: Y-03-11
+        serviceTo: Y-03-12
+        issued: Y-03-14
+        payments:
+          - { source: sale-3, paid: Y-03-20, net: 1000, vat: 190, vatDate: Y-03-12 }
+  - yearToDate: { income: 5950, expenses: 989, profit: 4961 }
+    invoices:
+      - invoice: INV-Y-0004
+        visits: 2
+        serviceFrom: Y-04-11
+        serviceTo: Y-04-12
+        issued: Y-04-14
+        payments:
+          - { source: sale-4, paid: Y-04-20, net: 2000, vat: 380, vatDate: Y-04-12 }
+  - yearToDate: { income: 8330, expenses: 1108, profit: 7222 }
+    invoices:
+      - invoice: INV-Y-0005
+        visits: 2
+        serviceFrom: Y-05-11
+        serviceTo: Y-05-12
+        issued: Y-05-14
+        payments:
+          - { source: sale-5, paid: Y-05-20, net: 2000, vat: 380, vatDate: Y-05-12 }
+  - yearToDate: { income: 10710, expenses: 1227, profit: 9483 }
+    invoices:
+      - invoice: INV-Y-0006
+        visits: 2
+        serviceFrom: Y-06-11
+        serviceTo: Y-06-12
+        issued: Y-06-14
+        payments:
+          - { source: sale-6, paid: Y-06-20, net: 2000, vat: 380, vatDate: Y-06-12 }
+  - yearToDate: { income: 12495, expenses: 2429, profit: 10066 }
+    invoices:
+      - invoice: INV-Y-0007
+        visits: 2
+        serviceFrom: Y-07-11
+        serviceTo: Y-07-12
+        issued: Y-07-14
+        payments:
+          - { source: sale-7, paid: Y-07-20, net: 1500, vat: 285, vatDate: Y-07-12 }
+  - yearToDate: { income: 14280, expenses: 2548, profit: 11732 }
+    invoices:
+      - invoice: INV-Y-0008
+        visits: 2
+        serviceFrom: Y-08-11
+        serviceTo: Y-08-12
+        issued: Y-08-14
+        payments:
+          - { source: sale-8, paid: Y-08-20, net: 1500, vat: 285, vatDate: Y-08-12 }
+  - yearToDate: { income: 16065, expenses: 2667, profit: 13398 }
+    invoices:
+      - invoice: INV-Y-0009
+        visits: 2
+        serviceFrom: Y-09-11
+        serviceTo: Y-09-12
+        issued: Y-09-14
+        payments:
+          - { source: sale-9, paid: Y-09-20, net: 1500, vat: 285, vatDate: Y-09-12 }
+  - yearToDate: { income: 19040, expenses: 3584, profit: 15456 }
+    invoices:
+      - invoice: INV-Y-0010
+        visits: 2
+        serviceFrom: Y-10-11
+        serviceTo: Y-10-12
+        issued: Y-10-14
+        payments:
+          - { source: sale-10, paid: Y-10-20, net: 2500, vat: 475, vatDate: Y-10-12 }
+  - yearToDate: { income: 22015, expenses: 3703, profit: 18312 }
+    invoices:
+      - invoice: INV-Y-0011
+        visits: 2
+        serviceFrom: Y-11-11
+        serviceTo: Y-11-12
+        issued: Y-11-14
+        payments:
+          - { source: sale-11, paid: Y-11-20, net: 2500, vat: 475, vatDate: Y-11-12 }
+  - yearToDate: { income: 24990, expenses: 3822, profit: 21168 }
+    invoices:
+      - invoice: INV-Y-0012
+        visits: 2
+        serviceFrom: Y-12-11
+        serviceTo: Y-12-12
+        issued: Y-12-14
+        payments:
+          - { source: sale-12, paid: Y-12-20, net: 2500, vat: 475, vatDate: Y-12-12 }
+
+# Each deduction names its expected EÜR field independently of the expense category.
+purchases:
+  - { source: materials-1,  date: Y-01-11, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-2,  date: Y-02-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-3,  date: Y-03-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-4,  date: Y-04-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-5,  date: Y-05-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-6,  date: Y-06-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-7,  date: Y-07-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-8,  date: Y-08-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-9,  date: Y-09-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-10, date: Y-10-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-11, date: Y-11-05, field: income.materials, deduction: 100, inputVat: 19 }
+  - { source: materials-12, date: Y-12-05, field: income.materials, deduction: 100, inputVat: 19 }
+
+taxPayments:
+  - { source: tax-4,  date: Y-04-09, field: income.vatPaid, amount: 513 }
+  - { source: tax-7,  date: Y-07-09, field: income.vatPaid, amount: 1083 }
+  - { source: tax-10, date: Y-10-09, field: income.vatPaid, amount: 798 }
+
+# The independent year reference maps each form field to its Kz number.
+periods:
+  Q1: { fields: { advance.standard: 3000, advance.input: 57 }, sales: 570, net: 513 }
+  Q2: { fields: { advance.standard: 6000, advance.input: 57 }, sales: 1140, net: 1083 }
+  Q3: { fields: { advance.standard: 4500, advance.input: 57 }, sales: 855, net: 798 }
+  Q4: { fields: { advance.standard: 7500, advance.input: 57 }, sales: 1425, net: 1368 }
+
+# USt 2 A. Declared advances include Q4. The bank shows only Q1 to Q3.
+annual:
+  fields: { annual.standard: 21000, annual.input: 228 }
+  totals: { sales: 3990, reverse: 0, input: 228, net: 3762 }
+  declared: 3762
+  balance: 0
+  usingPaymentsOnly: { declared: 2394, balance: 1368 }
+
+# Anlage EÜR. Receipts = fees + collected VAT. Expenses = materials + input VAT + advances.
+income:
+  fields: { income.fees: 21000, income.collected: 3990, income.materials: 1200, income.input: 228, income.vatPaid: 2394 }
+  totals: { income: 24990, expenses: 3822, profit: 21168 }
+
+variants:
+  # All other figures stay the same in these variants.
+  # Billing January's two visits separately still gives one payment of €1,190.
+  januaryLines:
+    - { net: 500, vat: 95 }
+    - { net: 500, vat: 95 }
+  delayedPurchase:
+    source: materials-3
+    date: Y-04-02
+    march: { income: 3570, expenses: 238, profit: 3332 }
+    Q1: { fields: { advance.standard: 3000, advance.input: 38 }, sales: 570, net: 532 }
+    Q2: { fields: { advance.standard: 6000, advance.input: 76 }, sales: 1140, net: 1064 }
+  earlyPayment:
+    reason: Review the year-end allocation for recurring payments.
+  missingReceipt:
+    reason: Missing evidence
+    q4: { advance.standard: 7500, advance.input: 38 }
+    annual: { annual.standard: 21000, annual.input: 209 }
+    income: { income.fees: 21000, income.collected: 3990, income.materials: 1100, income.input: 209, income.vatPaid: 2394 }
+
+  # The separate mixed run adds €1,110 of deductions and €200.90 input VAT.
+  # The €82 personal tax payment is a withdrawal and leaves profit unchanged.
+  mixed:
+    purchases:
+      - { source: app,    date: Y-01-11, field: income.software, deduction: 50,   inputVat: 9.50 }
+      - { source: book,   date: Y-01-11, field: income.office, deduction: 20,   inputVat: 1.40 }
+      - { source: policy, date: Y-01-11, field: income.insuranceAndDues, deduction: 40,   inputVat: 0 }
+      - { source: pc,     date: Y-01-11, field: income.depreciation, deduction: 1000, inputVat: 190 }
+    taxPayments:
+      - { source: private-tax, date: Y-04-09, field: income.withdrawals, amount: 82 }
+    q1: { fields: { advance.standard: 3000, advance.input: 257.90 }, sales: 570, net: 312.10 }
+    annual:
+      fields: { annual.standard: 21000, annual.input: 428.90 }
+      totals: { sales: 3990, reverse: 0, input: 428.90, net: 3561.10 }
+    income:
+      fields: { income.fees: 21000, income.collected: 3990, income.materials: 1200, income.input: 428.90, income.vatPaid: 2394, income.software: 50, income.office: 20, income.insuranceAndDues: 40, income.depreciation: 1000, income.withdrawals: 82 }
+      totals: { income: 24990, expenses: 5132.90, profit: 19857.10 }

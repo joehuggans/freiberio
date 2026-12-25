@@ -3,7 +3,7 @@ import { bankBalances, draftOf, invoiceBalances, progress, type Ledger } from ".
 import { finance } from "../../src/lib/ledger-validation";
 import { annualBalance, taxOverview, type TaxFields } from "../../src/lib/tax-overview";
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
-import type { AnnualCase, ExpectedPayment, Scenario } from "./scenario";
+import type { AnnualCase, Expected, ExpectedPayment, Scenario } from "./scenario";
 import { periodsFor } from "./calendar";
 import { sources } from "./expected-sources";
 
@@ -57,6 +57,10 @@ export function compareSources(
     }
     assert.deepEqual(actual.sort(sort), expected.sort(sort),
       label + " Kz " + field.field + " sources, dates and amounts");
+  }
+  for (const [field, entries] of Object.entries(sources)) {
+    if (entries.some((c) => include(c.date)))
+      assert.ok(fields.some((f) => f.field === Number(field)), label + " missing sources for Kz " + field);
   }
 }
 
@@ -150,14 +154,30 @@ function checkSterlingReceipt(ledger: Ledger, paymentId: string, number: string,
   assert.equal(feePayments[0].links.length, 0);
 }
 
-export function yearChecks(item: AnnualCase) {
+export function yearChecks(item: AnnualCase, journal = sources(item)) {
   const { scenario, expected, reference } = item;
   const { profile, year, revision, months, income, annual } = expected;
   const label = [profile, year, revision].join(" ");
   const periods = periodsFor(scenario.business.vatFrequency);
-  const journal = sources(item);
 
-  function checkMonth(data: WorkspaceBackup, month: number) {
+  const billsWithShares = months.flatMap((m) => m.invoices).filter((bill) => bill.payments[0].shares);
+  function checkLineShares(data: WorkspaceBackup, fields: TaxFields, month: number) {
+    // The usual source comparison combines contributions from the same bank row.
+    // Inspect each line first so opposite VAT cent errors cannot cancel out.
+    for (const bill of billsWithShares) for (const p of bill.payments) {
+      if (!p.shares || Number(p.paid.slice(5, 7)) > month ||
+          !journal["EÜR"][reference.income.fees].some((e) => e.source === p.source)) continue;
+      const row = data.transactions!.find((r) => r.externalId === p.source)!;
+      for (const [field, key] of [[reference.income.fees, "net"], [reference.income.collected, "vat"]] as const) {
+        const contributions = fields.find((f) => f.field === field)?.contributions
+          .filter((c) => c.kind === "bank" && c.id === row.id);
+        assert.deepEqual(contributions?.map((c) => [c.date, c.amount]), p.shares.map((s) => [p.paid, s[key]]),
+          p.source + " " + key + " per invoice line");
+      }
+    }
+  }
+
+  function checkMonth(data: WorkspaceBackup, month: number, absent: string[] = []) {
     const ledger = data.ledger!;
     const throughMonth = (row: { date: string }) => Number(row.date.slice(5, 7)) <= month;
     const purchases = expected.purchases.filter(throughMonth);
@@ -174,12 +194,19 @@ export function yearChecks(item: AnnualCase) {
       assert.ok(invoice?.issued, bill.invoice);
       assert.equal(invoice.currencyCode, bill.currency, bill.invoice);
       assert.equal(invoice.issued.buyer.countryCode, bill.countryCode, bill.invoice);
-      const rate = bill.payments[0].rate ?? reference.rates.standard;
+      const lines = bill.payments[0].shares;
+      if (lines) assert.equal(invoice.lines.length, lines.length, bill.invoice);
       assert.ok(invoice.lines.length > 0, bill.invoice);
       assert.equal(invoice.issued.notices.length, invoice.lines.length, bill.invoice);
       for (const [index, line] of invoice.lines.entries()) {
         assert.equal(line.vatReasonCode ?? undefined, bill.vatReason, bill.invoice);
+        const rate = lines?.[index].rate ?? bill.payments[0].rate ?? reference.rates.standard;
         assert.equal(line.vatRateBasisPoints, rate * 100, bill.invoice);
+        if (lines) {
+          const shares = bill.payments.map((p) => p.shares![index]);
+          assert.equal(line.amountMinor, shares.reduce((sum, s) => sum + s.net, 0), bill.invoice);
+          assert.equal(line.vatAmountMinor, shares.reduce((sum, s) => sum + s.vat, 0), bill.invoice);
+        }
         if (bill.vatReason) {
           const notice = { REVERSE_CHARGE_EU: "Steuerschuldnerschaft", OUTSIDE_GERMANY: "§ 3a", SMALL_BUSINESS: "§ 19" };
           assert.equal(line.vatAmountMinor, 0, bill.invoice);
@@ -204,7 +231,7 @@ export function yearChecks(item: AnnualCase) {
       for (const p of bill.payments) {
         const gross = p.net + p.vat;
         const row = rows.get(p.source);
-        if (!throughMonth({ date: p.paid })) {
+        if (absent.includes(p.source) || !throughMonth({ date: p.paid })) {
           assert.ok(!row, "Premature receipt " + p.source);
           outstanding.set(bill.invoice, (outstanding.get(bill.invoice) ?? 0) + gross);
           continue;
@@ -219,6 +246,7 @@ export function yearChecks(item: AnnualCase) {
           ledger.matches.some((m) => m.bankId === row.id && m.paymentId === a.paymentId));
         assert.ok(allocation, p.source + " must pay " + bill.invoice);
         assert.equal(allocation.amount, gross, p.source);
+        assert.equal(ledger.payments.find((entry) => entry.id === allocation.paymentId)?.date, p.paid, p.source);
         assert.equal(ledger.conversions.find((c) => c.paymentId === allocation.paymentId)?.vatDate, p.vatDate, p.source);
         if (p.conversion) {
           conversionFees++;
@@ -255,21 +283,23 @@ export function yearChecks(item: AnnualCase) {
 
     const period = periods.find((p) => p.end >= month);
     const report = taxOverview(finance(data), period?.id ?? "", year);
+    checkLineShares(data, report.income.fields, month);
     if (!annual) {
       assert.equal(report.period, null);
       assert.equal(report.annual, null);
     }
     assert.deepEqual(report.pending.flatMap((p) => p.reasons), []);
     assert.equal(report.toClassify.length, 0);
-    assert.equal(report.invoiceChecks, outstanding.size);
-    assert.equal(report.incomplete, outstanding.size > 0);
+    const vatChecks = bills.filter((b) => outstanding.has(b.invoice) && b.vatReason !== "SMALL_BUSINESS");
+    assert.equal(report.invoiceChecks, vatChecks.length);
+    assert.equal(report.incomplete, vatChecks.length > 0);
     if (outstanding.size) assert.equal(annualBalance(report, "0").balance, null);
     assert.deepEqual(report.income.totals, months[month - 1].yearToDate, label + " cumulative EÜR month " + month);
     if (month === period?.end) checkPeriod(data, period.id);
   }
 
-  function checkPeriod(data: WorkspaceBackup, id: string) {
-    const { start, end } = periods.find((p) => p.id === id)!;
+  function checkPeriod(data: WorkspaceBackup, id: string, calendar = periods) {
+    const { start, end } = calendar.find((p) => p.id === id)!;
     const inPeriod = (date: string) => {
       const month = Number(date.slice(5, 7));
       return month >= start && month <= end;
@@ -289,13 +319,33 @@ export function yearChecks(item: AnnualCase) {
     return report.totals;
   }
 
-  function checkYear(data: WorkspaceBackup, reviewingPurchases = false) {
+  function checkYear(data: WorkspaceBackup, incomplete = false, transition?: {
+    frequency: "monthly" | "quarterly"; annual?: Pick<NonNullable<Expected["annual"]>, "fields" | "totals">;
+  }) {
     const report = taxOverview(finance(data), periods.at(-1)?.id ?? "", year);
-    assert.equal(report.incomplete, reviewingPurchases);
+    assert.equal(report.incomplete, incomplete);
+    checkLineShares(data, report.income.fields, 12);
     compareFields(label + " EÜR", report.income.fields, income.fields);
     compareSources(label + " EÜR", data, report.income.fields, journal["EÜR"]);
     assert.deepEqual(report.income.totals, income.totals);
     assert.deepEqual(annualBalance(report, ""), { declared: null, balance: null });
+    if (transition) {
+      assert.equal(annual, null, "Expected a previously yearly small business");
+      const calendar = periodsFor(transition.frequency);
+      for (const id of Object.keys(expected.periods)) assert.ok(calendar.some((p) => p.id === id), id);
+      for (const { id } of calendar) {
+        if (expected.periods[id]) checkPeriod(data, id, calendar);
+        else assert.deepEqual(taxOverview(finance(data), id, year).period, { fields: [], totals: null, collected: 0 }, id);
+      }
+      if (transition.annual) {
+        assert.ok(report.annual);
+        compareFields(label + " USt 2 A", report.annual.fields, transition.annual.fields);
+        compareSources(label + " USt 2 A", data, report.annual.fields, journal["USt 2 A"]);
+        assert.deepEqual(report.annual.totals, transition.annual.totals);
+      } else assert.deepEqual(report.annual, { fields: [], totals: null });
+      assert.equal(annualBalance(report, "0").balance, incomplete ? null : transition.annual?.totals.net ?? null);
+      return { periods: calendar, annual: report.annual.totals, income: report.income.totals };
+    }
     if (!annual) {
       assert.equal(report.period, null);
       assert.equal(report.annual, null);
@@ -308,7 +358,7 @@ export function yearChecks(item: AnnualCase) {
     assert.deepEqual(report.annual.totals, annual.totals);
     const usingPayments = annualBalance(report, String(scenario.annualReview.paymentsOnly / 100));
     const usingDeclared = annualBalance(report, String(scenario.annualReview.declaredAdvances / 100));
-    if (reviewingPurchases) {
+    if (incomplete) {
       assert.equal(usingPayments.balance, null);
       assert.equal(usingDeclared.balance, null);
     } else {

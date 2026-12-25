@@ -1,8 +1,27 @@
-# Independent test reference for the examples in docs/tax-year-testing.md.
-# Purchase, tax payment and transfer fields are specified per journal entry.
+# Fictional calendar inputs. Quotes are GBP per EUR, by service month.
 year: 2026
 revision: DE-2026.2
 rates: { standard: 19, reduced: 7 }
-advance: { standard: 81, eu: 21, reduced: 86, outside: 45, input: 66 }
-annual: { standard: 177, eu: 721, reduced: 275, outside: 205, input: 320 }
-income: { fees: 112, small: 111, collected: 140, outside: 103, conversionFees: 183, input: 185 }
+vatGbpPerEur:
+  patent-attorney:
+    "01": "0.8200"
+    "02": "0.8500"
+    "04": "0.8300"
+    "05": "0.8700"
+    "07": "0.8400"
+    "08": "0.8100"
+    "10": "0.8600"
+    "11": "0.8800"
+  web-developer:
+    "01": "0.8500"
+    "02": "0.8612"
+    "03": "0.8546"
+    "04": "0.8604"
+    "05": "0.8661"
+    "06": "0.8522"
+    "07": "0.8584"
+    "08": "0.8680"
+    "09": "0.8451"
+    "10": "0.8530"
+    "11": "0.8697"
+    "12": "0.8573"

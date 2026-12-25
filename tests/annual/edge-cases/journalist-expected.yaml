@@ -1,0 +1,168 @@
+profile: journalist
+cases:
+  external-and-direct:
+    checks:
+      posted:
+        settlements:
+          - { source: rights, invoice: PRESS-026, external: true, amount: 107, paid: Y-10-12, vatDate: Y-10-12 }
+        # Cash VAT. September rights paid in October plus separate October research.
+        skipped: [0]
+        rows:
+          - { date: Y-10-12, reference: rights, amount: 107 }
+          - { date: Y-10-12, reference: research, amount: 119 }
+        postings:
+          - { source: rights, date: Y-10-12, income: { income.fees: 100, income.collected: 7 }, advance: { advance.reduced: 100 }, annual: { annual.reduced: 100 } }
+          - { source: research, date: Y-10-12, income: { income.fees: 100, income.collected: 19 }, advance: { advance.standard: 100 }, annual: { annual.standard: 100 } }
+        income: { income: 22954, expenses: 3364.75, profit: 19589.25 }
+        periods:
+          Q4: { fields: { advance.input: 28.50, advance.standard: 2575, advance.reduced: 5050 }, sales: 842.75, net: 814.25 }
+        annual:
+          fields: { annual.standard: 7600, annual.reduced: 13000, annual.input: 253.75 }
+          totals: { sales: 2354, reverse: 0, input: 253.75, net: 2100.25 }
+  mixed-rate-instalments:
+    instalments:
+      INV-Y-0006:
+        # Gross cents 48,150 + 53,550. Round 33,337 × 48,150 / 101,700 to 15,783.
+        # The remaining 17,554 goes to research. Round each line's VAT independently.
+        - source: credit-6
+          paid: Y-06-20
+          vatDate: Y-06-20
+          net: 295.01
+          vat: 38.36
+          shares:
+            - { rate: reduced, net: 147.50, vat: 10.33 }
+            - { rate: standard, net: 147.51, vat: 28.03 }
+        # The final shares exhaust €450 net per line and €31.50 + €85.50 VAT.
+        - source: balance-6
+          paid: Y-07-13
+          vatDate: Y-07-13
+          net: 604.99
+          vat: 78.64
+          shares:
+            - { rate: reduced, net: 302.50, vat: 21.17 }
+            - { rate: standard, net: 302.49, vat: 57.47 }
+    # Keep actual tax debits unchanged. Receipts fall €737.63 in June and €54 cumulatively from July.
+    yearToDate:
+      "06": { income: 9627.37, expenses: 1627.40, profit: 7999.97 }
+      "07": { income: 12558, expenses: 2535, profit: 10023 }
+      "08": { income: 14432.25, expenses: 2677.80, profit: 11754.45 }
+      "09": { income: 14432.25, expenses: 2707.55, profit: 11724.70 }
+      "10": { income: 18446.25, expenses: 3161.95, profit: 15284.30 }
+      "11": { income: 21335.25, expenses: 3304.75, profit: 18030.50 }
+      "12": { income: 22674, expenses: 3364.75, profit: 19309.25 }
+    periods:
+      Q2: { fields: { advance.standard: 1497.51, advance.reduced: 4347.50, advance.input: 53.90 }, sales: 588.72, net: 534.82 }
+      Q3: { fields: { advance.standard: 1877.49, advance.reduced: 2402.50, advance.input: 27.55 }, sales: 524.77, net: 497.22 }
+    annual:
+      fields: { annual.standard: 7050, annual.reduced: 13350, annual.input: 253.75 }
+      totals: { sales: 2274, reverse: 0, input: 253.75, net: 2020.25 }
+      declared: 2019.99
+      balance: 0.26
+      usingPaymentsOnly: { declared: 1286, balance: 734.25 }
+    income:
+      fields: { income.collected: 2274 }
+      totals: { income: 22674, expenses: 3364.75, profit: 19309.25 }
+  three-instalments:
+    instalments:
+      INV-Y-0006:
+        # Split cumulative gross cents 33,337 / 67,518 / 101,700 in the ratio 48150:53550.
+        # Reduced gross becomes 15,783 / 31,966 / 48,150. Subtract the prior cumulative
+        # net and VAT on each line. The final receipt clears exactly €117 of total VAT.
+        - source: credit-6
+          paid: Y-06-20
+          vatDate: Y-06-20
+          net: 295.01
+          vat: 38.36
+          shares:
+            - { rate: reduced, net: 147.50, vat: 10.33 }
+            - { rate: standard, net: 147.51, vat: 28.03 }
+        - source: middle
+          paid: Y-07-13
+          vatDate: Y-07-13
+          net: 302.50
+          vat: 39.31
+          shares:
+            - { rate: reduced, net: 151.25, vat: 10.58 }
+            - { rate: standard, net: 151.25, vat: 28.73 }
+        - source: final
+          paid: Y-10-14
+          vatDate: Y-10-14
+          net: 302.49
+          vat: 39.33
+          shares:
+            - { rate: reduced, net: 151.25, vat: 10.59 }
+            - { rate: standard, net: 151.24, vat: 28.74 }
+    yearToDate:
+      "06": { income: 9627.37, expenses: 1627.40, profit: 7999.97 }
+      "07": { income: 12216.18, expenses: 2535, profit: 9681.18 }
+      "08": { income: 14090.43, expenses: 2677.80, profit: 11412.63 }
+      "09": { income: 14090.43, expenses: 2707.55, profit: 11382.88 }
+      "10": { income: 18446.25, expenses: 3161.95, profit: 15284.30 }
+      "11": { income: 21335.25, expenses: 3304.75, profit: 18030.50 }
+      "12": { income: 22674, expenses: 3364.75, profit: 19309.25 }
+    periods:
+      Q2: { fields: { advance.standard: 1497.51, advance.reduced: 4347.50, advance.input: 53.90 }, sales: 588.72, net: 534.82 }
+      Q3: { fields: { advance.standard: 1726.25, advance.reduced: 2251.25, advance.input: 27.55 }, sales: 485.51, net: 457.96 }
+      Q4: { fields: { advance.standard: 2626.24, advance.reduced: 5101.25, advance.input: 28.50 }, sales: 856.01, net: 827.51 }
+    annual:
+      fields: { annual.standard: 7050, annual.reduced: 13350, annual.input: 253.75 }
+      totals: { sales: 2274, reverse: 0, input: 253.75, net: 2020.25 }
+      declared: 2019.99
+      balance: 0.26
+      usingPaymentsOnly: { declared: 1286, balance: 734.25 }
+    income:
+      fields: { income.collected: 2274 }
+      totals: { income: 22674, expenses: 3364.75, profit: 19309.25 }
+  reverse-middle:
+    after: three-instalments
+    checks:
+      reversed:
+        unallocated: { middle: 341.81 }
+        outstanding: { INV-Y-0006: 341.81 }
+        settlements:
+          - { source: final, invoice: INV-Y-0006, amount: 341.82, paid: Y-10-14, vatDate: Y-10-14 }
+        pending: { final: "Review the sale, tax period and valuations separately." }
+        exclude: [middle, final]
+        income: { income: 21990.37, expenses: 3364.75, profit: 18625.62 }
+        periods:
+          Q3: { fields: { advance.input: 27.55, advance.standard: 1575, advance.reduced: 2100 }, sales: 446.25, net: 418.70 }
+          Q4: { fields: { advance.input: 28.50, advance.standard: 2475, advance.reduced: 4950 }, sales: 816.75, net: 788.25 }
+        annual:
+          fields: { annual.standard: 6747.51, annual.reduced: 13047.50, annual.input: 253.75 }
+          totals: { sales: 2195.22, reverse: 0, input: 253.75, net: 1941.47 }
+      recalculated:
+        # June plus October is 67,519 cents. Reduced gross rises to 31,967,
+        # standard stays 35,552. Both VAT amounts now round one cent lower.
+        unallocated: { middle: 341.81 }
+        outstanding: { INV-Y-0006: 341.81 }
+        exclude: [middle]
+        revisedPayments:
+          - source: final
+            paid: Y-10-14
+            vatDate: Y-10-14
+            net: 302.51
+            vat: 39.31
+            shares:
+              - { rate: reduced, net: 151.26, vat: 10.58 }
+              - { rate: standard, net: 151.25, vat: 28.73 }
+        income: { income: 22332.19, expenses: 3364.75, profit: 18967.44 }
+        periods:
+          Q3: { fields: { advance.input: 27.55, advance.standard: 1575, advance.reduced: 2100 }, sales: 446.25, net: 418.70 }
+          Q4: { fields: { advance.input: 28.50, advance.standard: 2626.25, advance.reduced: 5101.26 }, sales: 856.01, net: 827.51 }
+        annual:
+          fields: { annual.standard: 6898.76, annual.reduced: 13198.76, annual.input: 253.75 }
+          totals: { sales: 2234.48, reverse: 0, input: 253.75, net: 1980.73 }
+      rematched:
+        # July is back in Q3. The provisional October calculation is no longer valid.
+        pending: { final: "Review the sale, tax period and valuations separately." }
+        exclude: [final]
+        income: { income: 22332.18, expenses: 3364.75, profit: 18967.43 }
+        periods:
+          Q4: { fields: { advance.input: 28.50, advance.standard: 2475, advance.reduced: 4950 }, sales: 816.75, net: 788.25 }
+        annual:
+          fields: { annual.standard: 6898.76, annual.reduced: 13198.75, annual.input: 253.75 }
+          totals: { sales: 2234.48, reverse: 0, input: 253.75, net: 1980.73 }
+      reconciled:
+        settlements:
+          - { source: middle, invoice: INV-Y-0006, amount: 341.81, paid: Y-07-13, vatDate: Y-07-13 }
+          - { source: final, invoice: INV-Y-0006, amount: 341.82, paid: Y-10-14, vatDate: Y-10-14 }

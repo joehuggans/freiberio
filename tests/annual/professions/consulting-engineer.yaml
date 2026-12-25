@@ -1,0 +1,276 @@
+# Fictional practice in Germany. UTC times and EUR amounts.
+# Monthly filings and permission to use cash-basis VAT are assumed for this case.
+# A monthly block of engineering work is billed after completion. Inspection
+# invoices go to a second client and are paid into a separate account.
+profile: consulting-engineer
+title: { en: Consulting engineer, de: Beratendes Ingenieurbüro }
+start: prev-12-31 12:00
+business:
+  name: Robin Muster
+  street: Prüfweg 10
+  city: Hamburg
+  postalCode: "20095"
+  taxNumber: 123/456/78901
+  bankAccount: Hauptkonto
+  hourlyRate: 150
+  service: Engineering consultation
+  vatStatus: regular
+  vatFrequency: monthly
+  invoiceVatPercent: standard
+
+clients:
+  - { name: Testlabor, street: Laborweg 1, project: Design review }
+  - { name: Testwerk, street: Prüfweg 2, project: Site inspection }
+
+annualReview: { declaredAdvances: 10972.50, paymentsOnly: 10051 }
+
+activities:
+  # January
+  - { at: Y-01-02 08:00, action: open-practice }
+  - { at: Y-01-12 06:00, action: transfer, reference: funding, from: private, to: Projektkonto, amount: 1000 }
+  - { at: Y-01-12 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-1, net: 100, vat: 19 }
+  - { at: Y-01-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-01-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-01-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-01-14 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-01-14 17:30, action: issue-invoice }
+  - { at: Y-01-15 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 4 }
+  - { at: Y-01-15 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-01-15 16:30, action: issue-invoice }
+  - { at: Y-01-20 09:00, action: receive-payment, invoice: INV-Y-0001, reference: fee-1, amount: 5355 }
+  - { at: Y-01-24 08:00, action: import-statement, account: Hauptkonto }
+  - { at: Y-01-24 08:15, action: import-statement, account: Projektkonto }
+  - { at: Y-01-24 08:30, action: confirm-expenses }
+  - { at: Y-01-24 09:00, action: classify-transfers }
+  - { at: Y-01-24 09:15, action: match-payment, reference: fee-1 }
+  - { at: Y-01-24 09:30, action: confirm-sale, reference: fee-1, vatDate: Y-01-20 }
+  - { at: Y-01-end 14:00, action: close-month }
+
+  # February
+  - { at: Y-02-09 08:00, action: pay-tax, type: vat, period: "01", reference: vat-1, amount: 836 }
+  - { at: Y-02-11 06:15, action: receive-payment, invoice: INV-Y-0002, account: Projektkonto, reference: inspection-1, amount: 714 }
+  - { at: Y-02-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-2, net: 100, vat: 19 }
+  - { at: Y-02-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-02-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-02-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-02-13 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-02-13 17:30, action: issue-invoice }
+  - { at: Y-02-19 09:00, action: receive-payment, invoice: INV-Y-0003, reference: fee-2, amount: 5355 }
+  - { at: Y-02-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-02-24 08:15, action: import-statement, account: Projektkonto }
+  - { at: Y-02-24 08:30, action: confirm-expenses }
+  - { at: Y-02-24 08:45, action: classify-taxes }
+  - { at: Y-02-24 09:15, action: match-payment, reference: fee-2 }
+  - { at: Y-02-24 09:30, action: confirm-sale, reference: fee-2, vatDate: Y-02-19 }
+  - { at: Y-02-24 09:45, action: match-payment, reference: inspection-1 }
+  - { at: Y-02-24 10:00, action: confirm-sale, reference: inspection-1, vatDate: Y-02-11 }
+  - { at: Y-02-end 14:00, action: close-month }
+
+  # March
+  - { at: Y-03-09 08:00, action: pay-tax, type: vat, period: "02", reference: vat-2, amount: 950 }
+  - { at: Y-03-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-3, net: 100, vat: 19 }
+  - { at: Y-03-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-03-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-03-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-03-13 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-03-13 17:30, action: issue-invoice }
+  - { at: Y-03-16 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 6 }
+  - { at: Y-03-16 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-03-16 16:30, action: issue-invoice }
+  - { at: Y-03-19 09:00, action: receive-payment, invoice: INV-Y-0004, reference: fee-3, amount: 5355 }
+  - { at: Y-03-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-03-24 08:30, action: confirm-expenses }
+  - { at: Y-03-24 08:45, action: classify-taxes }
+  - { at: Y-03-24 09:15, action: match-payment, reference: fee-3 }
+  - { at: Y-03-24 09:30, action: confirm-sale, reference: fee-3, vatDate: Y-03-19 }
+  - { at: Y-03-end 14:00, action: close-month }
+
+  # April
+  - { at: Y-04-08 08:00, action: pay-tax, type: vat, period: "03", reference: vat-3, amount: 836 }
+  - { at: Y-04-13 06:15, action: receive-payment, invoice: INV-Y-0005, account: Projektkonto, reference: inspection-3, amount: 1071 }
+  - { at: Y-04-13 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-4, net: 100, vat: 19 }
+  - { at: Y-04-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-04-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-04-15 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-04-15 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-04-15 17:30, action: issue-invoice }
+  - { at: Y-04-20 09:00, action: receive-payment, invoice: INV-Y-0006, reference: fee-4, amount: 5355 }
+  - { at: Y-04-22 06:00, action: transfer, reference: sweep, from: Projektkonto, to: Hauptkonto, amount: 1500 }
+  - { at: Y-04-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-04-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-04-24 08:30, action: confirm-expenses }
+  - { at: Y-04-24 08:45, action: classify-taxes }
+  - { at: Y-04-24 09:00, action: classify-transfers }
+  - { at: Y-04-24 09:15, action: match-payment, reference: fee-4 }
+  - { at: Y-04-24 09:30, action: confirm-sale, reference: fee-4, vatDate: Y-04-20 }
+  - { at: Y-04-24 09:45, action: match-payment, reference: inspection-3 }
+  - { at: Y-04-24 10:00, action: confirm-sale, reference: inspection-3, vatDate: Y-04-13 }
+  - { at: Y-04-end 14:00, action: close-month }
+
+  # May — the first instalment arrives
+  - { at: Y-05-08 08:00, action: pay-tax, type: vat, period: "04", reference: vat-4, amount: 1007 }
+  - { at: Y-05-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-5, net: 100, vat: 19 }
+  - { at: Y-05-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-05-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-05-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-05-13 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-05-13 17:30, action: issue-invoice }
+  - { at: Y-05-18 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 8 }
+  - { at: Y-05-18 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-05-18 16:30, action: issue-invoice }
+  - { at: Y-05-19 09:00, action: receive-payment, invoice: INV-Y-0007, reference: fee-5, amount: 5355 }
+  - { at: Y-05-20 06:15, action: receive-payment, invoice: INV-Y-0008, account: Projektkonto, reference: inspection-5a, amount: 357 }
+  - { at: Y-05-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-05-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-05-24 08:30, action: confirm-expenses }
+  - { at: Y-05-24 08:45, action: classify-taxes }
+  - { at: Y-05-24 09:15, action: match-payment, reference: fee-5 }
+  - { at: Y-05-24 09:30, action: confirm-sale, reference: fee-5, vatDate: Y-05-19 }
+  - { at: Y-05-24 09:45, action: match-payment, reference: inspection-5a }
+  - { at: Y-05-24 10:00, action: confirm-sale, reference: inspection-5a, vatDate: Y-05-20 }
+  - { at: Y-05-end 14:00, action: close-month }
+
+  # June — collect the balance and leave the new inspection open through restore
+  - { at: Y-06-08 08:00, action: pay-tax, type: vat, period: "05", reference: vat-5, amount: 893 }
+  - { at: Y-06-11 06:15, action: receive-payment, invoice: INV-Y-0008, account: Projektkonto, reference: inspection-5b, amount: 1071 }
+  - { at: Y-06-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-6, net: 100, vat: 19 }
+  - { at: Y-06-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-06-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-06-15 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-06-15 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-06-15 17:30, action: issue-invoice }
+  - { at: Y-06-16 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 5 }
+  - { at: Y-06-16 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-06-16 16:30, action: issue-invoice }
+  - { at: Y-06-19 09:00, action: receive-payment, invoice: INV-Y-0009, reference: fee-6, amount: 5355 }
+  - { at: Y-06-22 06:00, action: transfer, reference: draw-june, from: Hauptkonto, to: private, amount: 600 }
+  - { at: Y-06-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-06-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-06-24 08:30, action: confirm-expenses }
+  - { at: Y-06-24 08:45, action: classify-taxes }
+  - { at: Y-06-24 09:00, action: classify-transfers }
+  - { at: Y-06-24 09:15, action: match-payment, reference: fee-6 }
+  - { at: Y-06-24 09:30, action: confirm-sale, reference: fee-6, vatDate: Y-06-19 }
+  - { at: Y-06-24 09:45, action: match-payment, reference: inspection-5b }
+  - { at: Y-06-24 10:00, action: confirm-sale, reference: inspection-5b, vatDate: Y-06-11 }
+  - { at: Y-06-30 10:00, action: restore-backup }
+  - { at: Y-06-end 14:00, action: close-month }
+
+  # July — settle the June invoice
+  - { at: Y-07-08 08:00, action: pay-tax, type: vat, period: "06", reference: vat-6, amount: 1007 }
+  - { at: Y-07-13 06:15, action: receive-payment, invoice: INV-Y-0010, account: Projektkonto, reference: inspection-6, amount: 892.5 }
+  - { at: Y-07-13 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-7, net: 100, vat: 19 }
+  - { at: Y-07-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-07-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-07-15 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-07-15 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-07-15 17:30, action: issue-invoice }
+  - { at: Y-07-20 09:00, action: receive-payment, invoice: INV-Y-0011, reference: fee-7, amount: 5355 }
+  - { at: Y-07-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-07-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-07-24 08:30, action: confirm-expenses }
+  - { at: Y-07-24 08:45, action: classify-taxes }
+  - { at: Y-07-24 09:15, action: match-payment, reference: fee-7 }
+  - { at: Y-07-24 09:30, action: confirm-sale, reference: fee-7, vatDate: Y-07-20 }
+  - { at: Y-07-24 09:45, action: match-payment, reference: inspection-6 }
+  - { at: Y-07-24 10:00, action: confirm-sale, reference: inspection-6, vatDate: Y-07-13 }
+  - { at: Y-07-end 14:00, action: close-month }
+
+  # August
+  - { at: Y-08-07 08:00, action: pay-tax, type: vat, period: "07", reference: vat-7, amount: 978.5 }
+  - { at: Y-08-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-8, net: 100, vat: 19 }
+  - { at: Y-08-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-08-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-08-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-08-13 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-08-13 17:30, action: issue-invoice }
+  - { at: Y-08-19 09:00, action: receive-payment, invoice: INV-Y-0012, reference: fee-8, amount: 5355 }
+  - { at: Y-08-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-08-24 08:30, action: confirm-expenses }
+  - { at: Y-08-24 08:45, action: classify-taxes }
+  - { at: Y-08-24 09:15, action: match-payment, reference: fee-8 }
+  - { at: Y-08-24 09:30, action: confirm-sale, reference: fee-8, vatDate: Y-08-19 }
+  - { at: Y-08-end 14:00, action: close-month }
+
+  # September
+  - { at: Y-09-08 08:00, action: pay-tax, type: vat, period: "08", reference: vat-8, amount: 836 }
+  - { at: Y-09-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-9, net: 100, vat: 19 }
+  - { at: Y-09-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-09-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-09-15 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-09-15 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-09-15 17:30, action: issue-invoice }
+  - { at: Y-09-16 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 7 }
+  - { at: Y-09-16 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-09-16 16:30, action: issue-invoice }
+  - { at: Y-09-18 09:00, action: receive-payment, invoice: INV-Y-0013, reference: fee-9, amount: 5355 }
+  - { at: Y-09-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-09-24 08:30, action: confirm-expenses }
+  - { at: Y-09-24 08:45, action: classify-taxes }
+  - { at: Y-09-24 09:15, action: match-payment, reference: fee-9 }
+  - { at: Y-09-24 09:30, action: confirm-sale, reference: fee-9, vatDate: Y-09-18 }
+  - { at: Y-09-end 14:00, action: close-month }
+
+  # October
+  - { at: Y-10-08 08:00, action: pay-tax, type: vat, period: "09", reference: vat-9, amount: 836 }
+  - { at: Y-10-12 06:15, action: receive-payment, invoice: INV-Y-0014, account: Projektkonto, reference: inspection-9, amount: 1249.5 }
+  - { at: Y-10-12 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-10, net: 100, vat: 19 }
+  - { at: Y-10-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-10-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-10-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-10-14 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-10-14 17:30, action: issue-invoice }
+  - { at: Y-10-20 09:00, action: receive-payment, invoice: INV-Y-0015, reference: fee-10, amount: 5355 }
+  - { at: Y-10-21 06:00, action: transfer, reference: draw-oct, from: Projektkonto, to: private, amount: 1700 }
+  - { at: Y-10-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-10-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-10-24 08:30, action: confirm-expenses }
+  - { at: Y-10-24 08:45, action: classify-taxes }
+  - { at: Y-10-24 09:00, action: classify-transfers }
+  - { at: Y-10-24 09:15, action: match-payment, reference: fee-10 }
+  - { at: Y-10-24 09:30, action: confirm-sale, reference: fee-10, vatDate: Y-10-20 }
+  - { at: Y-10-24 09:45, action: match-payment, reference: inspection-9 }
+  - { at: Y-10-24 10:00, action: confirm-sale, reference: inspection-9, vatDate: Y-10-12 }
+  - { at: Y-10-end 14:00, action: close-month }
+
+  # November
+  - { at: Y-11-09 08:00, action: pay-tax, type: vat, period: "10", reference: vat-10, amount: 1035.5 }
+  - { at: Y-11-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-11, net: 100, vat: 19 }
+  - { at: Y-11-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-11-12 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-11-13 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-11-13 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-11-13 17:30, action: issue-invoice }
+  - { at: Y-11-16 07:00, action: work, project: Site inspection, description: Equipment assessment, hours: 3 }
+  - { at: Y-11-16 16:15, action: draft-invoice, client: Testwerk }
+  - { at: Y-11-16 16:30, action: issue-invoice }
+  - { at: Y-11-19 09:00, action: receive-payment, invoice: INV-Y-0016, reference: fee-11, amount: 5355 }
+  - { at: Y-11-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-11-24 08:30, action: confirm-expenses }
+  - { at: Y-11-24 08:45, action: classify-taxes }
+  - { at: Y-11-24 09:15, action: match-payment, reference: fee-11 }
+  - { at: Y-11-24 09:30, action: confirm-sale, reference: fee-11, vatDate: Y-11-19 }
+  - { at: Y-11-end 14:00, action: close-month }
+
+  # December
+  - { at: Y-12-08 08:00, action: pay-tax, type: vat, period: "11", reference: vat-11, amount: 836 }
+  - { at: Y-12-11 06:15, action: receive-payment, invoice: INV-Y-0017, account: Projektkonto, reference: inspection-11, amount: 535.5 }
+  - { at: Y-12-11 06:30, action: purchase, category: software, supplier: Testsoftware, reference: software-12, net: 100, vat: 19 }
+  - { at: Y-12-11 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-12-14 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-12-15 07:00, action: work, project: Design review, hours: 10 }
+  - { at: Y-12-15 17:15, action: draft-invoice, client: Testlabor }
+  - { at: Y-12-15 17:30, action: issue-invoice }
+  - { at: Y-12-18 09:00, action: receive-payment, invoice: INV-Y-0018, reference: fee-12, amount: 5355 }
+  - { at: Y-12-24 08:00, action: import-statement, account: Hauptkonto, includePreviousPayment: true }
+  - { at: Y-12-24 08:15, action: import-statement, account: Projektkonto, includePreviousPayment: true }
+  - { at: Y-12-24 08:30, action: confirm-expenses }
+  - { at: Y-12-24 08:45, action: classify-taxes }
+  - { at: Y-12-24 09:15, action: match-payment, reference: fee-12 }
+  - { at: Y-12-24 09:30, action: confirm-sale, reference: fee-12, vatDate: Y-12-18 }
+  - { at: Y-12-24 09:45, action: match-payment, reference: inspection-11 }
+  - { at: Y-12-24 10:00, action: confirm-sale, reference: inspection-11, vatDate: Y-12-11 }
+  - { at: Y-12-31 10:00, action: restore-backup }
+  - { at: Y-12-end 14:00, action: close-month }
+
+  - { at: next-01-15 10:00, action: review-year }

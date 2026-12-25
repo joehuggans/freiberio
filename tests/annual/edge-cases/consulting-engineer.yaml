@@ -1,0 +1,123 @@
+profile: consulting-engineer
+cases:
+  uneven-instalments:
+    credits: { inspection-5a: 357.04, inspection-5b: 1070.96 }
+    # Keep the actual bank payments fixed. Enter the sum of the revised monthly returns.
+    declaredAdvances: 10972.31
+  january-overpayment:
+    deferReceipt: fee-12
+    stages:
+      - at: next-01-11 12:00
+        check: excess
+        actions:
+          - action: statement
+            rows: [{ reference: late, date: next-01-11, amount: 5355.01 }]
+          - { action: allocate, reference: late, invoice: INV-Y-0018, amount: 5355.01 }
+      - at: next-01-12 12:00
+        check: matched
+        actions:
+          - { action: allocate, reference: late, invoice: INV-Y-0018, amount: 5355 }
+          - { action: review-sale, reference: late, vatDate: next-01-11, confirm: true }
+  reverse-first-instalment:
+    stages:
+      - at: next-01-11 12:00
+        check: reversed
+        actions:
+          - { action: reverse, reference: inspection-5a }
+      - at: next-01-12 12:00
+        check: reconciled
+        actions:
+          - { action: allocate, reference: inspection-5a, invoice: INV-Y-0008, amount: 357 }
+          - { action: review-sale, reference: inspection-5b, vatDate: Y-06-11, confirm: true }
+          - { action: review-sale, reference: inspection-5a, vatDate: Y-05-20, confirm: true }
+  statements-without-ids:
+    stages:
+      - at: Y-12-31 16:00
+        check: separate
+        actions:
+          - action: statement-without-ids
+            account: Hauptkonto
+            rows: [{ date: Y-12-16, amount: -12, description: Taxi }]
+          - action: statement-without-ids
+            account: Projektkonto
+            rows: [{ date: Y-12-16, amount: -12, description: Taxi }]
+      - at: next-01-03 10:00
+        check: overlap
+        actions:
+          - action: statement-without-ids
+            account: Hauptkonto
+            rows:
+              - { date: Y-12-16, amount: -12, description: Taxi }
+              - { date: Y-12-16, amount: -12, description: Taxi }
+              - { date: Y-12-17, amount: -18, description: Taxi }
+      - at: next-01-04 10:00
+        check: replayed
+        actions:
+          - action: statement-without-ids
+            account: Hauptkonto
+            rows:
+              - { date: Y-12-17, amount: -18, description: Taxi }
+              - { date: Y-12-16, amount: -12, description: Taxi }
+              - { date: Y-12-16, amount: -12, description: Taxi }
+          - action: statement-without-ids
+            account: Projektkonto
+            rows: [{ date: Y-12-16, amount: -12, description: Taxi }]
+  partial-refund:
+    # A corrected statement replaces the missing credit. The customer paid €100 too much.
+    deferReceipt: fee-12
+    stages:
+      - at: Y-12-31 16:00
+        check: refunded
+        actions:
+          - action: statement
+            rows:
+              - { reference: excess, date: Y-12-18, amount: 5455 }
+              - { reference: part-refund, date: Y-12-19, amount: -40 }
+          - { action: allocate, reference: excess, invoice: INV-Y-0018, amount: 5355 }
+          - { action: review-sale, reference: excess, vatDate: Y-12-18, confirm: true }
+          - { action: classify, reference: part-refund, kind: refund, confirm: false }
+          - { action: classify, reference: part-refund, kind: refund, confirm: true }
+      - at: next-01-04 10:00
+        check: reversed
+        actions:
+          - { action: reverse, reference: excess }
+          - { action: allocate, reference: excess, invoice: INV-Y-0018, amount: 5455 }
+  payment-date-correction:
+    # Correct the receipt date from the statement booking to the client's June value date.
+    stages:
+      - at: next-01-07 10:00
+        check: corrected
+        actions:
+          - { action: review-sale, reference: inspection-6, paid: Y-06-30, vatDate: Y-06-30, confirm: true }
+  ambiguous-import:
+    stages:
+      - at: Y-12-31 16:00
+        check: conflict
+        actions:
+          - action: statement
+            rows: [{ date: Y-12-11, amount: -119, description: Testsoftware Plus, reference: software-12 }]
+      - at: next-01-03 10:00
+        check: undecided
+        actions:
+          - action: review-import
+            account: Hauptkonto
+            rows: [{ date: Y-12-11, amount: -119, description: Testsoftware }]
+      - at: next-01-04 10:00
+        check: decided
+        actions:
+          # November repeats the original. December includes a separate licence.
+          # An ID-less description change is also a distinct candidate for classification.
+          - action: review-import
+            account: Hauptkonto
+            rows:
+              - { date: Y-11-11, amount: -119, description: Testsoftware, decision: { against: software-11, choice: skip } }
+              - { date: Y-12-11, amount: -119, description: Testsoftware, decision: { against: software-12, choice: import } }
+              - { date: Y-12-11, amount: -119, description: Testsoftware Plus }
+      - at: next-01-05 10:00
+        check: reimported
+        actions:
+          - action: statement-without-ids
+            account: Hauptkonto
+            rows:
+              - { date: Y-12-11, amount: -119, description: Testsoftware Plus }
+              - { date: Y-12-11, amount: -119, description: Testsoftware }

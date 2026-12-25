@@ -1,0 +1,166 @@
+profile: architect
+cases:
+  overlapping-statements:
+    # One additional payment of an older VAT liability. Leave declared advances fixed.
+    checks:
+      repeated:
+        skipped: [2, 2]
+        rows: [{ reference: vat-late, date: Y-12-18, amount: -23 }]
+        postings: [{ source: vat-late, date: Y-12-18, income: { income.vatPaid: 23 } }]
+        income: { income: 24990, expenses: 3845, profit: 21145 }
+      restored:
+        skipped: [3]
+        rows: [{ reference: vat-late, date: Y-12-18, amount: -23 }]
+        postings: [{ source: vat-late, date: Y-12-18, income: { income.vatPaid: 23 } }]
+        income: { income: 24990, expenses: 3845, profit: 21145 }
+  vat-boundary:
+    checks:
+      withheld:
+        # The year-end payment and refund both require review before posting.
+        skipped: [0]
+        rows:
+          - { reference: advance, date: Y-12-22, amount: -125 }
+          - { reference: refund, date: Y-12-30, amount: 47.50 }
+        pending:
+          advance: Review the year-end allocation for recurring payments.
+          refund: Review the year-end allocation for recurring payments.
+        rejected: Check payment amounts, document links and classifications.
+  late-evidence:
+    checks:
+      corrected:
+        # Only invoice receipt moves. March payment still contributes to both EÜR fields.
+        exclude: [materials-3]
+        postings:
+          - { source: materials-3, date: Y-03-05, income: { income.materials: 100, income.input: 19 } }
+          - { source: materials-3, date: Y-04-02, advance: { advance.input: 19 }, annual: { annual.input: 19 } }
+        periods:
+          Q1: { fields: { advance.standard: 3000, advance.input: 38 }, sales: 570, net: 532 }
+          Q2: { fields: { advance.standard: 6000, advance.input: 76 }, sales: 1140, net: 1064 }
+  restricted-share:
+    checks:
+      restricted:
+        exclude: [materials-6]
+        pending:
+          materials-6: Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.
+        rejected: Check the income tax deduction limit in advanced settings. Restricted deductions require separate reporting.
+        income: { income: 24990, expenses: 3703, profit: 21287 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 38 }, sales: 1140, net: 1102 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 209 }
+          totals: { sales: 3990, reverse: 0, input: 209, net: 3781 }
+      corrected:
+        # The business share stays at 60%. Remove only the additional restriction.
+        exclude: [materials-6]
+        postings:
+          - source: materials-6
+            date: Y-06-05
+            income: { income.materials: 60, income.input: 11.40 }
+            advance: { advance.input: 11.40 }
+            annual: { annual.input: 11.40 }
+        income: { income: 24990, expenses: 3774.40, profit: 21215.60 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 49.40 }, sales: 1140, net: 1090.60 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 220.40 }
+          totals: { sales: 3990, reverse: 0, input: 220.40, net: 3769.60 }
+  cancellation:
+    checks:
+      cancelled:
+        # A document alone creates no refund or reversal of the confirmed receipt.
+        credits: { INV-Y-0012: 2975 }
+      refund:
+        # A separate bank debit remains unresolved in the unsupported year.
+        skipped: [0]
+        rows: [{ date: next-01-11, reference: returned, amount: -2975 }]
+        pending: { returned: No verified rules for this tax year. }
+        rejected: No verified rules for this tax year.
+        credits: { INV-Y-0012: 2975 }
+  split-expense:
+    checks:
+      missing:
+        skipped: [0]
+        rows: [{ date: Y-03-29, reference: board-a, amount: -49.99 }]
+        bills:
+          boards: { remaining: 69.01, debits: [board-a], businessPercent: 100, received: Y-04-02, attached: false }
+        pending: { boards: Missing evidence }
+        rejected: Missing evidence
+      evidenced:
+        # 4,999 × 100 / 119 rounds to 4,201 net. Full invoice input VAT belongs in Q2.
+        rows: [{ date: Y-03-29, reference: board-a, amount: -49.99 }]
+        bills:
+          boards: { remaining: 69.01, debits: [board-a], businessPercent: 100, received: Y-04-02, attached: true }
+        postings:
+          - { source: boards, date: Y-03-29, income: { income.materials: 42.01, income.input: 7.98 } }
+          - { source: boards, date: Y-04-02, advance: { advance.input: 19 }, annual: { annual.input: 19 } }
+        income: { income: 24990, expenses: 3871.99, profit: 21118.01 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 76 }, sales: 1140, net: 1064 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 247 }
+          totals: { sales: 3990, reverse: 0, input: 247, net: 3743 }
+      settled:
+        # The second debit clears the remaining cost and VAT in EÜR only.
+        skipped: [0]
+        rows:
+          - { date: Y-03-29, reference: board-a, amount: -49.99 }
+          - { date: Y-04-15, reference: board-b, amount: -69.01 }
+        bills:
+          boards: { remaining: 0, debits: [board-a, board-b], businessPercent: 100, received: Y-04-02, attached: true }
+        postings:
+          - { source: boards, date: Y-03-29, income: { income.materials: 42.01, income.input: 7.98 } }
+          - { source: boards, date: Y-04-15, income: { income.materials: 57.99, income.input: 11.02 } }
+          - { source: boards, date: Y-04-02, advance: { advance.input: 19 }, annual: { annual.input: 19 } }
+        income: { income: 24990, expenses: 3941, profit: 21049 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 76 }, sales: 1140, net: 1064 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 247 }
+          totals: { sales: 3990, reverse: 0, input: 247, net: 3743 }
+  mixed-use-reversal:
+    checks:
+      paid:
+        # €119 × 60% = €71.40. Divide the first €24 business share into €20.17 and €3.83.
+        skipped: [0]
+        rows:
+          - { date: Y-06-29, reference: paper-a, amount: -40 }
+          - { date: Y-07-12, reference: paper-b, amount: -79 }
+        bills:
+          paper: { remaining: 0, debits: [paper-a, paper-b], businessPercent: 60, received: Y-06-21, attached: true }
+        postings:
+          - { source: paper, date: Y-06-29, income: { income.materials: 20.17, income.input: 3.83 } }
+          - { source: paper, date: Y-07-12, income: { income.materials: 39.83, income.input: 7.57 } }
+          - { source: paper, date: Y-06-21, advance: { advance.input: 11.40 }, annual: { annual.input: 11.40 } }
+        income: { income: 24990, expenses: 3893.40, profit: 21096.60 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 68.40 }, sales: 1140, net: 1071.60 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 239.40 }
+          totals: { sales: 3990, reverse: 0, input: 239.40, net: 3750.60 }
+      unlinked:
+        rows:
+          - { date: Y-06-29, reference: paper-a, amount: -40 }
+          - { date: Y-07-12, reference: paper-b, amount: -79 }
+        bills:
+          paper: { remaining: 40, debits: [paper-b], businessPercent: 60, received: Y-06-21, attached: true }
+        unallocated: { paper-a: 40 }
+        pending: { paper: Awaiting confirmation }
+      partial:
+        # Only €79 × 60% is paid. The full eligible €11.40 input VAT still belongs to June.
+        rows:
+          - { date: Y-06-29, reference: paper-a, amount: -40 }
+          - { date: Y-07-12, reference: paper-b, amount: -79 }
+        bills:
+          paper: { remaining: 40, debits: [paper-b], businessPercent: 60, received: Y-06-21, attached: true }
+        unallocated: { paper-a: 40 }
+        postings:
+          - { source: paper, date: Y-07-12, income: { income.materials: 39.83, income.input: 7.57 } }
+          - { source: paper, date: Y-06-21, advance: { advance.input: 11.40 }, annual: { annual.input: 11.40 } }
+        income: { income: 24990, expenses: 3869.40, profit: 21120.60 }
+        periods:
+          Q2: { fields: { advance.standard: 6000, advance.input: 68.40 }, sales: 1140, net: 1071.60 }
+        annual:
+          fields: { annual.standard: 21000, annual.input: 239.40 }
+          totals: { sales: 3990, reverse: 0, input: 239.40, net: 3750.60 }
+      relinked:
+        sameAs: paid

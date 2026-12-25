@@ -1,0 +1,14 @@
+profile: web-developer
+cases:
+  january-sterling:
+    # No December statement. The December service is settled and converted the following January.
+    deferReceipt: credit-12
+    omitImport: Y-12-18 11:00
+    stages:
+      - at: next-01-12 10:00
+        check: matched
+        actions:
+          - action: statement
+            rows: [{ reference: january-fx, date: next-01-11, amount: 2320 }]
+          - { action: exchange, reference: january-fx, invoice: INV-Y-0012, bankRate: "1.16", feeGbp: 0 }
+          - { action: review-sale, reference: january-fx, paid: next-01-11, vatDate: Y-12-10, incomeRate: "1.16", vatRate: monthly, confirm: true }

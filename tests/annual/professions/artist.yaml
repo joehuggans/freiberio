@@ -1,0 +1,162 @@
+# Fictional practice. All times UTC and all amounts EUR. See docs/tax-year-testing.md.
+# Intermittent commissions. July equipment is depreciated over six years. No invoices in Q4.
+profile: artist
+title: { en: Independent artist, de: Freie Kunst }
+start: prev-12-31 12:00
+business:
+  name: Kim Beispiel
+  street: Beispielweg 10
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Geschäftskonto
+  hourlyRate: 100
+  service: On-site mural painting
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: standard
+
+clients:
+  - { name: Beispielhaus, street: Testweg 1, project: Mural design }
+  - { name: Testatelier, street: Testweg 2, project: Studio mural }
+  - { name: Musterforum, street: Testweg 3, project: Foyer painting }
+
+annualReview: { declaredAdvances: 1825.90, paymentsOnly: 1939.90 }
+
+activities:
+  # January
+  - { at: Y-01-02 08:00, action: open-practice }
+  - { at: Y-01-11 07:00, action: purchase, reference: supplies-1, category: supplies, supplier: Farbenstudio, net: 250, vat: 47.50 }
+  - { at: Y-01-13 08:00, action: work, project: Mural design, hours: 7 }
+  - { at: Y-01-14 08:00, action: work, project: Mural design, hours: 7 }
+  - { at: Y-01-15 08:00, action: work, project: Mural design, hours: 6 }
+  - { at: Y-01-16 09:00, action: draft-invoice, client: Beispielhaus }
+  - { at: Y-01-16 09:15, action: issue-invoice }
+  - { at: Y-01-20 16:00, action: receive-payment, reference: credit-1, invoice: INV-Y-0001, amount: 2380 }
+  - { at: Y-01-21 08:00, action: import-statement }
+  - { at: Y-01-21 08:15, action: confirm-expenses }
+  - { at: Y-01-21 09:00, action: match-payment, reference: credit-1 }
+  - { at: Y-01-21 09:15, action: confirm-sale, reference: credit-1, vatDate: Y-01-15 }
+  - { at: Y-01-end 13:00, action: close-month }
+
+  # February
+  - { at: Y-02-11 07:00, action: purchase, reference: rent-2, category: rent, supplier: Atelierhaus, net: 600, vat: 0, vatTreatment: exempt }
+  - { at: Y-02-21 08:00, action: import-statement }
+  - { at: Y-02-21 08:15, action: confirm-expenses }
+  - { at: Y-02-end 13:00, action: close-month }
+
+  # March
+  - { at: Y-03-11 07:00, action: purchase, reference: ads-3, category: ads, supplier: Kulturportal, net: 160, vat: 30.40 }
+  - { at: Y-03-11 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-03-12 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-03-13 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-03-14 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-03-15 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-03-16 09:00, action: draft-invoice, client: Testatelier }
+  - { at: Y-03-16 09:15, action: issue-invoice }
+  - { at: Y-03-20 16:00, action: receive-payment, reference: credit-3, invoice: INV-Y-0002, amount: 3570 }
+  - { at: Y-03-21 08:00, action: import-statement }
+  - { at: Y-03-21 08:15, action: confirm-expenses }
+  - { at: Y-03-21 09:00, action: match-payment, reference: credit-3 }
+  - { at: Y-03-21 09:15, action: confirm-sale, reference: credit-3, vatDate: Y-03-15 }
+  - { at: Y-03-end 13:00, action: close-month }
+
+  # April
+  - { at: Y-04-09 08:00, action: pay-tax, type: vat, period: Q1, reference: vat-q1, amount: 872.10 }
+  - { at: Y-04-11 07:00, action: purchase, reference: rental-4, category: rental, supplier: Geräteverleih, net: 140, vat: 26.60 }
+  - { at: Y-04-14 08:00, action: work, project: Foyer painting, hours: 5 }
+  - { at: Y-04-15 08:00, action: work, project: Foyer painting, hours: 5 }
+  - { at: Y-04-16 09:00, action: draft-invoice, client: Musterforum }
+  - { at: Y-04-16 09:15, action: issue-invoice }
+  - { at: Y-04-20 16:00, action: receive-payment, reference: credit-4, invoice: INV-Y-0003, amount: 1190 }
+  - { at: Y-04-21 08:00, action: import-statement }
+  - { at: Y-04-21 08:15, action: confirm-expenses }
+  - { at: Y-04-21 08:30, action: classify-taxes }
+  - { at: Y-04-21 09:00, action: match-payment, reference: credit-4 }
+  - { at: Y-04-21 09:15, action: confirm-sale, reference: credit-4, vatDate: Y-04-15 }
+  - { at: Y-04-end 13:00, action: close-month }
+
+  # May
+  - { at: Y-05-11 07:00, action: purchase, reference: repairs-5, category: repairs, supplier: Werkstatt, net: 180, vat: 34.20 }
+  - { at: Y-05-12 08:00, action: work, project: Studio mural, hours: 7 }
+  - { at: Y-05-13 08:00, action: work, project: Studio mural, hours: 7 }
+  - { at: Y-05-14 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-05-15 08:00, action: work, project: Studio mural, hours: 6 }
+  - { at: Y-05-16 09:00, action: draft-invoice, client: Testatelier }
+  - { at: Y-05-16 09:15, action: issue-invoice }
+  - { at: Y-05-20 16:00, action: receive-payment, reference: credit-5, invoice: INV-Y-0004, amount: 3094 }
+  - { at: Y-05-21 08:00, action: import-statement }
+  - { at: Y-05-21 08:15, action: confirm-expenses }
+  - { at: Y-05-21 09:00, action: match-payment, reference: credit-5 }
+  - { at: Y-05-21 09:15, action: confirm-sale, reference: credit-5, vatDate: Y-05-15 }
+  - { at: Y-05-end 13:00, action: close-month }
+
+  # June
+  - { at: Y-06-11 07:00, action: purchase, reference: flyer-6, category: flyer, supplier: Kunstdruck, net: 100, vat: 19 }
+  - { at: Y-06-21 08:00, action: import-statement }
+  - { at: Y-06-21 08:15, action: confirm-expenses }
+  - { at: Y-06-30 12:00, action: restore-backup }
+  - { at: Y-06-end 13:00, action: close-month }
+
+  # July
+  - { at: Y-07-09 08:00, action: pay-tax, type: vat, period: Q2, reference: vat-q2, amount: 604.20 }
+  - { at: Y-07-10 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-11 07:00, action: purchase, reference: equipment-7, category: equipment, supplier: Kunsttechnik, net: 3600, vat: 684, asset: { name: Studio spray system, method: linear, years: 6, basis: Fictional six-year service life, standalone: true } }
+  - { at: Y-07-11 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-12 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-13 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-14 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-15 08:00, action: work, project: Foyer painting, hours: 7 }
+  - { at: Y-07-16 09:00, action: draft-invoice, client: Musterforum }
+  - { at: Y-07-16 09:15, action: issue-invoice }
+  - { at: Y-07-20 16:00, action: receive-payment, reference: credit-7, invoice: INV-Y-0005, amount: 4998 }
+  - { at: Y-07-21 08:00, action: import-statement }
+  - { at: Y-07-21 08:15, action: confirm-expenses }
+  - { at: Y-07-21 08:30, action: classify-taxes }
+  - { at: Y-07-21 09:00, action: match-payment, reference: credit-7 }
+  - { at: Y-07-21 09:15, action: confirm-sale, reference: credit-7, vatDate: Y-07-15 }
+  - { at: Y-07-end 13:00, action: close-month }
+
+  # August
+  - { at: Y-08-11 07:00, action: purchase, reference: tools-8, category: tools, supplier: Atelierbedarf, net: 440, vat: 83.60, asset: { name: Portable work platform, method: gwg, years: 1, standalone: true } }
+  - { at: Y-08-21 08:00, action: import-statement }
+  - { at: Y-08-21 08:15, action: confirm-expenses }
+  - { at: Y-08-end 13:00, action: close-month }
+
+  # September
+  - { at: Y-09-11 07:00, action: purchase, reference: utilities-9, category: utilities, supplier: Stadtwerk, net: 120, vat: 22.80 }
+  - { at: Y-09-12 08:00, action: work, project: Mural design, hours: 6 }
+  - { at: Y-09-13 08:00, action: work, project: Mural design, hours: 6 }
+  - { at: Y-09-14 08:00, action: work, project: Mural design, hours: 6 }
+  - { at: Y-09-15 08:00, action: work, project: Mural design, hours: 6 }
+  - { at: Y-09-16 09:00, action: draft-invoice, client: Beispielhaus }
+  - { at: Y-09-16 09:15, action: issue-invoice }
+  - { at: Y-09-20 16:00, action: receive-payment, reference: credit-9, invoice: INV-Y-0006, amount: 2856 }
+  - { at: Y-09-21 08:00, action: import-statement }
+  - { at: Y-09-21 08:15, action: confirm-expenses }
+  - { at: Y-09-21 09:00, action: match-payment, reference: credit-9 }
+  - { at: Y-09-21 09:15, action: confirm-sale, reference: credit-9, vatDate: Y-09-15 }
+  - { at: Y-09-end 13:00, action: close-month }
+
+  # October
+  - { at: Y-10-09 08:00, action: pay-tax, type: vat, period: Q3, reference: vat-q3, amount: 463.60 }
+  - { at: Y-10-11 07:00, action: purchase, reference: clean-10, category: clean, supplier: Atelierpflege, net: 200, vat: 38 }
+  - { at: Y-10-21 08:00, action: import-statement }
+  - { at: Y-10-21 08:15, action: confirm-expenses }
+  - { at: Y-10-21 08:30, action: classify-taxes }
+  - { at: Y-10-end 13:00, action: close-month }
+
+  # November
+  - { at: Y-11-11 07:00, action: purchase, reference: website-11, category: website, supplier: Portfolioagentur, net: 350, vat: 66.50 }
+  - { at: Y-11-21 08:00, action: import-statement }
+  - { at: Y-11-21 08:15, action: confirm-expenses }
+  - { at: Y-11-end 13:00, action: close-month }
+
+  # December
+  - { at: Y-12-11 07:00, action: purchase, reference: shipping-12, category: shipping, supplier: Versanddienst, net: 50, vat: 9.50 }
+  - { at: Y-12-21 08:00, action: import-statement }
+  - { at: Y-12-21 08:15, action: confirm-expenses }
+  - { at: Y-12-31 12:00, action: restore-backup }
+  - { at: Y-12-end 13:00, action: close-month }
+
+  - { at: next-01-15 10:00, action: review-year }

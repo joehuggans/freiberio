@@ -1,0 +1,60 @@
+profile: journalist
+cases:
+  external-and-direct:
+    stages:
+      - at: Y-12-31 16:00
+        check: posted
+        actions:
+          - action: statement
+            rows:
+              - { date: Y-10-12, reference: rights, amount: 107 }
+              - { date: Y-10-12, reference: research, amount: 119 }
+          - { action: external, reference: rights, number: PRESS-026, client: Musterverlag, issued: Y-09-30, service: Y-09-29, total: 107, kind: reduced, vat: 7 }
+          - { action: review-sale, reference: rights, vatDate: Y-10-12, confirm: true }
+          - { action: classify, reference: research, kind: standard, vat: 19, vatDate: Y-10-12, confirm: true }
+  mixed-rate-instalments:
+    # Two distinct deliverables to the same publisher, each six hours at €75.
+    perVisit: Y-06-16 09:00
+    entryLines:
+      - { description: Grant of publication rights, vatPercent: reduced }
+      - { description: Research without rights transfer, vatPercent: standard }
+    credits: { credit-6: 333.37 }
+    insert:
+      - { at: Y-07-13 16:00, action: receive-payment, reference: balance-6, invoice: INV-Y-0006, amount: 683.63 }
+      - { at: Y-07-21 08:40, action: match-payment, reference: balance-6 }
+      - { at: Y-07-21 08:45, action: confirm-sale, reference: balance-6, vatDate: Y-07-13 }
+    declaredAdvances: 2019.99
+  three-instalments:
+    perVisit: Y-06-16 09:00
+    entryLines:
+      - { description: Grant of publication rights, vatPercent: reduced }
+      - { description: Research without rights transfer, vatPercent: standard }
+    credits: { credit-6: 333.37 }
+    insert:
+      - { at: Y-07-13 16:00, action: receive-payment, reference: middle, invoice: INV-Y-0006, amount: 341.81 }
+      - { at: Y-07-21 08:40, action: match-payment, reference: middle }
+      - { at: Y-07-21 08:45, action: confirm-sale, reference: middle, vatDate: Y-07-13 }
+      - { at: Y-10-14 16:00, action: receive-payment, reference: final, invoice: INV-Y-0006, amount: 341.82 }
+      - { at: Y-10-21 08:40, action: match-payment, reference: final }
+      - { at: Y-10-21 08:45, action: confirm-sale, reference: final, vatDate: Y-10-14 }
+    declaredAdvances: 2019.99
+  reverse-middle:
+    after: three-instalments
+    stages:
+      - at: next-01-03 10:00
+        check: reversed
+        actions:
+          - { action: reverse, reference: middle }
+      - at: next-01-04 10:00
+        check: recalculated
+        actions:
+          - { action: review-sale, reference: final, vatDate: Y-10-14, confirm: true }
+      - at: next-01-05 10:00
+        check: rematched
+        actions:
+          - { action: allocate, reference: middle, invoice: INV-Y-0006, amount: 341.81 }
+          - { action: review-sale, reference: middle, vatDate: Y-07-13, confirm: true }
+      - at: next-01-06 10:00
+        check: reconciled
+        actions:
+          - { action: review-sale, reference: final, vatDate: Y-10-14, confirm: true }

@@ -1,0 +1,327 @@
+# Separately calculated in minor units. All amounts are EUR except invoice net
+# and VAT (GBP) and feeGbp. C = credited cents, P = invoice pence, F = fee pence.
+# Gross EUR cents = round(C × P / (P − F)). Fee EUR cents = gross − C.
+# VAT base EUR cents = round(P / monthly GBP per EUR). No German output VAT.
+profile: web-developer
+
+months:
+  - yearToDate: { income: 2784.00, expenses: 5.80, profit: 2778.20 }
+    invoices:
+      - invoice: INV-Y-0001
+        client: Sample Studio Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-01-12
+        serviceTo: Y-01-16
+        issued: Y-01-16
+        payments:
+          - source: credit-1
+            account: Eurokonto
+            paid: Y-01-20
+            vatDate: Y-01-16
+            net: 2400.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 2778.20
+              feeGbp: 5.00
+              feeEur: 5.80
+              incomeEur: 2784.00
+              vatBaseEur: 2823.53
+  - yearToDate: { income: 6480.00, expenses: 14.29, profit: 6465.71 }
+    invoices:
+      - invoice: INV-Y-0002
+        client: Demo Engineering Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-02-06
+        serviceTo: Y-02-12
+        issued: Y-02-12
+        payments:
+          - source: credit-2
+            account: Eurokonto
+            paid: Y-02-18
+            vatDate: Y-02-12
+            net: 3200.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3687.51
+              feeGbp: 7.35
+              feeEur: 8.49
+              incomeEur: 3696.00
+              vatBaseEur: 3715.75
+  - yearToDate: { income: 9727.38, expenses: 21.83, profit: 9705.55 }
+    invoices:
+      - invoice: INV-Y-0003
+        client: Fictional Arts Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-03-06
+        serviceTo: Y-03-12
+        issued: Y-03-12
+        payments:
+          - source: credit-3
+            account: Eurokonto
+            paid: Y-03-19
+            vatDate: Y-03-12
+            net: 2800.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3239.84
+              feeGbp: 6.50
+              feeEur: 7.54
+              incomeEur: 3247.38
+              vatBaseEur: 3276.39
+  - yearToDate: { income: 13431.98, expenses: 31.38, profit: 13400.60 }
+    invoices:
+      - invoice: INV-Y-0004
+        client: Sample Studio Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-04-08
+        serviceTo: Y-04-14
+        issued: Y-04-14
+        payments:
+          - source: credit-4
+            account: Eurokonto
+            paid: Y-04-20
+            vatDate: Y-04-14
+            net: 3200.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3695.05
+              feeGbp: 8.25
+              feeEur: 9.55
+              incomeEur: 3704.60
+              vatBaseEur: 3719.20
+  - yearToDate: { income: 15729.10, expenses: 37.01, profit: 15692.09 }
+    invoices:
+      - invoice: INV-Y-0005
+        client: Demo Engineering Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-05-05
+        serviceTo: Y-05-11
+        issued: Y-05-11
+        payments:
+          - source: credit-5
+            account: Eurokonto
+            paid: Y-05-19
+            vatDate: Y-05-11
+            net: 2000.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 2291.49
+              feeGbp: 4.90
+              feeEur: 5.63
+              incomeEur: 2297.12
+              vatBaseEur: 2309.20
+  - yearToDate: { income: 19010.72, expenses: 44.22, profit: 18966.50 }
+    invoices:
+      - invoice: INV-Y-0006
+        client: Fictional Arts Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-06-05
+        serviceTo: Y-06-11
+        issued: Y-06-11
+        payments:
+          - source: credit-6
+            account: Eurokonto
+            paid: Y-06-18
+            vatDate: Y-06-11
+            net: 2800.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3274.41
+              feeGbp: 6.15
+              feeEur: 7.21
+              incomeEur: 3281.62
+              vatBaseEur: 3285.61
+  - yearToDate: { income: 21801.03, expenses: 50.91, profit: 21750.12 }
+    invoices:
+      - invoice: INV-Y-0007
+        client: Sample Studio Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-07-06
+        serviceTo: Y-07-10
+        issued: Y-07-10
+        payments:
+          - source: credit-7
+            account: Eurokonto
+            paid: Y-07-17
+            vatDate: Y-07-10
+            net: 2400.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 2783.62
+              feeGbp: 5.75
+              feeEur: 6.69
+              incomeEur: 2790.31
+              vatBaseEur: 2795.90
+  - yearToDate: { income: 23636.23, expenses: 54.98, profit: 23581.25 }
+    invoices:
+      - invoice: INV-Y-0008
+        client: Demo Engineering Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-08-05
+        serviceTo: Y-08-11
+        issued: Y-08-11
+        payments:
+          - source: credit-8
+            account: Eurokonto
+            paid: Y-08-19
+            vatDate: Y-08-11
+            net: 1600.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 1831.13
+              feeGbp: 3.55
+              feeEur: 4.07
+              incomeEur: 1835.20
+              vatBaseEur: 1843.32
+  - yearToDate: { income: 27404.23, expenses: 64.34, profit: 27339.89 }
+    invoices:
+      - invoice: INV-Y-0009
+        client: Fictional Arts Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-09-07
+        serviceTo: Y-09-11
+        issued: Y-09-11
+        payments:
+          - source: credit-9
+            account: Eurokonto
+            paid: Y-09-21
+            vatDate: Y-09-11
+            net: 3200.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3758.64
+              feeGbp: 7.95
+              feeEur: 9.36
+              incomeEur: 3768.00
+              vatBaseEur: 3786.53
+  - yearToDate: { income: 30668.98, expenses: 72.35, profit: 30596.63 }
+    invoices:
+      - invoice: INV-Y-0010
+        client: Sample Studio Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-10-05
+        serviceTo: Y-10-09
+        issued: Y-10-09
+        payments:
+          - source: credit-10
+            account: Eurokonto
+            paid: Y-10-20
+            vatDate: Y-10-09
+            net: 2800.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3256.74
+              feeGbp: 6.87
+              feeEur: 8.01
+              incomeEur: 3264.75
+              vatBaseEur: 3282.53
+  - yearToDate: { income: 34345.39, expenses: 81.66, profit: 34263.73 }
+    invoices:
+      - invoice: INV-Y-0011
+        client: Demo Engineering Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-11-05
+        serviceTo: Y-11-11
+        issued: Y-11-11
+        payments:
+          - source: credit-11
+            account: Eurokonto
+            paid: Y-11-19
+            vatDate: Y-11-11
+            net: 3200.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 3667.10
+              feeGbp: 8.10
+              feeEur: 9.31
+              incomeEur: 3676.41
+              vatBaseEur: 3679.43
+  - yearToDate: { income: 36677.90, expenses: 87.20, profit: 36590.70 }
+    invoices:
+      - invoice: INV-Y-0012
+        client: Fictional Arts Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        currency: GBP
+        visits: 5
+        serviceFrom: Y-12-04
+        serviceTo: Y-12-10
+        issued: Y-12-10
+        payments:
+          - source: credit-12
+            account: Eurokonto
+            paid: Y-12-18
+            vatDate: Y-12-10
+            net: 2000.00
+            vat: 0
+            rate: 0
+            conversion:
+              creditEur: 2326.97
+              feeGbp: 4.75
+              feeEur: 5.54
+              incomeEur: 2332.51
+              vatBaseEur: 2332.91
+
+# Each conversion generates its own paid GBP fee, with no second statement row.
+purchases: []
+taxPayments: []
+periods:
+  Q1: { fields: { advance.outside: 9815.67 }, sales: 0, net: 0 }
+  Q2: { fields: { advance.outside: 9314.01 }, sales: 0, net: 0 }
+  Q3: { fields: { advance.outside: 8425.75 }, sales: 0, net: 0 }
+  Q4: { fields: { advance.outside: 9294.87 }, sales: 0, net: 0 }
+annual:
+  fields: { annual.outside: 36850.30 }
+  totals: { sales: 0, reverse: 0, input: 0, net: 0 }
+  declared: 0
+  balance: 0
+  usingPaymentsOnly: { declared: 0, balance: 0 }
+
+# Full receipt values, separate fee deductions and total net bank credits.
+income:
+  fields: { income.outside: 36677.90, income.otherExpenses: 87.20 }
+  totals: { income: 36677.90, expenses: 87.20, profit: 36590.70 }

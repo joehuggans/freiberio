@@ -81,7 +81,7 @@ export async function checkRollover(book: Practice, item: AnnualCase) {
   const date = next + "-01-01";
   const ref = "january-" + next;
   const csv = "Date;Description;Amount;Currency;Transaction ID\n" + date + ";January credit;12.34;EUR;" + ref;
-  await book.at(Date.now() + 60000, "import-statement", () => book.importCsv(csv, business.bankAccount, 0));
+  await book.at(Date.now() + 60000, "import-statement", () => { book.importCsv(csv, business.bankAccount, 0); });
   await book.restore();
   const report = checkAdjacentYear(book.data, periodsFor(business.vatFrequency)[0]?.id ?? "", next);
   assert.ok(report.years.includes(next));

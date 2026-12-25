@@ -1,0 +1,11 @@
+profile: lawyer
+cases:
+  four-line-rounding:
+    perVisit: Y-02-15 07:00
+    credits: { credit-2a: 595.16, credit-2b: 3688.84 }
+  replace-grouped-invoice:
+    stages:
+      - at: Y-12-31 16:00
+        check: replaced
+        actions:
+          - { action: adjust, invoice: INV-Y-0004, kind: replace, reason: Correct engagement description }

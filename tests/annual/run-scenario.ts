@@ -31,9 +31,11 @@ function setup(book: Practice, { business, clients }: Scenario) {
   }
 }
 
-function statementRow(date: string, description: string, amount: number, reference: string) {
+export function statementRow(date: string, description: string, amount: number, reference?: string) {
   const quoted = '"' + description.replaceAll('"', '""') + '"';
-  return [date, quoted, decimal(amount), "EUR", reference].join(";");
+  const columns = [date, quoted, decimal(amount), "EUR"];
+  if (reference !== undefined) columns.push(reference);
+  return columns.join(";");
 }
 
 type Purchase = Extract<Activity, { action: "purchase" }>;
@@ -86,7 +88,7 @@ function recordPurchase(book: Practice, { purchase, file }: Bill, review: boolea
   });
 }
 
-function transaction(book: Practice, externalId: string) {
+export function transaction(book: Practice, externalId: string) {
   const row = book.data.transactions?.find((r) => r.externalId === externalId);
   requireStep(row, "Missing transaction " + externalId);
   return row;
@@ -122,7 +124,7 @@ function classify(book: Practice, item: NonNullable<StatementEntry["classificati
   });
 }
 
-function conversionsFor(book: Practice, ref: string) {
+export function conversionsFor(book: Practice, ref: string) {
   const ledger = book.data.ledger!;
   const bankId = transaction(book, ref).id;
   const matches = ledger.matches.filter((m) => m.bankId === bankId);
@@ -204,10 +206,13 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
             requireStep(entry.durationSeconds === month.durations[i], "Incorrect timer duration");
             return { ...entry, durationSeconds: entry.durationSeconds };
           });
+          const lines = linesFromEntries(visits, step.groupBy === "entry" ? "ENTRY" : "PROJECT");
+          requireStep(!step.entryLines || lines.length === step.entryLines.length, "One rate per tracked visit required");
           book.save("invoices", {
             action: "save", clientId, currencyCode: business.billingCurrency, notes: step.notes,
-            lines: linesFromEntries(visits, step.groupBy === "entry" ? "ENTRY" : "PROJECT").map((line) => ({
-              ...line, vatRate: reason ? "0" : String(step.vatPercent ?? business.invoiceVatPercent),
+            lines: lines.map((line, i) => ({
+              ...line, description: step.entryLines?.[i].description ?? line.description,
+              vatRate: reason ? "0" : String(step.entryLines?.[i].vatPercent ?? step.vatPercent ?? business.invoiceVatPercent),
               vatReason: reason,
             })),
           });

@@ -5,6 +5,7 @@ import { useState, useMemo, useId } from "react";
 import { directPreview, invoicePreview, nearBoundary } from "@/lib/accounting";
 import {
   invoiceBalances,
+  orderInstalments,
   directTypes,
   values,
   draftOf,
@@ -206,7 +207,8 @@ function RecordedSale({
       oneOff: nonRecurring, fxReviewed: sterling,
     },
     row.currencyCode,
-    invoiceBalances(b).before(payment.id),
+    invoiceBalances(details.date === payment.date ? b :
+      orderInstalments(b, new Set([invoice.id]), { id: payment.id, date: details.date })).before(payment.id),
   );
   const eligible = canValue && !preview.reason && (!sterling || reviewed);
   const edits =
