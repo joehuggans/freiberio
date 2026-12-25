@@ -1,0 +1,166 @@
+# Independent 2026 journal in EUR. See docs/tax-year-testing.md for the arithmetic and assumptions.
+# Domestic small business under § 19 UStG. No input VAT deduction, VAT periods or annual VAT worksheet.
+profile: interpreter
+year: 2026
+revision: DE-2026.2
+
+months:
+  # January
+  - yearToDate: { income: 840, expenses: 85.60, profit: 754.40 }
+    invoices:
+      - invoice: INV-2026-0001
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 2
+        serviceFrom: 2026-01-14
+        serviceTo: 2026-01-15
+        issued: 2026-01-16
+        payments:
+          - { source: credit-1, paid: 2026-01-20, vatDate: null, rate: 0, net: 840, vat: 0 }
+  # February
+  - yearToDate: { income: 1320, expenses: 128.40, profit: 1191.60 }
+    invoices:
+      - invoice: INV-2026-0002
+        client: Beispielbüro
+        vatReason: SMALL_BUSINESS
+        visits: 2
+        serviceFrom: 2026-02-14
+        serviceTo: 2026-02-15
+        issued: 2026-02-16
+        payments:
+          - { source: credit-2, paid: 2026-02-20, vatDate: null, rate: 0, net: 480, vat: 0 }
+  # March
+  - yearToDate: { income: 2640, expenses: 278.20, profit: 2361.80 }
+    invoices:
+      - invoice: INV-2026-0003
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 4
+        serviceFrom: 2026-03-12
+        serviceTo: 2026-03-15
+        issued: 2026-03-16
+        payments:
+          - { source: credit-3, paid: 2026-03-20, vatDate: null, rate: 0, net: 1320, vat: 0 }
+  # April
+  - yearToDate: { income: 3720, expenses: 337.70, profit: 3382.30 }
+    invoices:
+      - invoice: INV-2026-0004
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 3
+        serviceFrom: 2026-04-13
+        serviceTo: 2026-04-15
+        issued: 2026-04-16
+        payments:
+          - { source: credit-4, paid: 2026-04-20, vatDate: null, rate: 0, net: 1080, vat: 0 }
+  # May
+  - yearToDate: { income: 5220, expenses: 456.70, profit: 4763.30 }
+    invoices:
+      - invoice: INV-2026-0005
+        client: Beispielbüro
+        vatReason: SMALL_BUSINESS
+        visits: 4
+        serviceFrom: 2026-05-12
+        serviceTo: 2026-05-15
+        issued: 2026-05-16
+        payments:
+          - { source: credit-5, paid: 2026-05-20, vatDate: null, rate: 0, net: 1500, vat: 0 }
+  # June
+  - yearToDate: { income: 6180, expenses: 468.70, profit: 5711.30 }
+    invoices:
+      - invoice: INV-2026-0006
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 3
+        serviceFrom: 2026-06-13
+        serviceTo: 2026-06-15
+        issued: 2026-06-16
+        payments:
+          - { source: credit-6, paid: 2026-06-20, vatDate: null, rate: 0, net: 960, vat: 0 }
+  # July
+  - yearToDate: { income: 6840, expenses: 647.20, profit: 6192.80 }
+    invoices:
+      - invoice: INV-2026-0007
+        client: Beispielbüro
+        vatReason: SMALL_BUSINESS
+        visits: 2
+        serviceFrom: 2026-07-14
+        serviceTo: 2026-07-15
+        issued: 2026-07-16
+        payments:
+          - { source: credit-7, paid: 2026-07-20, vatDate: null, rate: 0, net: 660, vat: 0 }
+  # August
+  - yearToDate: { income: 6840, expenses: 790, profit: 6050 }
+    invoices: []
+  # September
+  - yearToDate: { income: 8100, expenses: 837.60, profit: 7262.40 }
+    invoices:
+      - invoice: INV-2026-0008
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 3
+        serviceFrom: 2026-09-13
+        serviceTo: 2026-09-15
+        issued: 2026-09-16
+        payments:
+          - { source: credit-9, paid: 2026-09-20, vatDate: null, rate: 0, net: 1260, vat: 0 }
+  # October
+  - yearToDate: { income: 9780, expenses: 909, profit: 8871 }
+    invoices:
+      - invoice: INV-2026-0009
+        client: Beispielbüro
+        vatReason: SMALL_BUSINESS
+        visits: 4
+        serviceFrom: 2026-10-12
+        serviceTo: 2026-10-15
+        issued: 2026-10-16
+        payments:
+          - { source: credit-10, paid: 2026-10-20, vatDate: null, rate: 0, net: 1680, vat: 0 }
+  # November
+  - yearToDate: { income: 10920, expenses: 998.25, profit: 9921.75 }
+    invoices:
+      - invoice: INV-2026-0010
+        client: Fachforum
+        vatReason: SMALL_BUSINESS
+        visits: 3
+        serviceFrom: 2026-11-13
+        serviceTo: 2026-11-15
+        issued: 2026-11-16
+        payments:
+          - { source: credit-11, paid: 2026-11-20, vatDate: null, rate: 0, net: 1140, vat: 0 }
+  # December
+  - yearToDate: { income: 11640, expenses: 1236.25, profit: 10403.75 }
+    invoices:
+      - invoice: INV-2026-0011
+        client: Beispielbüro
+        vatReason: SMALL_BUSINESS
+        visits: 2
+        serviceFrom: 2026-12-14
+        serviceTo: 2026-12-15
+        issued: 2026-12-16
+        payments:
+          - { source: credit-12, paid: 2026-12-20, vatDate: null, rate: 0, net: 720, vat: 0 }
+
+purchases:
+  - { source: rail-1, date: 2026-01-11, field: 146, deduction: 85.60, inputVat: 0 }
+  - { source: transit-2, date: 2026-02-11, field: 146, deduction: 42.80, inputVat: 0 }
+  - { source: lodging-3, date: 2026-03-11, field: 221, deduction: 149.80, inputVat: 0 }
+  - { source: print-4, date: 2026-04-11, field: 229, deduction: 59.50, inputVat: 0 }
+  - { source: meeting-5, date: 2026-05-11, field: 150, deduction: 119, inputVat: 0 }
+  - { source: post-6, date: 2026-06-11, field: 229, deduction: 12, inputVat: 0 }
+  - { source: maintenance-7, date: 2026-07-11, field: 228, deduction: 178.50, inputVat: 0 }
+  - { source: rental-8, date: 2026-08-11, field: 222, deduction: 142.80, inputVat: 0 }
+  - { source: security-9, date: 2026-09-11, field: 228, deduction: 47.60, inputVat: 0 }
+  - { source: software-10, date: 2026-10-11, field: 228, deduction: 71.40, inputVat: 0 }
+  - { source: books-11, date: 2026-11-11, field: 194, deduction: 89.25, inputVat: 0 }
+  - { source: exam-12, date: 2026-12-11, field: 281, deduction: 238, inputVat: 0 }
+
+taxPayments: []
+
+# No VAT worksheet is expected, including after restore.
+periods: {}
+annual: null
+
+income:
+  fields: { 111: 11640, 146: 128.40, 150: 119, 194: 89.25, 221: 149.80, 222: 142.80, 228: 297.50, 229: 71.50, 281: 238 }
+  totals: { income: 11640, expenses: 1236.25, profit: 10403.75 }

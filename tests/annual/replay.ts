@@ -39,7 +39,7 @@ export async function replay(t: TestContext, item: AnnualCase, restore = false) 
     },
   }, restore);
   assert.deepEqual(closed, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-  const first = periodsFor(scenario.business.vatFrequency)[0].id;
+  const first = periodsFor(scenario.business.vatFrequency)[0]?.id ?? "";
   for (const year of [scenario.year - 1, scenario.year + 1]) checkAdjacentYear(book.data, first, year);
   return book;
 }
@@ -53,7 +53,7 @@ export async function checkRollover(book: Practice, item: AnnualCase) {
   const csv = "Date;Description;Amount;Currency;Transaction ID\n" + date + ";January credit;12.34;EUR;" + ref;
   await book.at(Date.now() + 60000, "import-statement", () => book.importCsv(csv, business.bankAccount, 0));
   await book.restore();
-  const report = checkAdjacentYear(book.data, periodsFor(business.vatFrequency)[0].id, next);
+  const report = checkAdjacentYear(book.data, periodsFor(business.vatFrequency)[0]?.id ?? "", next);
   assert.ok(report.years.includes(next));
   assert.ok(report.incomplete);
   assert.deepEqual(report.toClassify.map((r) => [r.date, r.externalId, r.amountMinor]), [[date, ref, 1234]]);

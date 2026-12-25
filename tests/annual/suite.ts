@@ -4,7 +4,7 @@ import { z } from "zod";
 import { rulesForYear, supportedYears } from "../../src/lib/tax-rules";
 import { parseActivities, parseResults, parseYearReference, validatePair, type Expected, type YearReference } from "./scenario";
 
-const directory = new URL("./", import.meta.url);
+const directory = new URL("./professions/", import.meta.url);
 
 function read<T>(filename: string, decode: (yaml: string) => T) {
   try {
@@ -25,7 +25,9 @@ export function pairScenarios(files: string[]) {
 }
 
 // Keep a minimum set even if both files for a practice disappear.
-const requiredProfiles = ["architect", "consulting-engineer", "web-developer"];
+const requiredProfiles = [
+  "architect", "artist", "consulting-engineer", "interpreter", "journalist", "translator", "web-developer",
+];
 type Header = Pick<Expected, "profile" | "year" | "revision">;
 
 export function validateCoverage(
@@ -57,7 +59,7 @@ function loadCases() {
   }));
   validateCoverage(pairs.map((pair) => pair.expected), releases);
   const references = new Map<number, YearReference>();
-  for (const { year } of releases) references.set(year, read("years/" + year + ".yaml", parseYearReference));
+  for (const { year } of releases) references.set(year, read("../years/" + year + ".yaml", parseYearReference));
   return pairs.map(({ file, scenario, expected }) => validatePair(file, scenario, expected, references.get(expected.year)!));
 }
 

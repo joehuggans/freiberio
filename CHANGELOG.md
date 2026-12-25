@@ -6,7 +6,7 @@ Initial development version of Freiberio.
 
 ### Added
 
-- Fictional 2026 architect, consulting engineer and web developer simulations check quarterly and monthly VAT, annual VAT and EÜR after changes. They cover two accounts, private transfers, late receipts, instalments and GBP invoices settled in EUR. The [annual suite](docs/tax-year-testing.md#reuse-across-years) checks each practice against each enabled tax year and tests January rollover after encrypted restore. A [browser replay](docs/testing.md#accounting-regression-coverage) exercises invoice approval, GBP fee entry and tax review in English and German.
+- Seven fictional 2026 practices check EÜR and applicable VAT returns after changes. The translator, journalist, independent artist and interpreter add EU and non-EU services, mixed VAT rates, depreciation and gross expense deductions to the architect, consulting engineer and web developer examples. The [annual suite](docs/tax-year-testing.md#reuse-across-years) checks each practice against each enabled tax year and tests January rollover after encrypted restore. A [browser replay](docs/testing.md#accounting-regression-coverage) exercises invoice approval, GBP fee entry and tax review in English and German.
 
 - Reload confirmations are limited to unsaved forms; saved workspaces reload without a misleading unsaved-changes warning. Manual locking immediately displays the unlock screen, including during pending saves. Unlock instructions now describe opening encrypted data on this device, with separate recovery-key guidance during setup. The unlock form supports Enter and password-manager autofill submission while keeping the passphrase browser-only.
 

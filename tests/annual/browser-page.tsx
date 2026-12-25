@@ -94,7 +94,7 @@ window.runPractice = async (locale, visible, scenario) => {
       }
     },
     async closeMonth(data, month) {
-      if (month !== 13 && !periods.some((p) => p.end === month)) return;
+      if (month < 12 && !periods.some((p) => p.end === month)) return;
       history.replaceState(null, "", "/taxes?year=" + scenario.year);
       show(<Taxes data={finance(data)} refresh={async () => {}} review={false} resetFilters={null} />);
       await window.inspectTaxes(month);

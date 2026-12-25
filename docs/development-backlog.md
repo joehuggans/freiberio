@@ -4,7 +4,7 @@
 
 **Development only. Use fictional data.** The [README](../README.md#what-works-today) describes what can be tested now. The steps below describe what still needs to happen. Keep the warning until the release checks are complete. Record each result against a commit, with the environment, reviewer, evidence and unresolved exceptions. Keep private evidence outside the repository.
 
-**Freigabeplan.** Vor dem Einsatz mit echten Daten müssen wir die Buchungshistorie, die Steuerberechnungen und Rechnungen unabhängig prüfen lassen sowie Datenschutz, Datensicherung und Wiederherstellung testen. Jahrestests gibt es für Architektur, Ingenieurberatung und Webentwicklung. Weitere Berufsbilder und die gesonderte Prüfung der Steuerregeln für 2027 stehen noch aus. Die Steuervorschau bleibt auf 2026 beschränkt.
+**Freigabeplan.** Vor dem Einsatz mit echten Daten müssen wir die Buchungshistorie, die Steuerberechnungen und Rechnungen unabhängig prüfen lassen sowie Datenschutz, Datensicherung und Wiederherstellung testen. Jahrestests gibt es für Architektur, Ingenieurberatung, Webentwicklung, Übersetzung, Journalismus, freie Kunst und Dolmetschen. Weitere Berufsbilder, systematische [Grenzfälle und Lasttests](tax-year-testing.md#planned-edge-cases-and-stress-tests) und die gesonderte Prüfung der Steuerregeln für 2027 stehen noch aus. Die Steuervorschau bleibt auf 2026 beschränkt.
 
 ### 1. Establish the financial baseline
 
@@ -12,9 +12,12 @@
 - [x] Run the [2026 consulting engineer](tax-year-testing.md#consulting-engineer-in-2026) through the same drivers. Check monthly VAT, partial and late payments, private transfers and two accounts. Discover new calendar and journal pairs automatically.
 - [x] Check [each practice for every enabled year](tax-year-testing.md#reuse-across-years). Match the rule revision, use independent form fields and verify that a January credit survives encrypted restore without changing the prior year.
 - [x] Replay the [2026 web developer](tax-year-testing.md#web-developer-in-2026) with UK business clients. Enter conversion fees in GBP, reconcile a single EUR account and check the VAT valuation separately from the bank rate.
+- [x] Run the [translator](tax-year-testing.md#translator-in-2026) with domestic, Austrian and UK clients and the [journalist](tax-year-testing.md#journalist-in-2026) with two VAT rates, late payments and mixed-use expenses.
+- [x] Check depreciation and a quarter without sales for the [artist](tax-year-testing.md#artist-in-2026). Check gross costs and the absence of VAT worksheets for the [domestic interpreter](tax-year-testing.md#interpreter-in-2026).
 - [x] Report [expense category coverage](tax-year-testing.md#expense-category-coverage) by profession and tax year. Distinguish verified postings, expected reviews and gaps.
 - [ ] Have a second person verify the arithmetic and a German tax professional review the assumptions. Record any differences and the review decision before accepting the baseline.
-- [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) to different VAT statuses, client locations, payment patterns, assets and year boundaries. Run all deterministic years with the normal tests after every change, including non-accounting changes. Require the result before merge.
+- [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) with the lawyer, patent attorney, tax adviser and outstanding variants. Keep the physician's exempt service deferred. Require every enabled year to pass before merge.
+- [ ] After the supported profession baselines, add [dedicated edge cases](tax-year-testing.md#planned-edge-cases-and-stress-tests) to the normal tests. Check changed and unaffected periods, source entries, exclusions and pending reviews on each push and pull request.
 - [ ] Complete the [2027 source review](accounting.md#preparing-2027) in parallel. Until calculations are verified, allow recording and review for unsupported years without offering unverified totals.
 
 **Done when** a deliberately misplaced payment or altered cent fails the correct period and field, and a clean run reproduces every reviewed historical result.
@@ -52,7 +55,7 @@ Start this work alongside the financial checks. Complete it before hosting real 
 
 - [ ] Walk through registration, key verification, business and VAT settings, the first client and invoice, statement matching, expenses, tax review and backup without developer assistance. Test both languages, mobile and desktop, keyboard, screen readers, zoom, focus and contrast.
 - [ ] Test expired sessions, interrupted uploads, slow connections, simultaneous tabs, stale revisions and missing evidence. Explain what was saved and how to retry safely.
-- [ ] Measure unlock, save, import, reports, export and restore with several years of fictional data. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Test small devices and slow uploads. Set performance budgets from the results before changing the encrypted storage design.
+- [ ] Run [repeatable stress tests](tax-year-testing.md#planned-edge-cases-and-stress-tests) separately on a schedule and before release. Measure unlock, save, import, reports, export and restore with several years of fictional data. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Test small devices and slow uploads. Set performance budgets from the results before changing the encrypted storage design.
 - [ ] Show remaining [document capacity](encryption.md#supporting-documents) before users reach the byte or object limit. Test approaching, reaching and exceeding both limits, including recovery with a full inventory.
 
 **Done when** the complete workflow is reproducible in English and German, users can recover from ordinary errors and no limit causes silent data loss.
@@ -73,7 +76,7 @@ Freiberio requires [browser encryption](encryption.md) and supports [backup reco
 
 - Git ignores local environment files, private keys, database dumps, backups, logs and SQL files, including migration SQL. The example environment file and `prisma/schema.prisma` remain tracked.
 - The current CI workflow uses dummy build credentials, a read-only token and actions pinned to full commit SHAs. It does not use production credentials or deploy the application.
-- [Local integration tests](../tests/encryption-integration.ts) cover cross-workspace ciphertext access and mandatory initialization. CI currently runs unit tests, type checks and a production build. Adding isolated database and browser checks remains open.
+- [Local integration tests](../tests/integration/encryption-integration.ts) cover cross-workspace ciphertext access and mandatory initialization. CI currently runs unit tests, type checks and a production build. Adding isolated database and browser checks remains open.
 
 ### Repository settings to verify
 

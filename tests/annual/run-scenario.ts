@@ -15,14 +15,14 @@ function setup(book: Practice, { business, clients }: Scenario) {
   const { city, postalCode, name, street, taxNumber, hourlyRate } = business;
   const address = { city, postalCode, countryCode: "DE" };
   book.save("business-profile", {
-    ...emptyBusinessProfile, ...address, legalName: name, addressLine1: street, taxNumber,
+    ...emptyBusinessProfile, ...address, legalName: name, addressLine1: street, taxNumber, vatId: business.vatId ?? "",
     currencyCode: business.billingCurrency, defaultHourlyRate: decimal(hourlyRate),
     vatStatus: business.vatStatus.toUpperCase(), vatFrequency: business.vatFrequency.toUpperCase(),
   });
   for (const client of clients) {
     book.save("workspace", {
       action: "save-client", name: client.name, billingName: client.name, countryCode: client.countryCode,
-      addressLine1: client.street, city: client.city ?? city, postalCode: client.postalCode ?? postalCode,
+      addressLine1: client.street, vatId: client.vatId ?? "", city: client.city ?? city, postalCode: client.postalCode ?? postalCode,
       billingCurrency: business.billingCurrency, hourlyRate: decimal(hourlyRate),
     });
     book.save("workspace", {
@@ -61,6 +61,7 @@ function recordPurchase(book: Practice, { purchase, file }: Bill) {
   const item = expense.items[0];
   item.category = category;
   item.vat = vatTreatment;
+  item.business = Math.round(purchase.businessPercent * 100);
   if (rentPeriod) item.rentPeriod = rentPeriod;
   if (rentDueDate) item.rentDueDate = rentDueDate;
   const amounts = impact(item, expense.status);
@@ -185,6 +186,7 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           break;
         case "draft-invoice": {
           const clientId = step.client ? book.data.clients.find((c) => c.name === step.client)!.id : month.clientId;
+          const reason = step.vatReason ?? business.invoiceVatReason;
           const view = invoicesRead(book.data, new URLSearchParams({ view: "entries", client: clientId }));
           requireStep(view.entries?.length === month.durations.length, "Unexpected number of completed visits");
           const visits = view.entries.map((entry, i) => {
@@ -194,8 +196,8 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           book.save("invoices", {
             action: "save", clientId, currencyCode: business.billingCurrency, notes: step.notes,
             lines: linesFromEntries(visits, step.groupBy === "entry" ? "ENTRY" : "PROJECT").map((line) => ({
-              ...line, vatRate: String(step.vatPercent ?? business.invoiceVatPercent),
-              vatReason: business.invoiceVatReason,
+              ...line, vatRate: reason ? "0" : String(step.vatPercent ?? business.invoiceVatPercent),
+              vatReason: reason,
             })),
           });
           month.draft = book.data.invoices.find((i) => !i.issued) as DraftInvoice;
@@ -278,6 +280,7 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           const conversion = conversionFor(book, ref);
           const valuations = [];
           if (business.billingCurrency === "GBP") {
+            requireStep(step.vatDate, "Missing VAT date for " + ref);
             const month = step.vatDate.slice(0, 7);
             const quote = scenario.vatGbpPerEur[month];
             requireStep(quote, "Missing GBP per EUR VAT quote for " + month);

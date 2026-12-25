@@ -1,0 +1,175 @@
+# Independent 2026 journal in EUR. See docs/tax-year-testing.md for the arithmetic and assumptions.
+# Separate contracts for publication rights and research. Cash-basis VAT. March and September settle next quarter.
+profile: journalist
+year: 2026
+revision: DE-2026.2
+
+months:
+  # January
+  - yearToDate: { income: 1765.50, expenses: 821.10, profit: 944.40 }
+    invoices:
+      - invoice: INV-2026-0001
+        client: Testmagazin
+        visits: 4
+        serviceFrom: 2026-01-12
+        serviceTo: 2026-01-15
+        issued: 2026-01-16
+        payments:
+          - { source: credit-1, paid: 2026-01-20, vatDate: 2026-01-20, rate: 7, net: 1650, vat: 115.50 }
+  # February
+  - yearToDate: { income: 3193.50, expenses: 856.80, profit: 2336.70 }
+    invoices:
+      - invoice: INV-2026-0002
+        client: Beispielredaktion
+        visits: 3
+        serviceFrom: 2026-02-13
+        serviceTo: 2026-02-15
+        issued: 2026-02-16
+        payments:
+          - { source: credit-2, paid: 2026-02-20, vatDate: 2026-02-20, rate: 19, net: 1200, vat: 228 }
+  # March
+  - yearToDate: { income: 3193.50, expenses: 963.80, profit: 2229.70 }
+    invoices:
+      - invoice: INV-2026-0003
+        client: Testmagazin
+        visits: 4
+        serviceFrom: 2026-03-12
+        serviceTo: 2026-03-15
+        issued: 2026-03-16
+        payments:
+          - { source: credit-3, paid: 2026-04-13, vatDate: 2026-04-13, rate: 7, net: 1800, vat: 126 }
+  # April
+  - yearToDate: { income: 6726, expenses: 1377.50, profit: 5348.50 }
+    invoices:
+      - invoice: INV-2026-0004
+        client: Beispielredaktion
+        visits: 3
+        serviceFrom: 2026-04-13
+        serviceTo: 2026-04-15
+        issued: 2026-04-16
+        payments:
+          - { source: credit-4, paid: 2026-04-20, vatDate: 2026-04-20, rate: 19, net: 1350, vat: 256.50 }
+  # May
+  - yearToDate: { income: 9294, expenses: 1591.70, profit: 7702.30 }
+    invoices:
+      - invoice: INV-2026-0005
+        client: Testmagazin
+        visits: 5
+        serviceFrom: 2026-05-11
+        serviceTo: 2026-05-15
+        issued: 2026-05-16
+        payments:
+          - { source: credit-5, paid: 2026-05-20, vatDate: 2026-05-20, rate: 7, net: 2400, vat: 168 }
+  # June
+  - yearToDate: { income: 10365, expenses: 1627.40, profit: 8737.60 }
+    invoices:
+      - invoice: INV-2026-0006
+        client: Beispielredaktion
+        visits: 2
+        serviceFrom: 2026-06-14
+        serviceTo: 2026-06-15
+        issued: 2026-06-16
+        payments:
+          - { source: credit-6, paid: 2026-06-20, vatDate: 2026-06-20, rate: 19, net: 900, vat: 171 }
+  # July
+  - yearToDate: { income: 12612, expenses: 2535, profit: 10077 }
+    invoices:
+      - invoice: INV-2026-0007
+        client: Testmagazin
+        visits: 4
+        serviceFrom: 2026-07-12
+        serviceTo: 2026-07-15
+        issued: 2026-07-16
+        payments:
+          - { source: credit-7, paid: 2026-07-20, vatDate: 2026-07-20, rate: 7, net: 2100, vat: 147 }
+  # August
+  - yearToDate: { income: 14486.25, expenses: 2677.80, profit: 11808.45 }
+    invoices:
+      - invoice: INV-2026-0008
+        client: Beispielredaktion
+        visits: 3
+        serviceFrom: 2026-08-13
+        serviceTo: 2026-08-15
+        issued: 2026-08-16
+        payments:
+          - { source: credit-8, paid: 2026-08-20, vatDate: 2026-08-20, rate: 19, net: 1575, vat: 299.25 }
+  # September
+  - yearToDate: { income: 14486.25, expenses: 2707.55, profit: 11778.70 }
+    invoices:
+      - invoice: INV-2026-0009
+        client: Testmagazin
+        visits: 5
+        serviceFrom: 2026-09-11
+        serviceTo: 2026-09-15
+        issued: 2026-09-16
+        payments:
+          - { source: credit-9, paid: 2026-10-13, vatDate: 2026-10-13, rate: 7, net: 2250, vat: 157.50 }
+  # October
+  - yearToDate: { income: 18500.25, expenses: 3161.95, profit: 15338.30 }
+    invoices:
+      - invoice: INV-2026-0010
+        client: Beispielredaktion
+        visits: 3
+        serviceFrom: 2026-10-13
+        serviceTo: 2026-10-15
+        issued: 2026-10-16
+        payments:
+          - { source: credit-10, paid: 2026-10-20, vatDate: 2026-10-20, rate: 19, net: 1350, vat: 256.50 }
+  # November
+  - yearToDate: { income: 21389.25, expenses: 3304.75, profit: 18084.50 }
+    invoices:
+      - invoice: INV-2026-0011
+        client: Testmagazin
+        visits: 6
+        serviceFrom: 2026-11-10
+        serviceTo: 2026-11-15
+        issued: 2026-11-16
+        payments:
+          - { source: credit-11, paid: 2026-11-20, vatDate: 2026-11-20, rate: 7, net: 2700, vat: 189 }
+  # December
+  - yearToDate: { income: 22728, expenses: 3364.75, profit: 19363.25 }
+    invoices:
+      - invoice: INV-2026-0012
+        client: Beispielredaktion
+        visits: 3
+        serviceFrom: 2026-12-13
+        serviceTo: 2026-12-15
+        issued: 2026-12-16
+        payments:
+          - { source: credit-12, paid: 2026-12-20, vatDate: 2026-12-20, rate: 19, net: 1125, vat: 213.75 }
+
+purchases:
+  - { source: camera-1, date: 2026-01-11, field: 132, deduction: 690, inputVat: 131.10 }
+  - { source: telephone-2, date: 2026-02-11, field: 280, deduction: 30, inputVat: 5.70 }
+  - { source: rail-3, date: 2026-03-11, field: 146, deduction: 100, inputVat: 7 }
+  - { source: lodging-4, date: 2026-04-11, field: 221, deduction: 200, inputVat: 14 }
+  - { source: conference-5, date: 2026-05-11, field: 281, deduction: 180, inputVat: 34.20 }
+  - { source: internet-6, date: 2026-06-11, field: 280, deduction: 30, inputVat: 5.70 }
+  - { source: liability-7, date: 2026-07-11, field: 223, deduction: 240, inputVat: 0 }
+  - { source: hosting-8, date: 2026-08-11, field: 228, deduction: 120, inputVat: 22.80 }
+  - { source: domain-9, date: 2026-09-11, field: 228, deduction: 25, inputVat: 4.75 }
+  - { source: courier-10, date: 2026-10-11, field: 227, deduction: 30, inputVat: 5.70 }
+  - { source: peripherals-11, date: 2026-11-11, field: 130, deduction: 120, inputVat: 22.80 }
+  - { source: bank-12, date: 2026-12-11, field: 183, deduction: 60, inputVat: 0 }
+
+taxPayments:
+  - { source: vat-q1, date: 2026-04-09, field: 186, amount: 199.70 }
+  - { source: vat-q2, date: 2026-07-09, field: 186, amount: 667.60 }
+  - { source: vat-q3, date: 2026-10-09, field: 186, amount: 418.70 }
+
+periods:
+  Q1: { fields: { 66: 143.80, 81: 1200, 86: 1650 }, sales: 343.50, net: 199.70 }
+  Q2: { fields: { 66: 53.90, 81: 2250, 86: 4200 }, sales: 721.50, net: 667.60 }
+  Q3: { fields: { 66: 27.55, 81: 1575, 86: 2100 }, sales: 446.25, net: 418.70 }
+  Q4: { fields: { 66: 28.50, 81: 2475, 86: 4950 }, sales: 816.75, net: 788.25 }
+
+annual:
+  fields: { 177: 7500, 275: 12900, 320: 253.75 }
+  totals: { sales: 2328, reverse: 0, input: 253.75, net: 2074.25 }
+  declared: 2074.25
+  balance: 0
+  usingPaymentsOnly: { declared: 1286, balance: 788.25 }
+
+income:
+  fields: { 112: 20400, 130: 120, 132: 690, 140: 2328, 146: 100, 183: 60, 185: 253.75, 186: 1286, 221: 200, 223: 240, 227: 30, 228: 145, 280: 60, 281: 180 }
+  totals: { income: 22728, expenses: 3364.75, profit: 19363.25 }

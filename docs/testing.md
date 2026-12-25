@@ -2,6 +2,21 @@
 
 The commands below run existing checks. The [release plan](development-backlog.md#release-plan) lists additional checks required before real use.
 
+## Test folders
+
+| Folder | What belongs here |
+| --- | --- |
+| [unit](../tests/unit/) | Focused checks of individual rules, components and in-memory workflows. |
+| [annual](../tests/annual/) | Financial and browser drivers, assertions, coverage and [year references](../tests/annual/years/). |
+| [annual/professions](../tests/annual/professions/) | Dated YAML calendars and their separate expected results. Edit these to change a fictional practice. |
+| [browser](../tests/browser/) | Standalone browser checks of screens and user journeys, with shared navigation helpers. |
+| [integration](../tests/integration/) | Checks requiring a disposable app, database, mail service or command-line environment. |
+| [fixtures](../tests/fixtures/) | Shared example records, imports and test helpers. |
+
+`npm test` discovers `*.test.ts` recursively under `tests/`. Standalone browser and integration scripts use separate commands. The [annual browser replay](#accounting-regression-coverage) stays next to the financial driver because they share one set of calendars. See the [planned edge cases and stress tests](tax-year-testing.md#planned-edge-cases-and-stress-tests) for later work.
+
+**Testordner.** Die Jahresabläufe und Sollwerte stehen in `tests/annual/professions/`, die Jahresvorgaben in `tests/annual/years/`. Mit `npm test` laufen die Fachtests und die finanziellen Jahrestests. Browser- und Integrationstests haben eigene Befehle.
+
 ## Checks without a database
 
 With Node.js 24 and npm, run the [unit tests](../README.md#run-the-unit-tests). The [CI workflow](../.github/workflows/checks.yml) also generates the Prisma client, checks TypeScript and builds the app. For those additional checks, use a fresh checkout after `npm ci`.
@@ -13,7 +28,7 @@ npm run typecheck
 npm run build
 ```
 
-The first command creates local configuration only if `.env` is missing. These checks do not start a MySQL server. The [registration test](../tests/registration.test.ts) in `npm test` exercises Better Auth handlers with in-memory storage and simulated mail, including pending links issued before confirmation became mandatory.
+The first command creates local configuration only if `.env` is missing. These checks do not start a MySQL server. The [registration test](../tests/unit/registration.test.ts) in `npm test` exercises Better Auth handlers with in-memory storage and simulated mail, including pending links issued before confirmation became mandatory.
 
 Run `npm run test:registration` on a host with Brave or set `PASSKEY_TEST_BROWSER` to a Chromium executable. It renders the English and German forms with first-account, open and closed registration policies and intercepts all requests. It needs no running app, database or mailbox.
 
@@ -27,7 +42,7 @@ ddev exec npm run test:integration
 ddev exec npm run test:mail-limits
 ```
 
-[Setup checks](../tests/setup-integration.ts) use a temporary project directory and a randomly named database. They compare the created tables with the tracked schema, check that there are no users, and verify refusal of repeat setup and remote targets. The mail limit suite uses a separate database and sends no email.
+[Setup checks](../tests/integration/setup-integration.ts) use a temporary project directory and a randomly named database. They compare the created tables with the tracked schema, check that there are no users, and verify refusal of repeat setup and remote targets. The mail limit suite uses a separate database and sends no email.
 
 The integration suite uses the running local app and its database. It covers authentication redirects, workspace access, localisation, ciphertext storage, workspace isolation, repeated initialization, conflicting saves and lost-key replacement. It removes its fictional fixtures. See [account authentication tests](authentication.md#implementation-and-verification) for passkey, password and email recovery checks.
 
@@ -35,51 +50,51 @@ The integration suite uses the running local app and its database. It covers aut
 
 Use isolated browser profiles and clean up disposable fixtures. Run browser commands on the host with the local site running. Check both languages, narrow screens, keyboard navigation, focus return, dark and light themes, decimal commas and long labels. Check that unsaved edits survive language changes.
 
-- `node --import tsx tests/encryption-gate-browser.ts` checks loading, retry and incomplete responses. A failed read must never trigger a second initialization.
-- `node --import tsx tests/timer-browser.ts` checks editable timer starts, autofill, reload prompts, manual and idle locking, and cross-tab behaviour. It intercepts vault requests. Use integration tests for persistence.
+- `node --import tsx tests/browser/encryption-gate-browser.ts` checks loading, retry and incomplete responses. A failed read must never trigger a second initialization.
+- `node --import tsx tests/browser/timer-browser.ts` checks editable timer starts, autofill, reload prompts, manual and idle locking, and cross-tab behaviour. It intercepts vault requests. Use integration tests for persistence.
 
 ## Bank and expense browser checks
 
-The CSV regressions in [bank.test.ts](../tests/bank.test.ts) map the [first statement](../tests/fixtures/overlap-first.csv) and [overlap](../tests/fixtures/overlap-next.csv) in both row orders. They check the saved references and counterparties as well as the total. The browser scenarios check direct VAT input through reopening, discard prompts with a queued PDF, equal-value paid and unpaid bills, and table layout and actions in both themes.
+The CSV regressions in [bank.test.ts](../tests/unit/bank.test.ts) map the [first statement](../tests/fixtures/overlap-first.csv) and [overlap](../tests/fixtures/overlap-next.csv) in both row orders. They check the saved references and counterparties as well as the total. The browser scenarios check direct VAT input through reopening, discard prompts with a queued PDF, equal-value paid and unpaid bills, and table layout and actions in both themes.
 
 Run the following from the repository root with the existing local DDEV site running. Browser tests use isolated Brave contexts, disposable fictional accounts and intercepted encrypted vault responses. The integration suites separately exercise local HTTP and database persistence with disposable fixtures.
 
 ```sh
-BANK_TEST_MATRIX=1 BANK_TEST_HISTORY=1 node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_STOCK=1 node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/bank-browser.ts
-BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_HISTORY=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_STOCK=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/browser/bank-browser.ts
 ```
 
-The [historical stock check](../tests/stock-browser.ts) uses a [fictional version 6 backup](../tests/fixtures/legacy-stock.json) created before the category was retired. It filters a mixed expense by its second line and checks that the original category stays visible without becoming available on another line.
+The [historical stock check](../tests/browser/stock-browser.ts) uses a [fictional version 6 backup](../tests/fixtures/legacy-stock.json) created before the category was retired. It filters a mixed expense by its second line and checks that the original category stays visible without becoming available on another line.
 
-The [dated settings browser check](../tests/settings-history-browser.ts) saves address and VAT changes, checks date boundaries and manual overrides, and compares issued invoices, ledger and time records after an encrypted round trip. Run `BANK_TEST_PROJECTS=1 node --import tsx tests/bank-browser.ts` to check the client filter, project defaults and sidebar shortcuts.
+The [dated settings browser check](../tests/browser/settings-history-browser.ts) saves address and VAT changes, checks date boundaries and manual overrides, and compares issued invoices, ledger and time records after an encrypted round trip. Run `BANK_TEST_PROJECTS=1 node --import tsx tests/browser/bank-browser.ts` to check the client filter, project defaults and sidebar shortcuts.
 
-The [categorisation scenarios](../tests/bank-categorisation-browser.ts) use a [fictional workspace](../tests/fixtures/bank-categorisation.ts). They exercise desktop keyboard controls, mobile touch, the Wolkenpost split, an instalment with two bank links, the converted invoice payment, failed saves, filters, partial balances and stale Undo. Set `BANK_TEST_SHORTCUTS=1` to run just these scenarios. The broader suite also covers category browsing, Escape and focus, statement imports, tax review and backup restoration. The [accounting](../tests/accounting.test.ts) and [sterling](../tests/sterling.test.ts) tests compare posting totals before and after changes.
+The [categorisation scenarios](../tests/browser/bank-categorisation-browser.ts) use a [fictional workspace](../tests/fixtures/bank-categorisation.ts). They exercise desktop keyboard controls, mobile touch, the Wolkenpost split, an instalment with two bank links, the converted invoice payment, failed saves, filters, partial balances and stale Undo. Set `BANK_TEST_SHORTCUTS=1` to run just these scenarios. The broader suite also covers category browsing, Escape and focus, statement imports, tax review and backup restoration. The [accounting](../tests/unit/accounting.test.ts) and [sterling](../tests/unit/sterling.test.ts) tests compare posting totals before and after changes.
 
 ## Split payment regression
 
-The [split walkthrough](../tests/split-browser.ts) uses a fictional €95.20 debit, a €71.40 hosting payment with a receipt and €23.80 open. It opens the split from Bank and Taxes, checks the tax preview, replaces the personal share with another bill and exercises multiple expenses, cancellation, stale edits, Enter, Ctrl+Enter, ⌘+Enter and Undo. The browser checks the decrypted fixture after each save. The [ledger tests](../tests/accounting.test.ts) independently reject excessive amounts, verify the specific pending reasons and check line 107 and profit.
+The [split walkthrough](../tests/browser/split-browser.ts) uses a fictional €95.20 debit, a €71.40 hosting payment with a receipt and €23.80 open. It opens the split from Bank and Taxes, checks the tax preview, replaces the personal share with another bill and exercises multiple expenses, cancellation, stale edits, Enter, Ctrl+Enter, ⌘+Enter and Undo. The browser checks the decrypted fixture after each save. The [ledger tests](../tests/unit/accounting.test.ts) independently reject excessive amounts, verify the specific pending reasons and check line 107 and profit.
 
 Use `BANK_TEST_SPLITS=1` with the full matrix to capture the split drawers in `docs/local/split-review`. The desktop viewport is 1605 × 899 and the touch viewport is 360 × 800. Overflow measurements depend on the fixture, language, fonts and viewport.
 
 ## Reviewing the drawer and workspace
 
-The [motion checks](../tests/drawer-browser.ts) verify that the slide and backdrop fade both finish while the native dialog is open. They cover the close button, Cancel, Escape, desktop backdrop clicks, keeping or discarding edits, a failed save and a successful retry. Each viewport runs in both themes with normal and reduced motion.
+The [motion checks](../tests/browser/drawer-browser.ts) verify that the slide and backdrop fade both finish while the native dialog is open. They cover the close button, Cancel, Escape, desktop backdrop clicks, keeping or discarding edits, a failed save and a successful retry. Each viewport runs in both themes with normal and reduced motion.
 
-The [layout checks](../tests/ux-browser.ts) capture a fictional paid paper purchase with an encrypted attachment, a possible bill match, the Bank menu, the expense list and the remaining workspace pages. They exercise final-field focus, background scroll lock, hidden validation, dirty drafts and backup history. The tests compare the decrypted fixture with its initial state after the walkthrough.
+The [layout checks](../tests/browser/ux-browser.ts) capture a fictional paid paper purchase with an encrypted attachment, a possible bill match, the Bank menu, the expense list and the remaining workspace pages. They exercise final-field focus, background scroll lock, hidden validation, dirty drafts and backup history. The tests compare the decrypted fixture with its initial state after the walkthrough.
 
 The last command writes PNGs and CSS pixel measurements to the ignored `docs/local/ux-review/after-*` directories. Use 1440 × 899 and 360 × 800 for comparisons. The 720 × 450 checks exercise the layout space available at 200% zoom on a 1440 × 900 screen. Keep local screenshots out of version control.
 
 ## Accounting regression coverage
 
-**Current checks.** The [2026 reference books](../tests/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/accounting.test.ts), [receivables](../tests/receivables.test.ts), [invoice adjustments](../tests/invoice-adjustments.test.ts) and [currency conversion](../tests/sterling.test.ts) cover individual workflows.
+**Current checks.** The [2026 reference books](../tests/unit/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/unit/accounting.test.ts), [receivables](../tests/unit/receivables.test.ts), [invoice adjustments](../tests/unit/invoice-adjustments.test.ts) and [currency conversion](../tests/unit/sterling.test.ts) cover individual workflows.
 
-**Annual simulations.** Both drivers load the [architect, consulting engineer and web developer](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
+**Annual simulations.** Both drivers load [seven fictional practices](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
 
 | Command | Purpose |
 | --- | --- |
@@ -90,11 +105,12 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 | `npm run test:annual:browser` | Run every calendar in both languages headlessly, including PDF generation and invoice approval. |
 | `npm run test:annual:show -- --locale=en` | Watch all practices with slower clicks and a Berlin timeline. Use `--locale=de` for German or omit the locale to watch both languages. |
 | `npm run test:annual:show -- --year=2026 --profile=consulting-engineer --locale=de` | Watch the engineer’s 2026 simulation in German. |
+| `npm run test:annual:show -- --profile=translator --locale=en` | Compare the translator’s German, Austrian and UK invoices. |
 | `npm run test:annual:show -- --profile=web-developer --locale=en` | Watch the web developer enter fees in GBP against net EUR credits. |
 
 The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
 
-The [browser steps](../tests/annual-browser.ts) operate the real invoice review, conversion fee and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
+The [browser steps](../tests/annual/annual-browser.ts) operate the real invoice review, conversion fee and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
 
 When extending coverage, record the fictional inputs, independent expected results and actual postings by date. Verify the applicable tax year separately.
 
@@ -116,7 +132,7 @@ The separate [infrastructure recovery drill](backups.md#infrastructure-recovery-
 
 Run the following checks on the host against the local DDEV site.
 
-- `BANK_TEST_MATRIX=1 BANK_TEST_CORE=1 node --import tsx tests/bank-browser.ts` checks account name collisions and duplicate previews, unique and competing two-bill suggestions, partial and grouped receipts, selective unlink and Undo, invoice review from Taxes, and Back and Forward navigation. It tests correction dismissal and issuance, paid cancellation on desktop, replacement drafts on mobile, downloaded PDF text (requires Poppler’s `pdftotext`) and encrypted restore.
-- `BANK_TEST_MATRIX=1 BANK_TEST_SHORTCUTS=1 BANK_TEST_LAYOUT=1 node --import tsx tests/bank-browser.ts` measures the first complete mobile transaction in both languages and themes at normal and enlarged text sizes.
+- `BANK_TEST_MATRIX=1 BANK_TEST_CORE=1 node --import tsx tests/browser/bank-browser.ts` checks account name collisions and duplicate previews, unique and competing two-bill suggestions, partial and grouped receipts, selective unlink and Undo, invoice review from Taxes, and Back and Forward navigation. It tests correction dismissal and issuance, paid cancellation on desktop, replacement drafts on mobile, downloaded PDF text (requires Poppler’s `pdftotext`) and encrypted restore.
+- `BANK_TEST_MATRIX=1 BANK_TEST_SHORTCUTS=1 BANK_TEST_LAYOUT=1 node --import tsx tests/browser/bank-browser.ts` measures the first complete mobile transaction in both languages and themes at normal and enlarged text sizes.
 
 Unit tests cover account upgrades, partial and grouped receipts, tax rounding, selective unlinking, stale changes, replacement drafts and encrypted backup round trips with receipts. The invoice tests check PDF generation and preservation of original content. They do not establish format compliance.

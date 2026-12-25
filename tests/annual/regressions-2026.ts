@@ -20,7 +20,7 @@ import { checkPurchases, checkSettled, compareFields, compareSources, yearChecks
 export function register2026(item: AnnualCase, expenseTest: ExpenseTest) {
   if (item.expected.year !== 2026) return;
   const { profile } = item.expected;
-  const yaml = readFileSync(new URL("./" + profile + "-2026.yaml", import.meta.url), "utf8");
+  const yaml = readFileSync(new URL("./professions/" + profile + "-2026.yaml", import.meta.url), "utf8");
   function editedCalendar(edit: (input: ScenarioInput) => void) {
     const input = parse(yaml);
     edit(input);
@@ -30,10 +30,79 @@ export function register2026(item: AnnualCase, expenseTest: ExpenseTest) {
     case "architect": return architectChecks(item, editedCalendar, expenseTest);
     case "consulting-engineer": return engineerChecks(item, editedCalendar);
     case "web-developer": return developerChecks(item, editedCalendar);
+    case "translator": return translatorChecks(editedCalendar);
+    case "journalist": return journalistChecks(item, editedCalendar);
+    case "artist": return artistChecks(item, editedCalendar);
+    case "interpreter": return interpreterChecks(editedCalendar);
   }
 }
 
 type Edit = (edit: (input: ScenarioInput) => void) => AnnualCase["scenario"];
+
+function translatorChecks(editedCalendar: Edit) {
+  test("the translator needs both VAT IDs and distinct treatment for Austrian and UK clients", () => {
+    assert.throws(() => editedCalendar(({ business }) => {
+      delete business.vatId;
+    }), /both VAT IDs/);
+    assert.throws(() => editedCalendar(({ clients }) => {
+      delete clients.find((client) => client.countryCode === "AT")!.vatId;
+    }), /both VAT IDs/);
+    for (const reason of ["REVERSE_CHARGE_EU", "OUTSIDE_GERMANY"]) {
+      assert.throws(() => editedCalendar(({ activities }) => {
+        const draft = activities.filter((a) => a.action === "draft-invoice").find((a) => a.vatReason === reason)!;
+        draft.vatReason = reason === "REVERSE_CHARGE_EU" ? "OUTSIDE_GERMANY" : "REVERSE_CHARGE_EU";
+      }), /correct VAT treatment/);
+    }
+  });
+}
+
+function journalistChecks(journalist: AnnualCase, editedCalendar: Edit) {
+  test("claiming the entire June internet bill changes the journalist's input VAT and profit", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const calendar = editedCalendar(({ activities }) => {
+      const purchases = activities.filter((a) => a.action === "purchase");
+      purchases.find((a) => a.reference === "internet-6")!.businessPercent = 100;
+    });
+    const { data } = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
+    const report = taxOverview(finance(data), "Q2", calendar.year);
+    assert.equal(report.period?.totals?.input, journalist.expected.periods.Q2.fields[66] + 570);
+    assert.equal(report.income.totals?.profit, journalist.expected.income.totals.profit - 3570);
+    const checks = yearChecks(journalist);
+    checks.checkPeriod(data, "Q1");
+    assert.throws(() => checks.checkPeriod(data, "Q2"), /Q2 UStVA Kz 66 .*difference 570 cents/);
+  });
+}
+
+function artistChecks(artist: AnnualCase, editedCalendar: Edit) {
+  test("a shorter useful life changes the artist's July depreciation without changing VAT", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const calendar = editedCalendar(({ activities }) => {
+      const purchases = activities.filter((a) => a.action === "purchase");
+      const asset = purchases.find((a) => a.reference === "equipment-7")!.asset!;
+      asset.years = 3;
+      asset.basis = "Fictional three-year service life";
+    });
+    const { data } = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
+    const report = taxOverview(finance(data), "Q4", calendar.year);
+    assert.deepEqual(report.annual?.totals, artist.expected.annual!.totals);
+    assert.equal(report.income.totals?.profit, artist.expected.income.totals.profit - 30000);
+    const checks = yearChecks(artist);
+    checks.checkPeriod(data, "Q3");
+    assert.equal(checks.checkPeriod(data, "Q4")?.net, -11400);
+    assert.throws(() => checks.checkYear(data), /EÜR Kz 130 .*difference 30000 cents/);
+  });
+}
+
+function interpreterChecks(editedCalendar: Edit) {
+  test("the domestic interpreter calendar rejects output VAT and VAT dates", () => {
+    assert.throws(() => editedCalendar(({ activities }) => {
+      activities.find((a) => a.action === "draft-invoice")!.vatPercent = 19;
+    }), /correct VAT treatment/);
+    assert.throws(() => editedCalendar(({ activities }) => {
+      activities.find((a) => a.action === "confirm-sale")!.vatDate = "2026-01-20";
+    }), /whether a VAT date applies/);
+  });
+}
 
 function developerChecks(developer: AnnualCase, editedCalendar: Edit) {
   test("the web developer uses one net EUR credit per UK invoice with a separately entered GBP charge", () => {
@@ -75,7 +144,7 @@ function developerChecks(developer: AnnualCase, editedCalendar: Edit) {
     assert.equal(report.income.totals?.profit, income.totals.profit);
     assert.equal(report.income.totals?.expenses, income.totals.expenses + 1);
     assert.equal(report.income.totals?.income, income.totals.income + 1);
-    assert.deepEqual(report.annual?.totals, annual.totals);
+    assert.deepEqual(report.annual?.totals, annual!.totals);
     assert.throws(() => yearChecks(developer).checkYear(data), /EÜR Kz 103 .*difference 1 cents/);
   });
 
@@ -124,7 +193,7 @@ function engineerChecks(engineer: AnnualCase, editedCalendar: Edit) {
     });
     const { data } = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
     const report = taxOverview(finance(data), "07", calendar.year);
-    assert.deepEqual(report.annual?.totals, engineer.expected.annual.totals);
+    assert.deepEqual(report.annual?.totals, engineer.expected.annual!.totals);
     assert.deepEqual(report.income.totals, engineer.expected.income.totals);
     const checks = yearChecks(engineer);
     checks.checkPeriod(data, "05");
@@ -166,7 +235,7 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit, expenseTes
       activities.splice(activities.findIndex((a) => a.action === "issue-invoice"), 1);
     }), /Missing earlier issue-invoice/);
     assert.throws(() => editedCalendar(({ business }) => { business.hourlyRate = 100.001; }), /decimal places/);
-    const results = parse(readFileSync(new URL("./architect-2026-expected.yaml", import.meta.url), "utf8"));
+    const results = parse(readFileSync(new URL("./professions/architect-2026-expected.yaml", import.meta.url), "utf8"));
     delete results.periods.Q3;
     assert.throws(() => validatePair("architect-2026.yaml", scenario, parseResults(stringify(results)), architect.reference), /Q3/);
   });
@@ -330,7 +399,7 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit, expenseTes
     const report = taxOverview(finance(pending), "Q4", year);
     assert.ok(report.incomplete);
     assert.deepEqual(report.pending.map((p) => p.reasons), [[missingReceipt.reason]]);
-    assert.equal(annualBalance(report, String(scenario.annualReview.declaredAdvances / 100)).balance, null);
+    assert.equal(annualBalance(report, String(scenario.annualReview!.declaredAdvances / 100)).balance, null);
     compareFields(label + " missing receipt Q4", report.period!.fields, missingReceipt.q4);
     compareFields(label + " missing receipt annual", report.annual!.fields, missingReceipt.annual);
     compareFields(label + " missing receipt EÜR", report.income.fields, missingReceipt.income);
