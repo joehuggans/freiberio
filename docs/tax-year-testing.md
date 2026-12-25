@@ -1,20 +1,20 @@
 # Full-year tax regression tests
 
-Eleven fictional practices cover `DE-2026.2`. Each has a dated calendar and a separate journal of expected amounts. Independent review of the arithmetic and professional review of the assumptions remain open. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
+Eleven fictional practices cover `DE-2026.2`. Each has one reusable calendar and a separate journal of expected amounts. [Year files](#reuse-across-years) supply the inputs and independently reviewed differences for each release. Independent review of the arithmetic and professional review of the assumptions remain open. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
 
-| 2026 practice | Inputs | Expected results | VAT periods |
+| Practice template | Inputs | Expected results | VAT periods |
 | --- | --- | --- | --- |
-| [Architect](#worked-example-for-2026) | [Calendar](../tests/annual/professions/architect-2026.yaml) | [Journal](../tests/annual/professions/architect-2026-expected.yaml) | Four quarters |
-| [Consulting engineer](#consulting-engineer-in-2026) | [Calendar](../tests/annual/professions/consulting-engineer-2026.yaml) | [Journal](../tests/annual/professions/consulting-engineer-2026-expected.yaml) | Twelve months |
-| [Web developer](#web-developer-in-2026) | [Calendar](../tests/annual/professions/web-developer-2026.yaml) | [Journal](../tests/annual/professions/web-developer-2026-expected.yaml) | Four quarters |
-| [Translator](#translator-in-2026) | [Calendar](../tests/annual/professions/translator-2026.yaml) | [Journal](../tests/annual/professions/translator-2026-expected.yaml) | Four quarters |
-| [Journalist](#journalist-in-2026) | [Calendar](../tests/annual/professions/journalist-2026.yaml) | [Journal](../tests/annual/professions/journalist-2026-expected.yaml) | Four quarters |
-| [Independent artist](#artist-in-2026) | [Calendar](../tests/annual/professions/artist-2026.yaml) | [Journal](../tests/annual/professions/artist-2026-expected.yaml) | Four quarters |
-| [Interpreter](#interpreter-in-2026) | [Calendar](../tests/annual/professions/interpreter-2026.yaml) | [Journal](../tests/annual/professions/interpreter-2026-expected.yaml) | No VAT worksheets |
-| [Lawyer](#lawyer-in-2026) | [Calendar](../tests/annual/professions/lawyer-2026.yaml) | [Journal](../tests/annual/professions/lawyer-2026-expected.yaml) | Four quarters |
-| [Patent attorney](#patent-attorney-in-2026) | [Calendar](../tests/annual/professions/patent-attorney-2026.yaml) | [Journal](../tests/annual/professions/patent-attorney-2026-expected.yaml) | Four quarters |
-| [Tax adviser](#tax-adviser-in-2026) | [Calendar](../tests/annual/professions/tax-adviser-2026.yaml) | [Journal](../tests/annual/professions/tax-adviser-2026-expected.yaml) | Four quarters |
-| [Physician · expert reports](#physician-in-2026) | [Calendar](../tests/annual/professions/physician-2026.yaml) | [Journal](../tests/annual/professions/physician-2026-expected.yaml) | Four quarters |
+| [Architect](#worked-example-for-2026) | [Calendar](../tests/annual/professions/architect.yaml) | [Journal](../tests/annual/professions/architect-expected.yaml) | Four quarters |
+| [Consulting engineer](#consulting-engineer-in-2026) | [Calendar](../tests/annual/professions/consulting-engineer.yaml) | [Journal](../tests/annual/professions/consulting-engineer-expected.yaml) | Twelve months |
+| [Web developer](#web-developer-in-2026) | [Calendar](../tests/annual/professions/web-developer.yaml) | [Journal](../tests/annual/professions/web-developer-expected.yaml) | Four quarters |
+| [Translator](#translator-in-2026) | [Calendar](../tests/annual/professions/translator.yaml) | [Journal](../tests/annual/professions/translator-expected.yaml) | Four quarters |
+| [Journalist](#journalist-in-2026) | [Calendar](../tests/annual/professions/journalist.yaml) | [Journal](../tests/annual/professions/journalist-expected.yaml) | Four quarters |
+| [Independent artist](#artist-in-2026) | [Calendar](../tests/annual/professions/artist.yaml) | [Journal](../tests/annual/professions/artist-expected.yaml) | Four quarters |
+| [Interpreter](#interpreter-in-2026) | [Calendar](../tests/annual/professions/interpreter.yaml) | [Journal](../tests/annual/professions/interpreter-expected.yaml) | No VAT worksheets |
+| [Lawyer](#lawyer-in-2026) | [Calendar](../tests/annual/professions/lawyer.yaml) | [Journal](../tests/annual/professions/lawyer-expected.yaml) | Four quarters |
+| [Patent attorney](#patent-attorney-in-2026) | [Calendar](../tests/annual/professions/patent-attorney.yaml) | [Journal](../tests/annual/professions/patent-attorney-expected.yaml) | Four quarters |
+| [Tax adviser](#tax-adviser-in-2026) | [Calendar](../tests/annual/professions/tax-adviser.yaml) | [Journal](../tests/annual/professions/tax-adviser-expected.yaml) | Four quarters |
+| [Physician · expert reports](#physician-in-2026) | [Calendar](../tests/annual/professions/physician.yaml) | [Journal](../tests/annual/professions/physician-expected.yaml) | Four quarters |
 
 **Jahrestests 2026.** Die Tests begleiten elf fiktive Berufsfälle von Dezember 2025 bis Januar 2027. Sie prüfen die Anlage EÜR und, soweit vorgesehen, die monatlichen oder vierteljährlichen Umsatzsteuer-Voranmeldungen und die Umsatzsteuer-Jahreserklärung. Mit `npm run test:annual:show -- --profile=consulting-engineer --locale=de` lassen sich die Rechnungsfreigabe und die Steuerübersicht im Browser verfolgen. Die übrigen Vorgänge laufen im Hintergrund. Die unabhängige fachliche Prüfung der Annahmen steht noch aus. Für 2027 gibt es weiterhin keine Steuerberechnung.
 
@@ -24,7 +24,7 @@ The [financial tests](../tests/annual/annual.test.ts) use a controlled clock. Th
 
 | When | Coverage |
 | --- | --- |
-| Local development | `npm test` includes every practice for every enabled year. Run `npm run test:annual` in isolation or `npm run test:annual:watch` to rerun on source and test edits. |
+| Local development | `npm test` includes every practice for every enabled year. Run `npm run test:annual` for the profession suite, `npm run test:annual:edge` for [edge cases](#annual-edge-cases) or `npm run test:annual:watch` to rerun on source and test edits. |
 | Every branch push and pull request | [CI](../.github/workflows/checks.yml) runs the financial suite and the [browser replay](testing.md#accounting-regression-coverage) in English and German. The same workflow covers version tags, releases and manual runs. |
 | Before release, still planned | Require a passing result on the exact commit before merge. Run longer full-app journeys with local email, disposable database and encrypted storage. Add recovery, concurrency, accessibility and performance checks. |
 
@@ -45,29 +45,29 @@ The denominator comes from the [selectable categories](../src/lib/expense-catego
 
 Successful full financial runs, including `npm test`, write `coverage/annual-expenses.en.md` and `coverage/annual-expenses.de.md`. These local files are ignored by Git. The Checks workflow includes both languages in the job summary. A subset run prints its own results and leaves the full reports in place. If a contributing test fails or is skipped, any existing files still describe the last successful full run.
 
-Base years contribute their confirmed ledger items after the financial and restore checks. For additional bills expected to stay unresolved, use `reviewPurchases` in the calendar and `reviews` in the journal. Match each reference to an expected category and rejection reason. The [separate financial replay](../tests/annual/replay.ts) imports those extra debits, attaches receipts, saves them for review, restores the books and attempts confirmation. It checks every reason, unchanged tax fields and sources, and the withheld annual balance. For an additional [variant](../tests/annual/regressions-2026.ts), use `expenseTest` and return the verified expenses or the category of the expected restriction after asserting the outcome. A calendar entry alone earns no coverage. The browser replays and ordinary unit tests do not add to these figures.
+Base years contribute their confirmed ledger items after the financial and restore checks. For additional bills expected to stay unresolved, use `reviewPurchases` in the calendar and `reviews` in the journal. Match each reference to an expected category and rejection reason. The [separate financial replay](../tests/annual/replay.ts) imports those extra debits, attaches receipts, saves them for review, restores the books and attempts confirmation. It checks every reason, unchanged tax fields and sources, and the withheld annual balance. For an additional [variant](../tests/annual/regressions.ts), use `expenseTest` and return the verified expenses or the category of the expected restriction after asserting the outcome. A calendar entry alone earns no coverage. The browser replays and ordinary unit tests do not add to these figures.
 
 **Ausgabenkategorien prüfen.** Mit `npm run test:annual:coverage -- --locale=de` erhältst du den Bericht auf Deutsch. ✓ steht für geprüfte Buchungen, R für eine erwartete Einschränkung oder einen Prüfbedarf. Beide Ergebnisse können bei derselben Kategorie auftreten. Die Jahresübersicht zählt jede Kategorie nur einmal und zeigt die Lücken nach Gruppen. Mit `--year=2026 --profile=architect` kannst du den Bericht auf das Architekturbüro eingrenzen.
 
 ## Adding a practice
 
-1. For each enabled year, place `<profile>-<year>.yaml` and `<profile>-<year>-expected.yaml` together in [tests/annual/professions](../tests/annual/professions/). The [loader](../tests/annual/suite.ts) discovers pairs automatically. Add the profile to `requiredProfiles` to guard against deletion of all its files. Both files need the same `profile` and `year`. Supply the English and German display titles in the calendar and the reviewed rule revision in the journal. The architect's `variants` are optional for other profiles.
+1. Place `<profile>.yaml` and `<profile>-expected.yaml` together in [tests/annual/professions](../tests/annual/professions/). Use the same `profile` in both files and give the calendar English and German display titles. The [loader](../tests/annual/suite.ts) finds the pair for every enabled year. Add the profile to `requiredProfiles` to guard against deletion of both files. Use the [relative dates and field names](#reuse-across-years) below. The architect's `variants` are optional for other profiles.
 2. Enter each client's project and record work, draft and issue events in order. Finish one project's invoice before starting another. Repeat for as many invoices as needed. For a late payment, use the number of the previously issued invoice. Split receipts have distinct bank references. Keep one `close-month` per month, include `restore-backup` in June and December and finish with `review-year` in the following January.
-3. Group the journal's `months` by issue month. Each month has a cumulative EÜR `yearToDate` and an `invoices` list. Under each invoice record all its `payments`, even those received later. Enter each payment's net amount, VAT, bank date (`paid`) and independently chosen `vatDate`. The default rate comes from the year's test reference. In 2026 use `rate: 7` for a reduced-rate sale. For an invoice without German VAT specify `vatReason` on the expected invoice and `rate: 0` on each payment. Supply `periods` for Q1 through Q4 or quoted month identifiers `"01"` through `"12"`, plus annual VAT and EÜR fields and totals.
+3. Group the journal's `months` by issue month. Each month has a cumulative EÜR `yearToDate` and an `invoices` list. Under each invoice record all its `payments`, even those received later. Enter each payment's net amount, VAT, bank date (`paid`) and independently chosen `vatDate`. The default rate comes from the year's test reference. Use `rate: reduced` for a reduced-rate sale. For an invoice without German VAT specify `vatReason` on the expected invoice and `rate: 0` on each payment. Supply `periods` for Q1 through Q4 or quoted month identifiers `"01"` through `"12"`, plus annual VAT and EÜR fields and totals.
 4. Run `npm run test:annual` and `npm run test:annual:browser`. The latter runs every pair in both languages by default. To watch one practice, use `npm run test:annual:show -- --profile=consulting-engineer --locale=en`.
 
 For a mixed client list, set `vatReason` on each applicable `draft-invoice`. The [translator](#translator-in-2026) supplies both `business.vatId` and the Austrian client's `vatId`. For one treatment across the practice, set `business.invoiceVatReason` as in the [GBP case](#web-developer-in-2026). The [domestic interpreter](#interpreter-in-2026) uses `small_business`, yearly settings, `SMALL_BUSINESS`, `annualReview: null` and `vatDate: null`. The journal records `periods: {}` and `annual: null` to distinguish an unavailable worksheet from a zero balance.
 
 The drivers support EUR and a specific GBP settlement. Each client has one project. One plain EUR credit can cover several invoices. Each invoice in the baseline must be settled by year end. The calendar can vary the number of clients, invoices, instalments, accounts and transfers. Split receipts are available for EUR invoices. The GBP case requires one full settlement, conversion on receipt and a known GBP fee. Other foreign settlements and tax status changes need further handlers and checks.
 
-**Weitere Fälle anlegen.** Lege unter `tests/annual/professions` für jedes freigeschaltete Steuerjahr je eine Datei für den Ablauf und die Sollwerte ab. Beide Testläufe erkennen die Dateipaare automatisch. Die Rechnungen stehen im Ausstellungsmonat, ihre Zahlungen jeweils mit eigenem Belegverweis, Zahlungsdatum und Umsatzsteuerdatum unter `payments`. Verwende für monatliche Voranmeldungen die Schlüssel `"01"` bis `"12"`.
+**Weitere Fälle anlegen.** Lege unter `tests/annual/professions` ein Dateipaar für den Ablauf und die Sollwerte an. Dasselbe Paar gilt für alle freigeschalteten Steuerjahre. Beide Testläufe erkennen die Dateipaare automatisch. Die Rechnungen stehen im Ausstellungsmonat, ihre Zahlungen jeweils mit eigenem Belegverweis, Zahlungsdatum und Umsatzsteuerdatum unter `payments`. Verwende für monatliche Voranmeldungen die Schlüssel `"01"` bis `"12"`.
 
 ## Editing the architect year
 
-Open [architect-2026.yaml](../tests/annual/professions/architect-2026.yaml) and find the month you want to change. Choose an action and supply its details in YAML. For example, this software purchase in `variants.mixed` uses the same handler as the architect's project materials.
+Open [architect.yaml](../tests/annual/professions/architect.yaml) and find the month you want to change. Choose an action and supply its details in YAML. For example, this software purchase in `variants.mixed` uses the same handler as the architect's project materials.
 
 ```yaml
-- at: 2026-01-11 07:10
+- at: Y-01-11 07:10
   action: purchase
   category: software
   reference: app
@@ -92,13 +92,13 @@ Keep actions in time order in UTC. The visible replay shows Berlin time. Use a u
 
 Add as many purchases and tax payments as needed before the import. After import, use one `confirm-expenses` for the month's purchases and one `classify-taxes` if there were tax payments. Purchases include an encrypted receipt by default. With `receipt: false`, a purchase that needs evidence stays in review. Supply `asset` details for equipment that requires them. For `homeRent`, use `vatTreatment: exempt` and supply `rentPeriod` and `rentDueDate` when needed. The usual expense confirmation rules apply.
 
-Run `ddev npm run test:annual` or `npm run test:annual`. Check differences against the fictional records and the [worked example](#worked-example-for-2026). The [expected results](../tests/annual/professions/architect-2026-expected.yaml) have their own journal. Match each `source` to its bank reference and independently calculate the EÜR `field`, deduction and input VAT for `purchases`, the field and amount for `taxPayments`, and the affected totals. Never copy the app's output into the expectations.
+Run `ddev npm run test:annual` or `npm run test:annual`. Check differences against the fictional records and the [worked example](#worked-example-for-2026). The [expected results](../tests/annual/professions/architect-expected.yaml) have their own journal. Match each `source` to its bank reference and independently calculate the EÜR `field`, deduction and input VAT for `purchases`, the field and amount for `taxPayments`, and the affected totals. Never copy the app's output into the expectations.
 
 The additional financial run under `variants.mixed` adds software, a book, insurance, a laptop and a personal tax payment to the same calendar. The separate `mixed` expectations add €1,110 in deductions and €200.90 in input VAT. Annual VAT falls to €3,561.10 and profit to €19,857.10. The personal payment leaves profit unchanged. A separate billing check uses `januaryLines` to verify each visit when January's invoice has two lines.
 
 Both drivers use the same [action handlers](../tests/annual/run-scenario.ts). The browser receives the validated calendar, while Playwright checks the visible results separately. When controls change, update the [browser steps](../tests/annual/annual-browser.ts) or [component setup](../tests/annual/browser-page.tsx). Keep selectors and translated interface text out of the calendar.
 
-**Jahresablauf bearbeiten.** In [architect-2026.yaml](../tests/annual/professions/architect-2026.yaml) stehen die Tätigkeiten nach Monaten geordnet. Zeiten sind in UTC angegeben, Beträge in Euro mit Dezimalpunkt. Für Einkäufe wählst du bei `purchase` die Kategorie unter `category`. Trage in `net` den Nettobetrag und in `vat` den Umsatzsteuerbetrag in Euro ein. Bei `receipt: false` fehlt der Beleg. Einkäufe mit Belegpflicht bleiben dann offen. Unter `variants.mixed` findest du weitere Beispiele für den separaten Finanztest. Mit `groupBy: entry` rechnest du Einsätze einzeln ab. Bei `pay-tax` benötigt nur `type: vat` einen Monat oder ein Quartal. Verwende bei `transfer` für private Einlagen oder Entnahmen das Gegenkonto `private`. Prüfe die getrennten [Sollwerte](../tests/annual/professions/architect-2026-expected.yaml) anhand der Belege und der unabhängigen Berechnung.
+**Jahresablauf bearbeiten.** In [architect.yaml](../tests/annual/professions/architect.yaml) stehen die Tätigkeiten nach Monaten geordnet. Zeiten sind in UTC angegeben, Beträge in Euro mit Dezimalpunkt. Für Einkäufe wählst du bei `purchase` die Kategorie unter `category`. Trage in `net` den Nettobetrag und in `vat` den Umsatzsteuerbetrag in Euro ein. Bei `receipt: false` fehlt der Beleg. Einkäufe mit Belegpflicht bleiben dann offen. Unter `variants.mixed` findest du weitere Beispiele für den separaten Finanztest. Mit `groupBy: entry` rechnest du Einsätze einzeln ab. Bei `pay-tax` benötigt nur `type: vat` einen Monat oder ein Quartal. Verwende bei `transfer` für private Einlagen oder Entnahmen das Gegenkonto `private`. Prüfe die getrennten [Sollwerte](../tests/annual/professions/architect-expected.yaml) anhand der Belege und der unabhängigen Berechnung.
 
 ## How the replay works
 
@@ -166,16 +166,16 @@ The first client pays 12 × 30 hours × €150 = €54,000 net for completed wor
 
 **Fictional assumptions, pending review.** A German practice using EÜR and regular VAT provides completed web development services to three UK business customers. Assume the services fall under [§ 3a(2) UStG](https://www.gesetze-im-internet.de/ustg_1980/__3a.html) and the recipients use them at their UK establishments. Each invoice uses the explicit `OUTSIDE_GERMANY` reason. Neither billing currency nor country alone determines that choice. This case assumes no German VAT on the services or the bank's separately documented conversion fees. There are no other purchases or tax payments.
 
-The [calendar](../tests/annual/professions/web-developer-2026.yaml) bills 395 hours at £80, totalling £31,600 across 12 GBP invoices. One EUR statement account receives a single net credit for each invoice. The bank deducts the charge in pounds before exchanging the remainder. Payment, conversion and credit occur on the same day. The test only imports the EUR amount and enters the fee separately in the [conversion form](../src/components/payment-conversion.tsx). The fee expense needs separate confirmation that its statement was retained. It consumes no additional bank debit.
+The [calendar](../tests/annual/professions/web-developer.yaml) bills 395 hours at £80, totalling £31,600 across 12 GBP invoices. One EUR statement account receives a single net credit for each invoice. The bank deducts the charge in pounds before exchanging the remainder. Payment, conversion and credit occur on the same day. The test only imports the EUR amount and enters the fee separately in the [conversion form](../src/components/payment-conversion.tsx). The fee expense needs separate confirmation that its statement was retained. It consumes no additional bank debit.
 
 | January action | What the test records |
 | --- | --- |
 | `receive-payment` | `amount: 2778.20` is the net EUR bank credit for a £2,400 invoice. |
 | `match-payment` | `feeGbp: 5.00` leaves £2,395 to convert. The implied bank rate is €2,778.20 ÷ £2,395 = €1.16 per pound. |
-| `confirm-sale` | The [same-day receipt valuation](accounting.md#confirming-a-gbp-receipt-in-2026) is £2,400 × 1.16 = €2,784. The calendar's `vatGbpPerEur` entry for `"2026-01"` gives £2,400 ÷ 0.85 = €2,823.53 for the service month. |
+| `confirm-sale` | The [same-day receipt valuation](accounting.md#confirming-a-gbp-receipt-in-2026) is £2,400 × 1.16 = €2,784. The [year input](../tests/annual/years/2026.yaml) for `web-developer` in month `"01"` gives £2,400 ÷ 0.85 = €2,823.53 for the service month. |
 | `confirm-fee` | `statementKept: true` confirms evidence for the £5 expense. Its EUR value is €2,784 − €2,778.20 = €5.80. |
 
-The [expected journal](../tests/annual/professions/web-developer-2026-expected.yaml) uses the invoice currency for `net` and `vat`. For each conversion, round the gross EUR receipt to cents once after multiplying the net credit by the ratio of invoiced pounds to exchanged pounds. Subtract the net credit to obtain the EUR fee. A one-penny fee error can leave net profit unchanged, so the test checks both gross income and fees separately.
+The [expected journal](../tests/annual/professions/web-developer-expected.yaml) uses the invoice currency for `net` and `vat`. For each conversion, round the gross EUR receipt to cents once after multiplying the net credit by the ratio of invoiced pounds to exchanged pounds. Subtract the net credit to obtain the EUR fee. A one-penny fee error can leave net profit unchanged, so the test checks both gross income and fees separately.
 
 - **Anlage EÜR** shows €36,677.90 in receipts (Kz 103) and €87.20 in charges (Kz 183) for £75.12 in fees. Profit is **€36,590.70**, the sum of the 12 net bank credits.
 - **VAT** uses synthetic service-month quotes for reproducibility. Actual currency valuation needs separate review under [§ 16(6) UStG](https://www.gesetze-im-internet.de/ustg_1980/__16.html). The [quarterly amounts](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026) in Kz 45 are €9,815.67, €9,314.01, €8,425.75 and €9,294.87. The [annual amount](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ust_ufa_50_2026) in Kz 205 is €36,850.30. German VAT due is €0. The assertions compare the underlying entries in cents.
@@ -249,20 +249,123 @@ Assume nine domestic expert reports solely for liability decisions. The principa
 
 Each case assumes an eligible professional activity under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) in Germany using EÜR. A job title alone cannot establish professional or VAT status. Vary filing frequency, volume, clients and working patterns independently of profession.
 
-All eleven professions have a 2026 baseline. Additional variants are planned for the interpreter (foreign software and a change of status), journalist (external invoices and direct receipts) and artist (mixed use of an asset). The physician's exemption tests cover the existing restrictions only.
+All eleven professions have a 2026 baseline. The [annual edge cases](#annual-edge-cases) extend nine of them. Foreign software for the interpreter and eligibility checks for VAT transitions remain open. The physician's exemption tests cover the existing restrictions only.
 
 For the same practice, run variants with a quiet quarter, a midyear start, opening receivables or assets from the prior year and a payment after year end. Where applicable, compare VAT recognition on invoiced and received amounts (Soll- and Istversteuerung) using individually reviewed dates. Flag scenarios the app cannot represent. Do not infer the VAT recognition method from EÜR or the filing frequency.
 
 Include negative cases alongside successful years. Test incomplete evidence, unsupported years, partial foreign settlements and other unsupported treatments. Specify whether the expected outcome is rejection, a saved record awaiting review, an excluded amount or an unavailable worksheet. Never treat an unsupported amount as a verified zero.
 
-## Planned edge cases and stress tests
+## Annual edge cases
 
-Some [focused regressions](../tests/annual/regressions-2026.ts) already change individual facts. Two larger suites are planned after the profession simulations. Keep each runnable independently so failures are easy to reproduce.
+The [edge suite](../tests/annual/edge-cases/) runs 34 variants of nine practices in memory for each enabled year. Each variant starts with a fresh copy of the profession's calendar and journal for that year. The original simulation and the other variants stay unchanged. Only DE-2026.2 is enabled. The arithmetic and assumptions still need independent review. The [baseline browser simulations](testing.md#accounting-regression-coverage) continue to run in both languages.
 
-1. **Edge cases after the supported profession baselines.** Reuse a calendar, change one fact and record separate expected differences. Extend the December payment, replacement and missing-rate checks across professions. Add cent rounding across instalments, overlapping imports after restore and carry-forwards across enabled years. Check the affected period and source, unchanged neighbours, totals and any review or rejection. Add the short deterministic checks to every push and pull request. Keep deferred features out of the baseline until they have reviewed rules.
-2. **Stress tests before release.** Generate reproducible fictional books with a recorded seed and several years of activity. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Run separately on a schedule and before release. Measure time and peak memory for import, unlock, save, report generation, export and restore. Compare counts, invoice numbers, receipt contents and independently calculated totals before and after restore. Check that failed saves leave the last revision usable. Establish performance budgets on representative devices and report only aggregate metrics. Years without enabled rules must still withhold calculations.
+```sh
+npm run test:annual:edge
+npm run test:annual:edge -- --year=2026 --profile=consulting-engineer --edge=uneven-instalments
+npm run test:annual:edge -- --profile=journalist --edge=mixed-rate-instalments
+npm run test:annual:edge -- --edge=late-evidence
+```
 
-**Geplant.** Nach den Berufssimulationen folgen gezielte Grenzfälle für jeden Push und Pull Request. Die umfangreichen Lasttests mit reproduzierbaren, fiktiven Daten sollen separat nach Zeitplan und vor der Freigabe laufen. Dabei prüfen wir auch, ob Belege und Ergebnisse nach der Wiederherstellung vollständig erhalten bleiben.
+The three filters work independently and together. An empty selection fails. `npm test` also discovers the [framework checks](../tests/annual/edge-cases/framework.test.ts) and runs the variants on every branch push and pull request. The [expense category report](#expense-category-coverage) counts the original financial tests separately.
+
+### Coverage and limits
+
+| Area | Additional 2026 checks | Still open |
+| --- | --- | --- |
+| Instalments | [Engineer](../tests/annual/edge-cases/consulting-engineer-expected.yaml) splits a payment across two returns. [Lawyer](../tests/annual/edge-cases/lawyer-expected.yaml) splits each payment across four lines. The [journalist](#reversing-the-middle-instalment) splits one mixed-rate invoice over three quarters, reverses July and rematches it after October. | Same-day mixed-rate receipts in one grouped credit. |
+| Year end | January overpayment of a December invoice, [recurring rent](../tests/annual/edge-cases/tax-adviser-expected.yaml) paid in two years, December VAT debit and refund awaiting review. Check that the unsupported year has no totals. | Two adjacent years with verified rules. Definitive allocation of unresolved tax office movements. |
+| Imports | [Architect](../tests/annual/edge-cases/architect.yaml) repeats a CSV, mixes reordered duplicates with a new payment and reimports after recovery. The [engineer](../tests/annual/edge-cases/consulting-engineer.yaml) imports identical debits without IDs on two accounts. Overlap counts preserve the second identical taxi trip. Reject changed descriptions under a reused ID and exercise both manual choices for ambiguous rows. | With no ID, a changed description can still appear as a fresh row. Review before classification. |
+| Corrections and expenses | Reverse the first instalment, check the later review, rematch and reconfirm. Record a later invoice receipt without moving the payment. Remove an additional deduction restriction and keep the 60% business share. Check split expenses, late proof, reversing one mixed-use debit, a corrected receipt date and a historical correction after recovery. | Corrections to filed returns and their audit history. |
+| Income | [Journalist](../tests/annual/edge-cases/journalist-expected.yaml) records an external invoice and direct receipt on the same day at different rates. Replace one invoice in a grouped payment. Cancel a paid invoice and record a separate refund debit. With a €100 overpayment, the €40 partial refund requires review. Reversal reopens the €5,355 invoice. | Applying customer credits and resolving refunds. The [adjustment warning](accounting.md#issued-documents-and-receipts) still withholds the balance. |
+| GBP | [Patent attorney](../tests/annual/edge-cases/patent-attorney-expected.yaml) separates receipt, conversion and VAT dates, corrects a missing valuation, realises a loss and retains a separate charge. Reversing a conversion removes its fee. A partial allocation fails. The [web developer](../tests/annual/edge-cases/web-developer-expected.yaml) matches £2,000 to a €2,320 January credit. The unknown payment year blocks tax confirmation and the original December fee is absent. | Grouped foreign settlements, other currencies and two enabled years. |
+| VAT status | [Interpreter](../tests/annual/edge-cases/interpreter-expected.yaml) records and corrects a backdated July settings change. Empty VAT worksheets differ from unavailable worksheets. The transition scenario preserves a 30 June small-business receipt and rejects that treatment on 1 July. An open June invoice retains its small-business treatment when paid in July. | Eligibility for a scheme change and exempt professional services. |
+| Assets | [Artist](../tests/annual/edge-cases/artist-expected.yaml) changes acquisition month, checks the schedule to zero in 2032 and verifies mixed use blocks confirmation. A December acquisition spreads €3,600 over 84 months, starting at €42.86 and ending at zero. January disposal proceeds stay under review in January alone. | Processing an actual disposal and posting future depreciation. Projections enable no additional tax year. |
+| Activity | A July start with six quiet months, gross costs of €767.55, no receipts and a loss. The artist baseline already includes irregular commissions and a quarter without sales. | Opening assets and receivables. |
+| Recovery | Reopen June and December encrypted copies after later events. The [tax adviser](../tests/annual/edge-cases/tax-adviser.yaml) reopens the same encrypted version 5 fixture twice, reimports the audit debit and moves €114 of input VAT from Q1 to Q2. Both historical addresses and receipt bytes survive. | Real archived format samples with fictional data and fresh-device recovery. |
+
+### Worked rounding check
+
+Under the [engineer's assumptions](#consulting-engineer-in-2026), 35,704 cents × 22,800 / 142,800 rounds to 5,701 cents of VAT. The first receipt therefore contains €300.03 net and €57.01 VAT. Subtract these amounts from the original €1,200 and €228. The €1,070.96 June payment clears €899.97 net and €170.99 VAT exactly.
+
+| Measure | May | June |
+| --- | ---: | ---: |
+| Collected VAT including other sales | €912.01 | €1,025.99 |
+| Kz 81 before form rounding | €4,800.03 | €5,399.97 |
+| Whole-euro base | €4,800 | €5,399 |
+| Output VAT less €19 input VAT | €893 | €1,006.81 |
+
+The [2026 UStVA instructions](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026) specify whole euros for the taxable base. The example drops cents once per accumulated rate base. With the original bank payments unchanged, the twelve revised advances sum to €10,972.31. Annual VAT remains €10,972.50, leaving €0.19. A negative test moves a cent between the two VAT shares while preserving both gross credits. Both months and the annual EÜR source comparison must fail.
+
+### Mixed-rate instalments
+
+The [journalist](../tests/annual/edge-cases/journalist.yaml) bills two separate deliverables in June. Assume €450 net for publication rights at the reduced rate and €450 net for research at the standard rate. The [independent journal](../tests/annual/edge-cases/journalist-expected.yaml) uses cash-basis VAT for both. These are fictional assumptions pending review.
+
+| Receipt | Reduced net | VAT at 7% | Standard net | VAT at 19% | Bank credit | Outstanding |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 June | €147.50 | €10.33 | €147.51 | €28.03 | €333.37 | €683.63 |
+| 13 July | €302.50 | €21.17 | €302.49 | €57.47 | €683.63 | €0 |
+| Total | €450 | €31.50 | €450 | €85.50 | €1,017 | €0 |
+
+Work in cents. Split the first gross credit by line weight. Round 33,337 × 48,150 / 101,700 half up to 15,783 and assign the remaining 17,554 to research. Round 15,783 × 7 / 107 and 17,554 × 19 / 119 separately. VAT comes to 1,033 + 2,803 = 3,836 cents. A single invoice-wide proportion would give 3,835. Subtract the June shares from each original line to settle every remaining cent in July.
+
+The June encrypted backup must still show €683.63 outstanding. Each month checks the individual EÜR contributions. The [negative tests](../tests/annual/edge-cases/framework.test.ts) exchange VAT cents between lines while preserving both payments and the invoice totals. Another mutation moves net cents between rate bases and must fail both quarters.
+
+For Q2 use €1,497 × 19% + €4,347 × 7% − €53.90 = €534.82. For Q3 use €1,877 × 19% + €2,402 × 7% − €27.55 = €497.22. The unchanged first and fourth quarters bring declared advances to €2,019.99. Annual VAT is €7,050 × 19% + €13,350 × 7% − €253.75 = €2,020.25. The remaining €0.26 reflects separate whole-euro bases in the two quarters. The fictional bank debits are unchanged.
+
+**Gemischte Steuersätze.** Mit `npm run test:annual:edge -- --edge=mixed-rate-instalments` prüfst du eine Rechnung mit zwei Steuersätzen. Auf die erste Zahlung von 333,37 € entfallen 38,36 € Umsatzsteuer. Nach der Wiederherstellung im Juni bleiben 683,63 € offen. Die Zahlung im Juli gleicht beide Positionen centgenau aus. Nach Anrechnung der Voranmeldungen bleiben 0,26 € für die Jahreserklärung.
+
+### Reversing the middle instalment
+
+Run `npm run test:annual:edge -- --edge=three-instalments` to split the [same invoice](#mixed-rate-instalments) across three quarters. Run `npm run test:annual:edge -- --edge=reverse-middle` for the correction. Both use the same [journalist calendar](../tests/annual/edge-cases/journalist.yaml) and [independent amounts](../tests/annual/edge-cases/journalist-expected.yaml).
+
+| Bank receipt | Gross | Reduced net | Reduced VAT | Standard net | Standard VAT | Open |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 20 June | €333.37 | €147.50 | €10.33 | €147.51 | €28.03 | €683.63 |
+| 13 July | €341.81 | €151.25 | €10.58 | €151.25 | €28.73 | €341.82 |
+| 14 October | €341.82 | €151.25 | €10.59 | €151.24 | €28.74 | €0 |
+
+For each cumulative receipt, round gross cents × 48,150 / 101,700 to obtain the reduced share. Assign the remainder to the standard line. Round the VAT on each cumulative line and subtract the previous amounts. After July, 67,518 cents split into 31,966 and 35,552. VAT is 2,091 and 5,676 cents. The final receipt takes the remaining €39.33 VAT. The quarterly balances of €199.70, €534.82, €457.96 and €827.51 leave €0.26 against annual net VAT of €2,020.25.
+
+Reversing July reopens October. After review, June plus October is 67,519 cents, giving October €39.31 VAT. Rematching July must reopen October again. Before the fix, matching order moved two cents of VAT from October to July. Both quarterly tax amounts rounded to the same whole-euro bases and the annual totals still agreed. Checking individual lines and dated contributions detects the error. After reconfirmation, every row above must agree again.
+
+**Teilzahlungen korrigieren.** Nach der Rücknahme der Julizahlung muss die Oktoberzahlung erneut geprüft werden. Ihr Umsatzsteueranteil sinkt vorübergehend von 39,33 € auf 39,31 €. Nach erneuter Zuordnung der Julizahlung und Bestätigung der Oktoberzahlung stimmen alle drei Beträge wieder. Der Test prüft auch die wiederhergestellten Sicherungen.
+
+### Other correction scenarios
+
+| Practice and case | Independent check |
+| --- | --- |
+| [Engineer](../tests/annual/edge-cases/consulting-engineer-expected.yaml) · `payment-date-correction` | Move €750 fees and €142.50 collected VAT into June. The bank retains the €892.50 July credit. The annual totals stay fixed. |
+| Engineer · `ambiguous-import` | Reject a changed description under the same ID and an unresolved import. Skip one repeated debit and accept a second licence. A different description without an ID appears as a fresh debit. Both new €119 debits remain unclassified after reimport. |
+| [Architect](../tests/annual/edge-cases/architect-expected.yaml) · `split-expense` | Withhold the bill until evidence is attached. €49.99 in March and €69.01 in April split into €100 cost and €19 paid VAT. The April invoice receipt gives one €19 input VAT entry, even while the bill is partly unpaid. |
+| Architect · `mixed-use-reversal` | Unlink the first of two debits. Preserve the receipt and 60% business share. After review only €47.40 of €79 is deductible. Relinking €40 restores €71.40. |
+| [Interpreter](../tests/annual/edge-cases/interpreter-expected.yaml) · `open-invoice-transition` | The June €960 invoice remains open when a July change to regular VAT is recorded. Apply the issued small-business treatment to the delayed July credit. This is a fictional assumption pending professional review. |
+| [Tax adviser](../tests/annual/edge-cases/tax-adviser-expected.yaml) · `historical-expense-correction` | Reopen a restored May conference bill. After reconfirmation, exclude €83.30 private use and recognise €53.20 input VAT on the corrected October receipt date. Both earlier encrypted copies keep their original figures. |
+
+### Adding an edge case
+
+1. Add the same case ID to `<profile>.yaml` and `<profile>-expected.yaml` in [edge-cases](../tests/annual/edge-cases/). Give both files the `profile` of an existing practice. The [loader](../tests/annual/edge-cases/suite.ts) checks all pairs before filtering. Use relative dates, positive payment amounts, signed statement rows and at most two decimal places. The shared parser converts money to integer minor units.
+2. Start with the [engineer calendar](../tests/annual/edge-cases/consulting-engineer.yaml). `credits` replaces gross credits by reference and `perVisit` selects a draft by UTC timestamp for per-entry lines. In the [separate journal](../tests/annual/edge-cases/consulting-engineer-expected.yaml), replace only affected payment splits, cumulative months, periods and declaration figures. All other expectations come from the base journal. Use `deferReceipt` to omit a named payment from the calendar and supply its `december` outcome. The deferred source stays absent from the closed year during January checks.
+3. For later work, add dated `stages` between December close and the January review. Each `check` names exactly one journal entry under `checks`. The [schema](../tests/annual/edge-cases/stages.ts) defines the actions and outcomes. The [driver](../tests/annual/edge-cases/actions.ts) uses local workspace writes. `rejected` specifies the exact error required from the final action. `skipped` lists the duplicate count for each successful CSV preview in order.
+4. Describe each checkpoint relative to the original journal, including earlier changes still in effect. Use `exclude` to remove a source across forms, then supply revised `postings` by source, date and field. Give full changed VAT periods, annual VAT and EÜR totals. The [comparison](../tests/annual/edge-cases/verify.ts) sums the independent dated EÜR entries, checks cumulative fields, every VAT period, annual fields, source dates, bank balances and reviews. Record extra bank `rows`, open balances, named settlements and pending reasons separately. An empty checkpoint expects the original figures and full reconciliation.
+5. Check every difference against fictional evidence and document the arithmetic. Preserve earlier fixtures when adding a year. Never copy a calculated preview into the journal. Keep the references in [accounting](accounting.md#form-definitions-and-assumptions) under review, including the [year-end rent assumptions](accounting.md#recording-an-expense).
+
+For mixed rates, `entryLines` supplies a description and VAT rate for every visit on the selected draft. `insert` adds dated actions to the calendar. The separate `instalments` list replaces the selected invoice's expected receipts. Within each payment, `shares` follows invoice line order and must sum to the stated net and VAT. Use the year file to override specific rates or amounts independently on each side.
+
+Use `after` in both YAML files to start a correction from another case's closed year. The parent must have no stages or deferred receipt. Each side inherits its own resolved copy after year overrides. Use `revisedPayments` to change the expected dates or allocation of a receipt while keeping its gross bank amount. A `sameAs` checkpoint repeats the earlier financial state without repeating its CSV counts or rejected action. For expenses, `bills` checks the remaining gross amount, attached evidence, business share, VAT date and individual bank links.
+
+The [January GBP settlement](../tests/annual/edge-cases/web-developer.yaml) uses `omitImport` to remove the standalone December statement. On `review-sale`, `vatRate: monthly` looks up the profession's GBP per EUR quote for the month of `vatDate` in the year inputs. The January bank rate stays separate. A missing monthly quote fails the fixture before replay.
+
+For a quiet second half, `quietFrom` keeps the monthly closes and backups. The journal's `quiet` section supplies the expected unchanged totals. The [interpreter](../tests/annual/edge-cases/interpreter.yaml) then records two late receipts around an assumed change of VAT status. `newFrequency` distinguishes newly available VAT worksheets from the original yearly settings. `pendingNextOnly` requires the warning to affect only the following tax year.
+
+The [recovery test](../tests/annual/practice.ts) builds a version 5 payload from fictional books that contain no adjustment records, import profiles or import history. It omits the later account directory and IDs and encrypts the payload using the current envelope format. It checks the migration to version 6, including deterministic account IDs, every saved value and the receipt bytes. This exercises the old payload reader with a newly constructed fixture.
+
+**Grenzfälle prüfen.** Mit `npm run test:annual:edge` laufen 34 Varianten für neun Berufe. Die Filter `--year`, `--profile` und `--edge` lassen sich kombinieren. Die Änderungen am Ablauf und die Sollwerte stehen in getrennten YAML-Dateien. Der Test prüft auch unveränderte Zeiträume, offene Beträge und die Ergebnisse nach der Wiederherstellung. Beim Ingenieurbüro entfallen auf die beiden Teilzahlungen 57,01 € und 170,99 € Umsatzsteuer. Durch die Angabe der Bemessungsgrundlage in vollen Euro bleiben nach den Voranmeldungen 0,19 € für die Jahreserklärung. Die fachliche Prüfung steht noch aus.
+
+## Planned stress tests
+
+Run large-volume checks separately on a schedule and before release. Generate reproducible fictional books with a recorded seed and several years of activity. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Measure time and peak memory for import, unlock, save, report generation, export and restore. Compare counts, invoice numbers, receipt contents and independently calculated totals before and after restore. Check that failed saves leave the last revision usable. Establish performance budgets on representative devices and report only aggregate metrics. Years without enabled rules must still withhold calculations.
+
+**Lasttests.** Die umfangreichen Lasttests mit reproduzierbaren, fiktiven Daten sind weiterhin separat geplant. Sie sollen nach Zeitplan und vor der Freigabe laufen.
 
 ## What to compare
 
@@ -278,16 +381,54 @@ Repeat after editing dates, reversing a payment, correcting an invoice, undoing 
 
 ## Reuse across years
 
-Reuse the story and event types. Give each year its own dated facts, verified rates, thresholds, form fields, rounding rules, expected exclusions and totals. Explicitly review leap days, weekends, due dates and legal effective dates. Do not shift timestamps mechanically or select the machine's current year.
+The [loader](../tests/annual/suite.ts) reads the enabled years and release IDs from the [production registry](../src/lib/tax-rules.ts). **Only 2026 is enabled.** Adding test data cannot enable calculations. The [loader tests](../tests/annual/templates.test.ts) exercise all 11 professions and 34 variants with a fictional leap year in memory. They check dates, field numbers, overrides and isolation without making any tax calculation for that year.
 
-The [suite](../tests/annual/suite.ts) reads the enabled years and revisions from the [production registry](../src/lib/tax-rules.ts). It checks every required and discovered practice against every enabled year before applying local filters. Both drivers reject missing pairs, wrong revisions and unsupported years. Only 2026 is enabled. The [parser tests](../tests/annual/annual.test.ts) use fictional years and field numbers in memory without registering any tax rules.
+| Edit | Where | Effect |
+| --- | --- | --- |
+| A practice's normal activities and expected entries | [professions](../tests/annual/professions/) | All years, including the browser replays and any variants that inherit those entries |
+| A particular variation and its expected differences | [edge-cases](../tests/annual/edge-cases/) | Only that variation, for every year |
+| A year's rates, GBP quotes and changes to activities | [years/2026.yaml](../tests/annual/years/2026.yaml) | Only that year's calendar or selected edge case |
+| Independently established rates, form fields and changes to expected results | [years/2026-expected.yaml](../tests/annual/years/2026-expected.yaml) | Only that year's journals |
 
-1. Follow [Adding a tax year](accounting.md#adding-a-tax-year). Prepare `tests/annual/years/<year>.yaml` with that year's revision, VAT rates and field numbers for UStVA, USt 2 A and EÜR. See the [2026 reference](../tests/annual/years/2026.yaml). Enter these independently from the forms. Keep purchase, tax payment and transfer fields in the individual journals.
-2. Add a dated [calendar and journal](#adding-a-practice) for each practice. For sterling sales, supply fictional `vatGbpPerEur` quotes keyed by the VAT date's `YYYY-MM`. A missing month fails the test. The browser receives only the calendar. The separate journal supplies every expected amount.
-3. When enabling the reviewed release, run `npm test` and `npm run test:annual:browser` without filters to cover all years. Keep the prior examples and the [2026 failure cases](../tests/annual/regressions-2026.ts). Update fixed availability assertions in the [history tests](../tests/unit/tax-history.test.ts) and retain coverage beyond the last enabled year.
+For each enabled year the [template loader](../tests/annual/templates.ts) applies the two sets of changes separately. It validates the resolved calendar and journal, then each edge case starts from a copy of that year's pair. For example, the engineer normally receives €357 and €1,071. Only `uneven-instalments` replaces these credits with €357.04 and €1,070.96 and supplies the corresponding journal differences. The [regression checks](../tests/annual/regressions.ts) also run for each year. Browser simulations exercise the original profession calendars in English and German.
 
-For a focused run, use `npm run test:annual -- --year=2026 --profile=web-developer`. Either filter also works on its own. The [browser commands](testing.md#accounting-regression-coverage) accept both filters and `--locale=en` or `--locale=de`.
+### Writing templates
 
-**Steuerjahre auswählen.** Mit `npm run test:annual:show -- --year=2026 --profile=architect --locale=de` siehst du den Ablauf für das Architekturbüro. Ohne Filter laufen alle Fälle für alle freigeschalteten Jahre. Für jedes Jahr sind eigene Steuersätze, Kennzahlen und unabhängig berechnete Sollwerte erforderlich. Der Finanztest prüft nach der Wiederherstellung, dass eine offene Gutschrift im Januar die Vorjahreswerte unverändert lässt. Für 2027 bleiben die Steuerberechnungen gesperrt.
+- Use `Y-05-20 06:15` for a UTC timestamp and `Y-05-20` for a date. `prev-12-31` and `next-01-11` cross year boundaries. `Y-02-end` closes February on the 28th or 29th. Fixed dates keep their day. Check weekends, holidays, legal effective dates and due dates explicitly.
+- Use `Y-12` for a rent month, `INV-Y-0008` for an invoice number and `Y`, `Y+1`, … for depreciation years. Quote period keys such as `"05"`.
+- Use `standard` and `reduced` for invoice VAT percentages and journal rates. Explicit zero rates stay zero. `vat: 19` is a money amount. Changing a rate leaves every money amount untouched.
+- Refer to fields by name, such as `advance.standard`, `annual.input` and `income.materials`. The expected year file supplies the official numbers. All money amounts, including dated payments, period totals and annual results, come from the separate fixtures. Never produce them from application output.
 
-If guidance changes retrospectively, retain the original expectation with its revision and add a reviewed comparison showing exactly what changed. A failing historical case blocks release until the discrepancy is explained. A passing suite demonstrates agreement with the reviewed examples, without certifying a complete tax return.
+### Changing one year
+
+Suppose a fictional bank statement dates the architect's February credit one day earlier. In the input file for that year, add the following under `professions`.
+
+```yaml
+professions:
+  architect:
+    - path: [activities, {action: receive-payment, reference: sale-2}, at]
+      value: Y-02-19 09:00
+      reason: The fictional statement credits the second invoice on 19 February.
+```
+
+In the corresponding `<year>-expected.yaml`, record the independently checked EÜR source date. The journal's VAT date remains 12 February and totals are unchanged.
+
+```yaml
+professions:
+  architect:
+    - path: [months, 1, invoices, {invoice: INV-Y-0002}, payments, {source: sale-2}, paid]
+      value: Y-02-19
+      reason: The EÜR entry follows the bank credit. VAT still follows the service date.
+```
+
+Use `edges` in either year file for a change specific to one variant. For example, the engineer's first gross credit is at `[cases, uneven-instalments, credits, inspection-5a]` in the edge inputs. Its VAT share is at `[cases, uneven-instalments, payments, inspection-5a, vat]` in the edge journal.
+
+Paths use template keys before date and field substitution. An object in a path matches exactly one list entry. Numeric positions start at zero, so `months, 1` selects February. Prefer named references for transactions. Each change replaces an existing value, which may be a whole entry or list. Include a reason. Missing or ambiguous targets, overlapping changes, unknown profiles, invalid dates and missing quotes fail validation.
+
+### Adding a release
+
+1. Follow [Adding a tax year](accounting.md#adding-a-tax-year). Prepare the two year files with the new year and matching revision. Supply fictional GBP per EUR quotes by profession and two-digit service month. Enter the expected rates and form mappings independently from the reviewed sources.
+2. Review inherited amounts and exclusions, including thresholds, recognition dates, rounding and carry-forwards. Record only the differences. Check the effect on the preceding year's January tests, especially `january-overpayment`, `cancellation`, `asset-carry-forward` and `january-sterling`, which currently expect rejection for an unsupported year. Keep coverage beyond the latest release.
+3. When enabling the reviewed release, run `npm test` and `npm run test:annual:browser` without filters for every enabled year. Check [tax history](../tests/unit/tax-history.test.ts) and [expense coverage](#expense-category-coverage). For a focused run use `npm run test:annual -- --year=2026 --profile=web-developer`. The [browser commands](testing.md#accounting-regression-coverage) also take `--locale=en` or `--locale=de`.
+
+**Steuerjahre auswählen.** Für jeden Beruf und Grenzfall gibt es je eine Vorlage für den Ablauf und die Sollwerte. Die Jahresdatei enthält Steuersätze, Wechselkurse und Änderungen am Ablauf. In der getrennten Sollwertdatei stehen die unabhängig geprüften Kennzahlen und Abweichungen. Die Beträge ändern sich bei einem neuen Steuersatz nicht automatisch. Mit `npm run test:annual:show -- --year=2026 --profile=architect --locale=de` siehst du den Ablauf für das Architekturbüro. Ohne Filter laufen alle Fälle für alle freigeschalteten Jahre. Die Steuerberechnung bleibt auf 2026 beschränkt.

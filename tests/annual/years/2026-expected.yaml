@@ -1,0 +1,39 @@
+# Independent form references and journal overrides. See docs/tax-year-testing.md.
+year: 2026
+revision: DE-2026.2
+rates: { standard: 19, reduced: 7 }
+advance: { standard: 81, eu: 21, reduced: 86, outside: 45, input: 66 }
+annual: { standard: 177, eu: 721, reduced: 275, outside: 205, input: 320 }
+income:
+  fees: 112
+  small: 111
+  collected: 140
+  outside: 103
+  otherExpenses: 183
+  input: 185
+  materials: 100
+  contractors: 110
+  withdrawals: 122
+  contributions: 123
+  depreciation: 130
+  amortisation: 131
+  lowValueAssets: 132
+  vatRefunds: 141
+  transport: 146
+  rent: 150
+  premises: 151
+  homeOffice: 172
+  vatPaid: 186
+  advice: 194
+  travel: 221
+  equipmentHire: 222
+  insuranceAndDues: 223
+  advertising: 224
+  repairs: 225
+  waste: 226
+  shipping: 227
+  software: 228
+  office: 229
+  assetInterest: 232
+  communications: 280
+  training: 281

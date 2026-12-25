@@ -1,0 +1,51 @@
+profile: interpreter
+cases:
+  midyear-loss:
+    # First six months quiet. Retain all actual purchase events from July but no work or sales.
+    purchasesOnlyFrom: "07"
+  dated-status:
+    # Correct a backdated settings change after reopening the books.
+    stages:
+      - at: next-01-03 10:00
+        check: transition
+        actions:
+          - { action: settings, from: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+      - at: next-01-05 10:00
+        check: reverted
+        actions:
+          - { action: settings, from: Y-07-01, status: SMALL_BUSINESS, frequency: YEARLY }
+  midyear-transition:
+    # First half of the usual calendar. No later work except the two late statement entries.
+    quietFrom: "07"
+    stages:
+      - at: next-01-03 10:00
+        check: wrong-treatment
+        actions:
+          - { action: settings, from: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+          - action: statement
+            rows:
+              - { date: Y-06-30, reference: june-session, amount: 120 }
+              - { date: Y-07-01, reference: july-session, amount: 119 }
+          - { action: classify, reference: june-session, kind: small, confirm: true }
+          - { action: classify, reference: july-session, kind: small, confirm: false }
+          - { action: classify, reference: july-session, kind: small, confirm: true }
+      - at: next-01-04 10:00
+        check: corrected
+        actions:
+          - { action: classify, reference: july-session, kind: standard, vat: 19, vatDate: Y-07-01, confirm: true }
+  open-invoice-transition:
+    # The June workshop was invoiced before the status change. Its July statement arrives late.
+    quietFrom: "07"
+    deferReceipt: credit-6
+    stages:
+      - at: next-01-03 10:00
+        check: open
+        actions:
+          - { action: settings, from: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+      - at: next-01-04 10:00
+        check: received
+        actions:
+          - action: statement
+            rows: [{ date: Y-07-08, reference: workshop, amount: 960 }]
+          - { action: allocate, reference: workshop, invoice: INV-Y-0006, amount: 960 }
+          - { action: review-sale, reference: workshop, vatDate: null, confirm: true }

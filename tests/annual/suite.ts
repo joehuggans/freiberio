@@ -2,16 +2,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { rulesForYear, supportedYears } from "../../src/lib/tax-rules";
-import { parseActivities, parseResults, parseYearReference, validatePair, type Expected, type YearReference } from "./scenario";
+import { decodeYaml, parseActivities, parseResults, validatePair, type Expected, type JournalInput, type ScenarioInput } from "./scenario";
+import { parseTestYear, resolveTemplates, type Templates, type TestYear } from "./templates";
 
-const directory = new URL("./professions/", import.meta.url);
-
-function read<T>(filename: string, decode: (yaml: string) => T) {
-  try {
-    return decode(readFileSync(new URL(filename, directory), "utf8"));
-  } catch (error) {
-    throw new Error(filename + " — " + (error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message));
-  }
+function read(filename: string) {
+  return readFileSync(new URL(filename, import.meta.url), "utf8");
 }
 
 export function pairScenarios(files: string[]) {
@@ -51,21 +46,51 @@ export function validateCoverage(
   if (!seen.size) throw new Error("No annual scenarios found");
 }
 
-function loadCases() {
-  // Production supplies only the list of enabled years and their release IDs.
-  const releases = supportedYears.map((year) => ({ year, revision: rulesForYear(year)!.id }));
-  const pairs = pairScenarios(readdirSync(directory)).map((file) => ({
-    file, scenario: read(file, parseActivities),
-    expected: read(file.replace(/\.yaml$/, "-expected.yaml"), parseResults),
-  }));
-  validateCoverage(pairs.map((pair) => pair.expected), releases);
-  const references = new Map<number, YearReference>();
-  for (const { year } of releases) references.set(year, read("../years/" + year + ".yaml", parseYearReference));
-  return pairs.map(({ file, scenario, expected }) => validatePair(file, scenario, expected, references.get(expected.year)!));
+export function loadTemplates(kind: Templates) {
+  const directory = kind === "edges" ? "./edge-cases/" : "./professions/";
+  const files = pairScenarios(readdirSync(new URL(directory, import.meta.url)));
+  if (!files.length) throw new Error("Missing templates in " + directory);
+  const document = z.record(z.string(), z.unknown());
+  return files.map((file) => {
+    const profile = file.slice(0, -5);
+    return {
+      profile,
+      calendar: document.parse(decodeYaml(read(directory + file))),
+      journal: document.parse(decodeYaml(read(directory + profile + "-expected.yaml"))),
+    };
+  });
+}
+
+// Production supplies only the list of enabled years and their release IDs.
+export const testYears = supportedYears.map((year) => parseTestYear(
+  { year, revision: rulesForYear(year)!.id }, read("./years/" + year + ".yaml"), read("./years/" + year + "-expected.yaml"),
+));
+
+export function loadCases(years: TestYear[]) {
+  const pairs = resolveTemplates("professions", loadTemplates("professions"), years);
+  const cases = pairs.map(({ file, calendar, journal, reference }) => {
+    try {
+      return validatePair(file, parseActivities(calendar), parseResults(journal), reference);
+    } catch (error) {
+      throw new Error(file + " — " + (error instanceof z.ZodError ? z.prettifyError(error) : (error as Error).message));
+    }
+  });
+  validateCoverage(cases.map((item) => item.expected), years.map((y) => y.reference));
+  return { cases, pairs };
 }
 
 // Always validate the complete suite before applying local filters.
-export const annualCases = loadCases();
+const { cases, pairs } = loadCases(testYears);
+export { cases as annualCases };
+
+// Mutation tests need the validated inputs before cents, dates and defaults are transformed.
+export function originalInputs({ profile, year }: Header) {
+  const pair = pairs.find((p) => p.file === profile + "-" + year + ".yaml")!;
+  return {
+    calendar: structuredClone(pair.calendar) as ScenarioInput,
+    journal: structuredClone(pair.journal) as JournalInput,
+  };
+}
 
 export function selectCases<T extends { expected: Header }>(all: T[], args: string[], browser = false) {
   const flag = { type: "boolean" } as const;

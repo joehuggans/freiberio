@@ -1,0 +1,159 @@
+profile: consulting-engineer
+cases:
+  uneven-instalments:
+    # 35,704 × 22,800 / 142,800 = 5,700.638... cents VAT, rounded once.
+    # The final payment gets 22,800 - 5,701 = 17,099 cents of VAT.
+    payments:
+      inspection-5a: { net: 300.03, vat: 57.01 }
+      inspection-5b: { net: 899.97, vat: 170.99 }
+    yearToDate:
+      "05": { income: 28917.04, expenses: 4224, profit: 24693.04 }
+    # Apply 19% to 4,800 and 5,399 whole euros. June's return falls by 19 cents.
+    periods:
+      "05": { fields: { advance.standard: 4800.03, advance.input: 19 }, sales: 912, net: 893 }
+      "06": { fields: { advance.standard: 5399.97, advance.input: 19 }, sales: 1025.81, net: 1006.81 }
+    # Annual tax and bank payments are unchanged.
+    declaration: { declared: 10972.31, balance: 0.19 }
+  january-overpayment:
+    # Only the November inspection (€450 + €85.50) reaches the bank in December.
+    december:
+      absent: [fee-12]
+      outstanding: { INV-Y-0018: 5355 }
+      exclude: [fee-12]
+      income: { income: 64795.50, expenses: 11479, profit: 53316.50 }
+      periods:
+        "12": { fields: { advance.standard: 450, advance.input: 19 }, sales: 85.50, net: 66.50 }
+      annual:
+        fields: { annual.standard: 54450, annual.input: 228 }
+        totals: { sales: 10345.50, reverse: 0, input: 228, net: 10117.50 }
+    checks:
+      excess:
+        skipped: [0]
+        rejected: Check payment amounts, document links and classifications.
+        rows: [{ reference: late, date: next-01-11, amount: 5355.01 }]
+        unallocated: { late: 5355.01 }
+        outstanding: { INV-Y-0018: 5355 }
+      matched:
+        settlements:
+          - { source: late, invoice: INV-Y-0018, amount: 5355, paid: next-01-11, vatDate: null }
+        rejected: No verified rules for this tax year.
+        rows: [{ reference: late, date: next-01-11, amount: 5355.01 }]
+        unallocated: { late: 0.01 }
+        pending: { late: No verified rules for this tax year. }
+  reverse-first-instalment:
+    checks:
+      reversed:
+        settlements:
+          - { source: inspection-5b, invoice: INV-Y-0008, amount: 1071, paid: Y-06-11, vatDate: Y-06-11 }
+        # Removing the first allocation reopens the second for rounding review.
+        unallocated: { inspection-5a: 357 }
+        outstanding: { INV-Y-0008: 357 }
+        pending: { inspection-5b: "Review the sale, tax period and valuations separately." }
+        exclude: [inspection-5a, inspection-5b]
+        income: { income: 68722.50, expenses: 11479, profit: 57243.50 }
+        periods:
+          "05": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+          "06": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+        annual:
+          fields: { annual.standard: 57750, annual.input: 228 }
+          totals: { sales: 10972.50, reverse: 0, input: 228, net: 10744.50 }
+      reconciled:
+        settlements:
+          - { source: inspection-5a, invoice: INV-Y-0008, amount: 357, paid: Y-05-20, vatDate: Y-05-20 }
+          - { source: inspection-5b, invoice: INV-Y-0008, amount: 1071, paid: Y-06-11, vatDate: Y-06-11 }
+  statements-without-ids:
+    checks:
+      separate:
+        skipped: [0, 0]
+        unidentified:
+          - { account: Hauptkonto, date: Y-12-16, amount: -12, description: Taxi }
+          - { account: Projektkonto, date: Y-12-16, amount: -12, description: Taxi }
+      overlap:
+        # The second identical journey is new. Leave all four debits unclassified.
+        skipped: [1]
+        unidentified:
+          - { account: Hauptkonto, date: Y-12-16, amount: -12, description: Taxi }
+          - { account: Hauptkonto, date: Y-12-16, amount: -12, description: Taxi }
+          - { account: Hauptkonto, date: Y-12-17, amount: -18, description: Taxi }
+          - { account: Projektkonto, date: Y-12-16, amount: -12, description: Taxi }
+      replayed:
+        skipped: [3, 1]
+        unidentified:
+          - { account: Hauptkonto, date: Y-12-16, amount: -12, description: Taxi }
+          - { account: Hauptkonto, date: Y-12-16, amount: -12, description: Taxi }
+          - { account: Hauptkonto, date: Y-12-17, amount: -18, description: Taxi }
+          - { account: Projektkonto, date: Y-12-16, amount: -12, description: Taxi }
+  partial-refund:
+    december:
+      absent: [fee-12]
+      outstanding: { INV-Y-0018: 5355 }
+      exclude: [fee-12]
+      income: { income: 64795.50, expenses: 11479, profit: 53316.50 }
+      periods:
+        "12": { fields: { advance.standard: 450, advance.input: 19 }, sales: 85.50, net: 66.50 }
+      annual:
+        fields: { annual.standard: 54450, annual.input: 228 }
+        totals: { sales: 10345.50, reverse: 0, input: 228, net: 10117.50 }
+    checks:
+      refunded:
+        # €5,355 settles the invoice. Do not silently net the €40 debit against the €100 excess.
+        skipped: [0]
+        rejected: Check payment amounts, document links and classifications.
+        rows:
+          - { reference: excess, date: Y-12-18, amount: 5455 }
+          - { reference: part-refund, date: Y-12-19, amount: -40 }
+        unallocated: { excess: 100 }
+        pending: { part-refund: Check the tax treatment. }
+        settlements:
+          - { source: excess, invoice: INV-Y-0018, amount: 5355, paid: Y-12-18, vatDate: Y-12-18 }
+        postings:
+          - source: excess
+            date: Y-12-18
+            income: { income.fees: 4500, income.collected: 855 }
+            advance: { advance.standard: 4500 }
+            annual: { annual.standard: 4500 }
+        income: { income: 70150.50, expenses: 11479, profit: 58671.50 }
+        periods:
+          "12": { fields: { advance.standard: 4950, advance.input: 19 }, sales: 940.50, net: 921.50 }
+        annual:
+          fields: { annual.standard: 58950, annual.input: 228 }
+          totals: { sales: 11200.50, reverse: 0, input: 228, net: 10972.50 }
+      reversed:
+        # Reversal removes the confirmed sale and reopens the full bank credit.
+        rejected: Check payment amounts, document links and classifications.
+        rows:
+          - { reference: excess, date: Y-12-18, amount: 5455 }
+          - { reference: part-refund, date: Y-12-19, amount: -40 }
+        pending: { part-refund: Check the tax treatment. }
+        unallocated: { excess: 5455 }
+        outstanding: { INV-Y-0018: 5355 }
+  payment-date-correction:
+    checks:
+      corrected:
+        # Keep the €892.50 July bank entry. June gains €750 fees and €142.50 VAT,
+        # July loses exactly those amounts. Annual fields and declared advances stay fixed.
+        revisedPayments:
+          - { source: inspection-6, paid: Y-06-30, vatDate: Y-06-30, net: 750, vat: 142.50 }
+        settlements:
+          - { source: inspection-6, invoice: INV-Y-0010, amount: 892.50, paid: Y-06-30, vatDate: Y-06-30 }
+        periods:
+          "06": { fields: { advance.standard: 6150, advance.input: 19 }, sales: 1168.50, net: 1149.50 }
+          "07": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  ambiguous-import:
+    checks:
+      conflict:
+        rejected: The same transaction ID has different details. Check the account and ID column.
+      undecided:
+        rejected: The statement preview changed. Check the transactions again.
+      decided:
+        # Keep the original posted purchases. Both new debits await classification,
+        # so the additional €238 must not enter expenses or input VAT.
+        skipped: [1]
+        unidentified:
+          - { account: Hauptkonto, date: Y-12-11, amount: -119, description: Testsoftware }
+          - { account: Hauptkonto, date: Y-12-11, amount: -119, description: Testsoftware Plus }
+      reimported:
+        skipped: [2]
+        unidentified:
+          - { account: Hauptkonto, date: Y-12-11, amount: -119, description: Testsoftware }
+          - { account: Hauptkonto, date: Y-12-11, amount: -119, description: Testsoftware Plus }

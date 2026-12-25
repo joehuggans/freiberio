@@ -1,0 +1,39 @@
+profile: artist
+cases:
+  mixed-use-asset:
+    stages:
+      - at: next-01-04 10:00
+        check: mixed
+        actions:
+          - { action: expense, reference: equipment-7, businessPercent: 70, confirm: keep }
+          - { action: confirm-expense, reference: equipment-7 }
+  acquisition-month:
+    stages:
+      - at: next-01-04 10:00
+        check: august
+        actions:
+          - { action: expense, reference: equipment-7, acquired: Y-08-01, confirm: confirm }
+  disposal-proceeds:
+    stages:
+      - at: Y-12-31 16:00
+        check: unresolved
+        actions:
+          - action: statement
+            rows: [{ date: Y-12-17, reference: equipment-sale, amount: 2380, description: Sale of spray system }]
+          - { action: classify, reference: equipment-sale, kind: other, confirm: false }
+          - { action: classify, reference: equipment-sale, kind: other, confirm: true }
+  asset-carry-forward:
+    stages:
+      - at: next-01-12 10:00
+        check: projected
+        actions:
+          - action: expense
+            reference: equipment-7
+            acquired: Y-12-01
+            life: { years: 7, basis: Fictional seven-year useful life after installation }
+            confirm: confirm
+          # January disposal proceeds cannot close the asset or book an unsupported year's gain.
+          - action: statement
+            rows: [{ date: next-01-11, reference: sale-next, amount: 3500, description: Sale of spray system }]
+          - { action: classify, reference: sale-next, kind: other, confirm: false }
+          - { action: classify, reference: sale-next, kind: other, confirm: true }

@@ -1,0 +1,329 @@
+# Fictional practice. Amounts in EUR, timestamps in UTC. The viewer shows Berlin time.
+# Editing guide in docs/tax-year-testing.md. Keep the expected figures separate.
+profile: architect
+title: { en: Architect, de: Architekturbüro }
+start: prev-12-31 12:00
+business:
+  name: Ada Beispiel
+  street: Testweg 1
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Architekturbüro
+  hourlyRate: 250
+  service: Design consultation
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: standard
+
+clients:
+  - { name: Testkunde 1, street: Musterweg 2, project: Garden pavilion }
+  - { name: Testkunde 2, street: Musterweg 3, project: Studio extension }
+  - { name: Testkunde 3, street: Musterweg 4, project: Library renovation }
+
+# Enter the declared amount separately. Also try entering just the bank payments.
+annualReview: { declaredAdvances: 3762, paymentsOnly: 2394 }
+
+# January shows optional overrides for the defaults above. VAT amounts are in euros.
+# Each month bills the recorded visits on one project. Bank amounts come from
+# the fictional statement, independently of what the invoice calculator produces.
+activities:
+  # January
+  - { at: Y-01-02 09:00, action: open-practice }
+  - at: Y-01-11 07:00
+    action: purchase
+    category: materials
+    reference: materials-1
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-01-11 08:00, action: work, project: Garden pavilion, hours: 2, description: Design consultation }
+  - { at: Y-01-12 08:00, action: work, project: Garden pavilion, hours: 2 }
+  - { at: Y-01-13 11:00, action: draft-invoice, client: Testkunde 1, groupBy: project }
+  - { at: Y-01-14 10:00, action: issue-invoice }
+  - at: Y-01-20 09:00
+    action: receive-payment
+    invoice: INV-Y-0001
+    reference: sale-1
+    amount: 1190
+    description: Honorar
+  - { at: Y-01-21 08:00, action: import-statement, account: Architekturbüro }
+  - { at: Y-01-21 09:00, action: confirm-expenses }
+  - { at: Y-01-21 12:00, action: match-payment }
+  - { at: Y-01-22 10:00, action: confirm-sale, vatDate: Y-01-12 }
+  - { at: Y-01-end 14:00, action: close-month }
+
+  # February
+  - at: Y-02-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-2
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-02-11 08:00, action: work, project: Studio extension, hours: 2 }
+  - { at: Y-02-12 08:00, action: work, project: Studio extension, hours: 2 }
+  - { at: Y-02-13 11:00, action: draft-invoice }
+  - { at: Y-02-14 10:00, action: issue-invoice }
+  - { at: Y-02-20 09:00, action: receive-payment, reference: sale-2, amount: 1190 }
+  - { at: Y-02-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-02-21 09:00, action: confirm-expenses }
+  - { at: Y-02-21 12:00, action: match-payment }
+  - { at: Y-02-22 10:00, action: confirm-sale, vatDate: Y-02-12 }
+  - { at: Y-02-end 14:00, action: close-month }
+
+  # March
+  - at: Y-03-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-3
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-03-11 08:00, action: work, project: Library renovation, hours: 2 }
+  - { at: Y-03-12 08:00, action: work, project: Library renovation, hours: 2 }
+  - { at: Y-03-13 11:00, action: draft-invoice }
+  - { at: Y-03-14 10:00, action: issue-invoice }
+  - { at: Y-03-20 09:00, action: receive-payment, reference: sale-3, amount: 1190 }
+  - { at: Y-03-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-03-21 09:00, action: confirm-expenses }
+  - { at: Y-03-21 12:00, action: match-payment }
+  - { at: Y-03-22 10:00, action: confirm-sale, vatDate: Y-03-12 }
+  - { at: Y-03-end 14:00, action: close-month }
+
+  # April
+  - at: Y-04-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-4
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-04-09 09:00, action: pay-tax, type: vat, reference: tax-4, period: Q1, amount: 513 }
+  - { at: Y-04-11 08:00, action: work, project: Garden pavilion, hours: 4 }
+  - { at: Y-04-12 08:00, action: work, project: Garden pavilion, hours: 4 }
+  - { at: Y-04-13 11:00, action: draft-invoice }
+  - { at: Y-04-14 10:00, action: issue-invoice }
+  - { at: Y-04-20 09:00, action: receive-payment, reference: sale-4, amount: 2380 }
+  - { at: Y-04-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-04-21 09:00, action: confirm-expenses }
+  - { at: Y-04-21 11:00, action: classify-taxes }
+  - { at: Y-04-21 12:00, action: match-payment }
+  - { at: Y-04-22 10:00, action: confirm-sale, vatDate: Y-04-12 }
+  - { at: Y-04-end 14:00, action: close-month }
+
+  # May
+  - at: Y-05-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-5
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-05-11 08:00, action: work, project: Studio extension, hours: 4 }
+  - { at: Y-05-12 08:00, action: work, project: Studio extension, hours: 4 }
+  - { at: Y-05-13 11:00, action: draft-invoice }
+  - { at: Y-05-14 10:00, action: issue-invoice }
+  - { at: Y-05-20 09:00, action: receive-payment, reference: sale-5, amount: 2380 }
+  - { at: Y-05-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-05-21 09:00, action: confirm-expenses }
+  - { at: Y-05-21 12:00, action: match-payment }
+  - { at: Y-05-22 10:00, action: confirm-sale, vatDate: Y-05-12 }
+  - { at: Y-05-end 14:00, action: close-month }
+
+  # June
+  - at: Y-06-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-6
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-06-11 08:00, action: work, project: Library renovation, hours: 4 }
+  - { at: Y-06-12 08:00, action: work, project: Library renovation, hours: 4 }
+  - { at: Y-06-13 11:00, action: draft-invoice }
+  - { at: Y-06-14 10:00, action: issue-invoice }
+  - { at: Y-06-20 09:00, action: receive-payment, reference: sale-6, amount: 2380 }
+  - { at: Y-06-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-06-21 09:00, action: confirm-expenses }
+  - { at: Y-06-21 12:00, action: match-payment }
+  - { at: Y-06-22 10:00, action: confirm-sale, vatDate: Y-06-12 }
+  - { at: Y-06-30 10:00, action: restore-backup }
+  - { at: Y-06-end 14:00, action: close-month }
+
+  # July
+  - at: Y-07-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-7
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-07-09 09:00, action: pay-tax, type: vat, reference: tax-7, period: Q2, amount: 1083 }
+  - { at: Y-07-11 08:00, action: work, project: Garden pavilion, hours: 3 }
+  - { at: Y-07-12 08:00, action: work, project: Garden pavilion, hours: 3 }
+  - { at: Y-07-13 11:00, action: draft-invoice }
+  - { at: Y-07-14 10:00, action: issue-invoice }
+  - { at: Y-07-20 09:00, action: receive-payment, reference: sale-7, amount: 1785 }
+  - { at: Y-07-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-07-21 09:00, action: confirm-expenses }
+  - { at: Y-07-21 11:00, action: classify-taxes }
+  - { at: Y-07-21 12:00, action: match-payment }
+  - { at: Y-07-22 10:00, action: confirm-sale, vatDate: Y-07-12 }
+  - { at: Y-07-end 14:00, action: close-month }
+
+  # August
+  - at: Y-08-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-8
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-08-11 08:00, action: work, project: Studio extension, hours: 3 }
+  - { at: Y-08-12 08:00, action: work, project: Studio extension, hours: 3 }
+  - { at: Y-08-13 11:00, action: draft-invoice }
+  - { at: Y-08-14 10:00, action: issue-invoice }
+  - { at: Y-08-20 09:00, action: receive-payment, reference: sale-8, amount: 1785 }
+  - { at: Y-08-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-08-21 09:00, action: confirm-expenses }
+  - { at: Y-08-21 12:00, action: match-payment }
+  - { at: Y-08-22 10:00, action: confirm-sale, vatDate: Y-08-12 }
+  - { at: Y-08-end 14:00, action: close-month }
+
+  # September
+  - at: Y-09-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-9
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-09-11 08:00, action: work, project: Library renovation, hours: 3 }
+  - { at: Y-09-12 08:00, action: work, project: Library renovation, hours: 3 }
+  - { at: Y-09-13 11:00, action: draft-invoice }
+  - { at: Y-09-14 10:00, action: issue-invoice }
+  - { at: Y-09-20 09:00, action: receive-payment, reference: sale-9, amount: 1785 }
+  - { at: Y-09-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-09-21 09:00, action: confirm-expenses }
+  - { at: Y-09-21 12:00, action: match-payment }
+  - { at: Y-09-22 10:00, action: confirm-sale, vatDate: Y-09-12 }
+  - { at: Y-09-end 14:00, action: close-month }
+
+  # October
+  - at: Y-10-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-10
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-10-09 09:00, action: pay-tax, type: vat, reference: tax-10, period: Q3, amount: 798 }
+  - { at: Y-10-11 08:00, action: work, project: Garden pavilion, hours: 5 }
+  - { at: Y-10-12 08:00, action: work, project: Garden pavilion, hours: 5 }
+  - { at: Y-10-13 11:00, action: draft-invoice }
+  - { at: Y-10-14 10:00, action: issue-invoice }
+  - { at: Y-10-20 09:00, action: receive-payment, reference: sale-10, amount: 2975 }
+  - { at: Y-10-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-10-21 09:00, action: confirm-expenses }
+  - { at: Y-10-21 11:00, action: classify-taxes }
+  - { at: Y-10-21 12:00, action: match-payment }
+  - { at: Y-10-22 10:00, action: confirm-sale, vatDate: Y-10-12 }
+  - { at: Y-10-end 14:00, action: close-month }
+
+  # November
+  - at: Y-11-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-11
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-11-11 08:00, action: work, project: Studio extension, hours: 5 }
+  - { at: Y-11-12 08:00, action: work, project: Studio extension, hours: 5 }
+  - { at: Y-11-13 11:00, action: draft-invoice }
+  - { at: Y-11-14 10:00, action: issue-invoice }
+  - { at: Y-11-20 09:00, action: receive-payment, reference: sale-11, amount: 2975 }
+  - { at: Y-11-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-11-21 09:00, action: confirm-expenses }
+  - { at: Y-11-21 12:00, action: match-payment }
+  - { at: Y-11-22 10:00, action: confirm-sale, vatDate: Y-11-12 }
+  - { at: Y-11-end 14:00, action: close-month }
+
+  # December
+  - at: Y-12-05 07:00
+    action: purchase
+    category: materials
+    reference: materials-12
+    supplier: Musterbedarf
+    net: 100
+    vat: 19
+    receipt: true
+  - { at: Y-12-11 08:00, action: work, project: Library renovation, hours: 5 }
+  - { at: Y-12-12 08:00, action: work, project: Library renovation, hours: 5 }
+  - { at: Y-12-13 11:00, action: draft-invoice }
+  - { at: Y-12-14 10:00, action: issue-invoice }
+  - { at: Y-12-20 09:00, action: receive-payment, reference: sale-12, amount: 2975 }
+  - { at: Y-12-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-12-21 09:00, action: confirm-expenses }
+  - { at: Y-12-21 12:00, action: match-payment }
+  - { at: Y-12-22 10:00, action: confirm-sale, vatDate: Y-12-12 }
+  - { at: Y-12-31 10:00, action: restore-backup }
+  - { at: Y-12-end 14:00, action: close-month }
+
+  # Recheck the prior year in January.
+  - { at: next-01-15 10:00, action: review-year }
+
+# Additional test runs change just these facts. Moving a purchase moves its
+# delivery, evidence and bank debit together, including the month of import.
+variants:
+  delayedPurchase: { reference: materials-3, moveTo: Y-04-02 07:00 }
+  earlyPayment: { reference: materials-1, moveTo: Y-01-05 07:00 }
+  missingReceipt: { reference: materials-12, removeAt: next-01-16 10:00, reattachAt: next-01-17 10:00 }
+
+  # Extra transactions for a separate run. The ordinary year stays unchanged.
+  mixed:
+    - at: Y-01-11 07:10
+      action: purchase
+      category: software
+      reference: app
+      supplier: 'Test; "Studio" & Office'
+      net: 50
+      vat: 9.50
+      receipt: true
+    - at: Y-01-11 07:20
+      action: purchase
+      category: reading
+      reference: book
+      supplier: Testverlag
+      net: 20
+      vat: 1.40
+      vatTreatment: reduced
+    - at: Y-01-11 07:30
+      action: purchase
+      category: insurance
+      reference: policy
+      supplier: Testversicherung
+      net: 40
+      vat: 0
+      vatTreatment: exempt
+    - at: Y-01-11 07:40
+      action: purchase
+      category: computer
+      reference: pc
+      supplier: Testcomputer
+      net: 1000
+      vat: 190
+      asset: { name: Laptop, method: it, years: 1, standalone: true }
+    - { at: Y-04-09 10:00, action: pay-tax, type: personal, amount: 82, reference: private-tax }

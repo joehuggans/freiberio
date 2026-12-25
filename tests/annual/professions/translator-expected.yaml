@@ -1,0 +1,189 @@
+# Independent journal in EUR. See docs/tax-year-testing.md for the arithmetic and assumptions.
+# EUR throughout. Explicit B2B treatment per engagement. The tax IDs are fictional placeholders.
+profile: translator
+
+months:
+  # January
+  - yearToDate: { income: 2856, expenses: 571.20, profit: 2284.80 }
+    invoices:
+      - invoice: INV-Y-0001
+        client: Testverlag
+        visits: 5
+        serviceFrom: Y-01-11
+        serviceTo: Y-01-15
+        issued: Y-01-16
+        payments:
+          - { source: credit-1, paid: Y-01-20, vatDate: Y-01-15, rate: standard, net: 2400, vat: 456 }
+  # February
+  - yearToDate: { income: 4456, expenses: 678.20, profit: 3777.80 }
+    invoices:
+      - invoice: INV-Y-0002
+        client: Mustertechnik
+        countryCode: AT
+        vatReason: REVERSE_CHARGE_EU
+        visits: 3
+        serviceFrom: Y-02-13
+        serviceTo: Y-02-15
+        issued: Y-02-16
+        payments:
+          - { source: credit-2, paid: Y-02-20, vatDate: Y-02-15, rate: 0, net: 1600, vat: 0 }
+  # March
+  - yearToDate: { income: 5736, expenses: 858.20, profit: 4877.80 }
+    invoices:
+      - invoice: INV-Y-0003
+        client: Example Devices Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        visits: 3
+        serviceFrom: Y-03-13
+        serviceTo: Y-03-15
+        issued: Y-03-16
+        payments:
+          - { source: credit-3, paid: Y-03-20, vatDate: Y-03-15, rate: 0, net: 1280, vat: 0 }
+  # April
+  - yearToDate: { income: 9163.20, expenses: 1573, profit: 7590.20 }
+    invoices:
+      - invoice: INV-Y-0004
+        client: Testverlag
+        visits: 6
+        serviceFrom: Y-04-10
+        serviceTo: Y-04-15
+        issued: Y-04-16
+        payments:
+          - { source: credit-4, paid: Y-04-20, vatDate: Y-04-15, rate: standard, net: 2880, vat: 547.20 }
+  # May
+  - yearToDate: { income: 10603.20, expenses: 2072.80, profit: 8530.40 }
+    invoices:
+      - invoice: INV-Y-0005
+        client: Mustertechnik
+        countryCode: AT
+        vatReason: REVERSE_CHARGE_EU
+        visits: 3
+        serviceFrom: Y-05-13
+        serviceTo: Y-05-15
+        issued: Y-05-16
+        payments:
+          - { source: credit-5, paid: Y-05-20, vatDate: Y-05-15, rate: 0, net: 1440, vat: 0 }
+  # June
+  - yearToDate: { income: 11723.20, expenses: 2162.05, profit: 9561.15 }
+    invoices:
+      - invoice: INV-Y-0006
+        client: Example Devices Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        visits: 2
+        serviceFrom: Y-06-14
+        serviceTo: Y-06-15
+        issued: Y-06-16
+        payments:
+          - { source: credit-6, paid: Y-06-20, vatDate: Y-06-15, rate: 0, net: 1120, vat: 0 }
+  # July
+  - yearToDate: { income: 14864.80, expenses: 2629.60, profit: 12235.20 }
+    invoices:
+      - invoice: INV-Y-0007
+        client: Testverlag
+        visits: 5
+        serviceFrom: Y-07-11
+        serviceTo: Y-07-15
+        issued: Y-07-16
+        payments:
+          - { source: credit-7, paid: Y-07-20, vatDate: Y-07-15, rate: standard, net: 2640, vat: 501.60 }
+  # August
+  - yearToDate: { income: 16784.80, expenses: 2724.80, profit: 14060 }
+    invoices:
+      - invoice: INV-Y-0008
+        client: Mustertechnik
+        countryCode: AT
+        vatReason: REVERSE_CHARGE_EU
+        visits: 4
+        serviceFrom: Y-08-12
+        serviceTo: Y-08-15
+        issued: Y-08-16
+        payments:
+          - { source: credit-8, paid: Y-08-20, vatDate: Y-08-15, rate: 0, net: 1920, vat: 0 }
+  # September
+  - yearToDate: { income: 18224.80, expenses: 2962.80, profit: 15262 }
+    invoices:
+      - invoice: INV-Y-0009
+        client: Example Devices Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        visits: 3
+        serviceFrom: Y-09-13
+        serviceTo: Y-09-15
+        issued: Y-09-16
+        payments:
+          - { source: credit-9, paid: Y-09-20, vatDate: Y-09-15, rate: 0, net: 1440, vat: 0 }
+  # October
+  - yearToDate: { income: 22032.80, expenses: 3456.92, profit: 18575.88 }
+    invoices:
+      - invoice: INV-Y-0010
+        client: Testverlag
+        visits: 6
+        serviceFrom: Y-10-10
+        serviceTo: Y-10-15
+        issued: Y-10-16
+        payments:
+          - { source: credit-10, paid: Y-10-20, vatDate: Y-10-15, rate: standard, net: 3200, vat: 608 }
+  # November
+  - yearToDate: { income: 24032.80, expenses: 3754.42, profit: 20278.38 }
+    invoices:
+      - invoice: INV-Y-0011
+        client: Mustertechnik
+        countryCode: AT
+        vatReason: REVERSE_CHARGE_EU
+        visits: 4
+        serviceFrom: Y-11-12
+        serviceTo: Y-11-15
+        issued: Y-11-16
+        payments:
+          - { source: credit-11, paid: Y-11-20, vatDate: Y-11-15, rate: 0, net: 2000, vat: 0 }
+  # December
+  - yearToDate: { income: 25632.80, expenses: 3794.42, profit: 21838.38 }
+    invoices:
+      - invoice: INV-Y-0012
+        client: Example Devices Ltd
+        countryCode: GB
+        vatReason: OUTSIDE_GERMANY
+        visits: 3
+        serviceFrom: Y-12-13
+        serviceTo: Y-12-15
+        issued: Y-12-16
+        payments:
+          - { source: credit-12, paid: Y-12-20, vatDate: Y-12-15, rate: 0, net: 1600, vat: 0 }
+
+purchases:
+  - { source: licence-1, date: Y-01-11, field: income.amortisation, deduction: 480, inputVat: 91.20 }
+  - { source: reading-2, date: Y-02-11, field: income.office, deduction: 100, inputVat: 7 }
+  - { source: membership-3, date: Y-03-11, field: income.insuranceAndDues, deduction: 180, inputVat: 0 }
+  - { source: course-4, date: Y-04-11, field: income.training, deduction: 300, inputVat: 57 }
+  - { source: subcontract-5, date: Y-05-11, field: income.contractors, deduction: 420, inputVat: 79.80 }
+  - { source: office-6, date: Y-06-11, field: income.office, deduction: 75, inputVat: 14.25 }
+  - { source: storage-7, date: Y-07-11, field: income.software, deduction: 60, inputVat: 11.40 }
+  - { source: print-8, date: Y-08-11, field: income.office, deduction: 80, inputVat: 15.20 }
+  - { source: coworking-9, date: Y-09-11, field: income.rent, deduction: 200, inputVat: 38 }
+  - { source: email-10, date: Y-10-11, field: income.software, deduction: 48, inputVat: 9.12 }
+  - { source: taxAdvice-11, date: Y-11-11, field: income.advice, deduction: 250, inputVat: 47.50 }
+  - { source: post-12, date: Y-12-11, field: income.office, deduction: 40, inputVat: 0 }
+
+taxPayments:
+  - { source: vat-q1, date: Y-04-09, field: income.vatPaid, amount: 357.80 }
+  - { source: vat-q2, date: Y-07-09, field: income.vatPaid, amount: 396.15 }
+  - { source: vat-q3, date: Y-10-09, field: income.vatPaid, amount: 437 }
+
+periods:
+  Q1: { fields: { advance.eu: 1600, advance.outside: 1280, advance.input: 98.20, advance.standard: 2400 }, sales: 456, net: 357.80 }
+  Q2: { fields: { advance.eu: 1440, advance.outside: 1120, advance.input: 151.05, advance.standard: 2880 }, sales: 547.20, net: 396.15 }
+  Q3: { fields: { advance.eu: 1920, advance.outside: 1440, advance.input: 64.60, advance.standard: 2640 }, sales: 501.60, net: 437 }
+  Q4: { fields: { advance.eu: 2000, advance.outside: 1600, advance.input: 56.62, advance.standard: 3200 }, sales: 608, net: 551.38 }
+
+annual:
+  fields: { annual.standard: 11120, annual.outside: 5440, annual.input: 370.47, annual.eu: 6960 }
+  totals: { sales: 2112.80, reverse: 0, input: 370.47, net: 1742.33 }
+  declared: 1742.33
+  balance: 0
+  usingPaymentsOnly: { declared: 1190.95, balance: 551.38 }
+
+income:
+  fields: { income.outside: 12400, income.contractors: 420, income.fees: 11120, income.amortisation: 480, income.collected: 2112.80, income.rent: 200, income.input: 370.47, income.vatPaid: 1190.95, income.advice: 250, income.insuranceAndDues: 180, income.software: 108, income.office: 295, income.training: 300 }
+  totals: { income: 25632.80, expenses: 3794.42, profit: 21838.38 }

@@ -9,6 +9,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "tsx --test \"tests/**/*.test.ts\"",
     "test:annual": "node --import tsx tests/annual/annual.test.ts",
+    "test:annual:edge": "node --import tsx tests/annual/edge-cases/edge.test.ts",
     "test:annual:coverage": "node --import tsx tests/annual/annual.test.ts --expense-coverage",
     "test:annual:watch": "tsx watch --include 'src/**/*' --include 'tests/**/*' tests/annual/annual.test.ts",
     "test:annual:browser": "node --import tsx tests/annual/annual-browser.ts",

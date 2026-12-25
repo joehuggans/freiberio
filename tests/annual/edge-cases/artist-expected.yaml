@@ -1,0 +1,71 @@
+profile: artist
+cases:
+  mixed-use-asset:
+    checks:
+      mixed:
+        # Exclude €300 depreciation and €684 input VAT together pending assessment.
+        pending: { equipment-7: "Review the asset, business use and depreciation." }
+        rejected: Review the asset, business use and depreciation.
+        exclude: [equipment-7]
+        income: { income: 18088, expenses: 4908, profit: 13180 }
+        periods:
+          Q3: { fields: { advance.input: 106.40, advance.standard: 6600 }, sales: 1254, net: 1147.60 }
+        annual:
+          fields: { annual.standard: 15200, annual.input: 378.10 }
+          totals: { sales: 2888, reverse: 0, input: 378.10, net: 2509.90 }
+  acquisition-month:
+    checks:
+      august:
+        # Available for use in August. €3,600 / 72 months × 5 months. July VAT stays put.
+        exclude: [equipment-7]
+        postings:
+          - { source: equipment-7, date: Y-07-11, income: { income.input: 684 }, advance: { advance.input: 684 }, annual: { annual.input: 684 } }
+          - { source: equipment-7, date: Y-08-01, income: { income.depreciation: 250 } }
+        income: { income: 18088, expenses: 5842, profit: 12246 }
+        asset:
+          reference: equipment-7
+          date: Y-08-01
+          cost: 3600
+          schedule:
+            - { year: Y, amount: 250, remaining: 3350 }
+            - { year: Y+1, amount: 600, remaining: 2750 }
+            - { year: Y+2, amount: 600, remaining: 2150 }
+            - { year: Y+3, amount: 600, remaining: 1550 }
+            - { year: Y+4, amount: 600, remaining: 950 }
+            - { year: Y+5, amount: 600, remaining: 350 }
+            - { year: Y+6, amount: 350, remaining: 0 }
+  disposal-proceeds:
+    checks:
+      unresolved:
+        # No disposal posting workflow. Keep the proceeds under Other for separate review.
+        skipped: [0]
+        rows: [{ date: Y-12-17, reference: equipment-sale, amount: 2380 }]
+        pending: { equipment-sale: Check the tax treatment. }
+        rejected: Check payment amounts, document links and classifications.
+  asset-carry-forward:
+    checks:
+      projected:
+        skipped: [0]
+        rows: [{ date: next-01-11, reference: sale-next, amount: 3500 }]
+        pendingNextOnly: { sale-next: No verified rules for this tax year. }
+        rejected: No verified rules for this tax year.
+        exclude: [equipment-7]
+        postings:
+          - { source: equipment-7, date: Y-07-11, income: { income.input: 684 }, advance: { advance.input: 684 }, annual: { annual.input: 684 } }
+          - { source: equipment-7, date: Y-12-01, income: { income.depreciation: 42.86 } }
+        income: { income: 18088, expenses: 5634.86, profit: 12453.14 }
+        asset:
+          reference: equipment-7
+          date: Y-12-01
+          cost: 3600
+          # Round cumulative 360,000 × months / 84 cents, taking differences at each December.
+          # This projection assumes continued use until a disposal has been processed.
+          schedule:
+            - { year: Y, amount: 42.86, remaining: 3557.14 }
+            - { year: Y+1, amount: 514.28, remaining: 3042.86 }
+            - { year: Y+2, amount: 514.29, remaining: 2528.57 }
+            - { year: Y+3, amount: 514.28, remaining: 2014.29 }
+            - { year: Y+4, amount: 514.29, remaining: 1500 }
+            - { year: Y+5, amount: 514.29, remaining: 985.71 }
+            - { year: Y+6, amount: 514.28, remaining: 471.43 }
+            - { year: Y+7, amount: 471.43, remaining: 0 }

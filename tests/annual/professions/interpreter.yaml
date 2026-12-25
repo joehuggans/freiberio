@@ -1,0 +1,189 @@
+# Fictional practice. All times UTC and all amounts EUR. See docs/tax-year-testing.md.
+# Domestic small business under § 19 UStG. No input VAT deduction, VAT periods or annual VAT worksheet.
+profile: interpreter
+title: { en: Interpreter, de: Dolmetschen }
+start: prev-12-31 12:00
+business:
+  name: Nika Muster
+  street: Beispielweg 10
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Geschäftskonto
+  hourlyRate: 60
+  service: On-site interpreting
+  vatStatus: small_business
+  vatFrequency: yearly
+  invoiceVatPercent: 0
+  invoiceVatReason: SMALL_BUSINESS
+
+clients:
+  - { name: Fachforum, street: Testweg 1, project: Workshops }
+  - { name: Beispielbüro, street: Testweg 2, project: Meetings }
+
+annualReview: null
+
+activities:
+  # January
+  - { at: Y-01-02 08:00, action: open-practice }
+  - { at: Y-01-11 07:00, action: purchase, reference: rail-1, category: rail, supplier: Bahnreise, net: 80, vat: 5.60, vatTreatment: reduced }
+  - { at: Y-01-14 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-01-15 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-01-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-01-16 09:15, action: issue-invoice }
+  - { at: Y-01-20 16:00, action: receive-payment, reference: credit-1, invoice: INV-Y-0001, amount: 840 }
+  - { at: Y-01-21 08:00, action: import-statement }
+  - { at: Y-01-21 08:15, action: confirm-expenses }
+  - { at: Y-01-21 09:00, action: match-payment, reference: credit-1 }
+  - { at: Y-01-21 09:15, action: confirm-sale, reference: credit-1, vatDate: null }
+  - { at: Y-01-end 13:00, action: close-month }
+
+  # February
+  - { at: Y-02-11 07:00, action: purchase, reference: transit-2, category: transit, supplier: Nahverkehr, net: 40, vat: 2.80, vatTreatment: reduced }
+  - { at: Y-02-14 08:00, action: work, project: Meetings, hours: 4 }
+  - { at: Y-02-15 08:00, action: work, project: Meetings, hours: 4 }
+  - { at: Y-02-16 09:00, action: draft-invoice, client: Beispielbüro }
+  - { at: Y-02-16 09:15, action: issue-invoice }
+  - { at: Y-02-20 16:00, action: receive-payment, reference: credit-2, invoice: INV-Y-0002, amount: 480 }
+  - { at: Y-02-21 08:00, action: import-statement }
+  - { at: Y-02-21 08:15, action: confirm-expenses }
+  - { at: Y-02-21 09:00, action: match-payment, reference: credit-2 }
+  - { at: Y-02-21 09:15, action: confirm-sale, reference: credit-2, vatDate: null }
+  - { at: Y-02-end 13:00, action: close-month }
+
+  # March
+  - { at: Y-03-11 07:00, action: purchase, reference: lodging-3, category: lodging, supplier: Tagungshotel, net: 140, vat: 9.80, vatTreatment: reduced }
+  - { at: Y-03-12 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-03-13 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-03-14 08:00, action: work, project: Workshops, hours: 5 }
+  - { at: Y-03-15 08:00, action: work, project: Workshops, hours: 5 }
+  - { at: Y-03-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-03-16 09:15, action: issue-invoice }
+  - { at: Y-03-20 16:00, action: receive-payment, reference: credit-3, invoice: INV-Y-0003, amount: 1320 }
+  - { at: Y-03-21 08:00, action: import-statement }
+  - { at: Y-03-21 08:15, action: confirm-expenses }
+  - { at: Y-03-21 09:00, action: match-payment, reference: credit-3 }
+  - { at: Y-03-21 09:15, action: confirm-sale, reference: credit-3, vatDate: null }
+  - { at: Y-03-end 13:00, action: close-month }
+
+  # April
+  - { at: Y-04-11 07:00, action: purchase, reference: print-4, category: print, supplier: Skriptdruck, net: 50, vat: 9.50 }
+  - { at: Y-04-13 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-04-14 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-04-15 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-04-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-04-16 09:15, action: issue-invoice }
+  - { at: Y-04-20 16:00, action: receive-payment, reference: credit-4, invoice: INV-Y-0004, amount: 1080 }
+  - { at: Y-04-21 08:00, action: import-statement }
+  - { at: Y-04-21 08:15, action: confirm-expenses }
+  - { at: Y-04-21 09:00, action: match-payment, reference: credit-4 }
+  - { at: Y-04-21 09:15, action: confirm-sale, reference: credit-4, vatDate: null }
+  - { at: Y-04-end 13:00, action: close-month }
+
+  # May
+  - { at: Y-05-11 07:00, action: purchase, reference: meeting-5, category: meeting, supplier: Konferenzbüro, net: 100, vat: 19 }
+  - { at: Y-05-12 08:00, action: work, project: Meetings, hours: 7 }
+  - { at: Y-05-13 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-05-14 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-05-15 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-05-16 09:00, action: draft-invoice, client: Beispielbüro }
+  - { at: Y-05-16 09:15, action: issue-invoice }
+  - { at: Y-05-20 16:00, action: receive-payment, reference: credit-5, invoice: INV-Y-0005, amount: 1500 }
+  - { at: Y-05-21 08:00, action: import-statement }
+  - { at: Y-05-21 08:15, action: confirm-expenses }
+  - { at: Y-05-21 09:00, action: match-payment, reference: credit-5 }
+  - { at: Y-05-21 09:15, action: confirm-sale, reference: credit-5, vatDate: null }
+  - { at: Y-05-end 13:00, action: close-month }
+
+  # June
+  - { at: Y-06-11 07:00, action: purchase, reference: post-6, category: post, supplier: Briefdienst, net: 12, vat: 0, vatTreatment: exempt }
+  - { at: Y-06-13 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-06-14 08:00, action: work, project: Workshops, hours: 5 }
+  - { at: Y-06-15 08:00, action: work, project: Workshops, hours: 5 }
+  - { at: Y-06-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-06-16 09:15, action: issue-invoice }
+  - { at: Y-06-20 16:00, action: receive-payment, reference: credit-6, invoice: INV-Y-0006, amount: 960 }
+  - { at: Y-06-21 08:00, action: import-statement }
+  - { at: Y-06-21 08:15, action: confirm-expenses }
+  - { at: Y-06-21 09:00, action: match-payment, reference: credit-6 }
+  - { at: Y-06-21 09:15, action: confirm-sale, reference: credit-6, vatDate: null }
+  - { at: Y-06-30 12:00, action: restore-backup }
+  - { at: Y-06-end 13:00, action: close-month }
+
+  # July
+  - { at: Y-07-11 07:00, action: purchase, reference: maintenance-7, category: maintenance, supplier: IT Service, net: 150, vat: 28.50 }
+  - { at: Y-07-14 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-07-15 08:00, action: work, project: Meetings, hours: 5 }
+  - { at: Y-07-16 09:00, action: draft-invoice, client: Beispielbüro }
+  - { at: Y-07-16 09:15, action: issue-invoice }
+  - { at: Y-07-20 16:00, action: receive-payment, reference: credit-7, invoice: INV-Y-0007, amount: 660 }
+  - { at: Y-07-21 08:00, action: import-statement }
+  - { at: Y-07-21 08:15, action: confirm-expenses }
+  - { at: Y-07-21 09:00, action: match-payment, reference: credit-7 }
+  - { at: Y-07-21 09:15, action: confirm-sale, reference: credit-7, vatDate: null }
+  - { at: Y-07-end 13:00, action: close-month }
+
+  # August
+  - { at: Y-08-11 07:00, action: purchase, reference: rental-8, category: rental, supplier: Tontechnik, net: 120, vat: 22.80 }
+  - { at: Y-08-21 08:00, action: import-statement }
+  - { at: Y-08-21 08:15, action: confirm-expenses }
+  - { at: Y-08-end 13:00, action: close-month }
+
+  # September
+  - { at: Y-09-11 07:00, action: purchase, reference: security-9, category: security, supplier: Datenschutzdienst, net: 40, vat: 7.60 }
+  - { at: Y-09-13 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-09-14 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-09-15 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-09-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-09-16 09:15, action: issue-invoice }
+  - { at: Y-09-20 16:00, action: receive-payment, reference: credit-9, invoice: INV-Y-0008, amount: 1260 }
+  - { at: Y-09-21 08:00, action: import-statement }
+  - { at: Y-09-21 08:15, action: confirm-expenses }
+  - { at: Y-09-21 09:00, action: match-payment, reference: credit-9 }
+  - { at: Y-09-21 09:15, action: confirm-sale, reference: credit-9, vatDate: null }
+  - { at: Y-09-end 13:00, action: close-month }
+
+  # October
+  - { at: Y-10-11 07:00, action: purchase, reference: software-10, category: software, supplier: Terminplanung, net: 60, vat: 11.40 }
+  - { at: Y-10-12 08:00, action: work, project: Meetings, hours: 7 }
+  - { at: Y-10-13 08:00, action: work, project: Meetings, hours: 7 }
+  - { at: Y-10-14 08:00, action: work, project: Meetings, hours: 7 }
+  - { at: Y-10-15 08:00, action: work, project: Meetings, hours: 7 }
+  - { at: Y-10-16 09:00, action: draft-invoice, client: Beispielbüro }
+  - { at: Y-10-16 09:15, action: issue-invoice }
+  - { at: Y-10-20 16:00, action: receive-payment, reference: credit-10, invoice: INV-Y-0009, amount: 1680 }
+  - { at: Y-10-21 08:00, action: import-statement }
+  - { at: Y-10-21 08:15, action: confirm-expenses }
+  - { at: Y-10-21 09:00, action: match-payment, reference: credit-10 }
+  - { at: Y-10-21 09:15, action: confirm-sale, reference: credit-10, vatDate: null }
+  - { at: Y-10-end 13:00, action: close-month }
+
+  # November
+  - { at: Y-11-11 07:00, action: purchase, reference: books-11, category: books, supplier: Testbuchhaltung, net: 75, vat: 14.25 }
+  - { at: Y-11-13 08:00, action: work, project: Workshops, hours: 7 }
+  - { at: Y-11-14 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-11-15 08:00, action: work, project: Workshops, hours: 6 }
+  - { at: Y-11-16 09:00, action: draft-invoice, client: Fachforum }
+  - { at: Y-11-16 09:15, action: issue-invoice }
+  - { at: Y-11-20 16:00, action: receive-payment, reference: credit-11, invoice: INV-Y-0010, amount: 1140 }
+  - { at: Y-11-21 08:00, action: import-statement }
+  - { at: Y-11-21 08:15, action: confirm-expenses }
+  - { at: Y-11-21 09:00, action: match-payment, reference: credit-11 }
+  - { at: Y-11-21 09:15, action: confirm-sale, reference: credit-11, vatDate: null }
+  - { at: Y-11-end 13:00, action: close-month }
+
+  # December
+  - { at: Y-12-11 07:00, action: purchase, reference: exam-12, category: exam, supplier: Sprachprüfung, net: 200, vat: 38 }
+  - { at: Y-12-14 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-12-15 08:00, action: work, project: Meetings, hours: 6 }
+  - { at: Y-12-16 09:00, action: draft-invoice, client: Beispielbüro }
+  - { at: Y-12-16 09:15, action: issue-invoice }
+  - { at: Y-12-20 16:00, action: receive-payment, reference: credit-12, invoice: INV-Y-0011, amount: 720 }
+  - { at: Y-12-21 08:00, action: import-statement }
+  - { at: Y-12-21 08:15, action: confirm-expenses }
+  - { at: Y-12-21 09:00, action: match-payment, reference: credit-12 }
+  - { at: Y-12-21 09:15, action: confirm-sale, reference: credit-12, vatDate: null }
+  - { at: Y-12-31 12:00, action: restore-backup }
+  - { at: Y-12-end 13:00, action: close-month }
+
+  - { at: next-01-15 10:00, action: review-year }

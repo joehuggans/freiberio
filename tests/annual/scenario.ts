@@ -42,6 +42,7 @@ const payTax = z.strictObject({
   at, action: z.literal("pay-tax"), type: z.enum(["vat", "vat-refund", "personal"]),
   reference, account: account.optional(), period: period.optional(), amount, description,
 });
+const entryLines = z.array(z.strictObject({ description: text, vatPercent: invoiceRate })).min(2);
 const activity = z.discriminatedUnion("action", [
   z.strictObject({ at, action: z.literal("open-practice") }),
   z.strictObject({ at, action: z.literal("change-address"), street: text, effectiveFrom: date }),
@@ -54,6 +55,7 @@ const activity = z.discriminatedUnion("action", [
     at, action: z.literal("draft-invoice"), client: text.optional(),
     groupBy: z.enum(["project", "entry"]).default("project"),
     notes: z.string().max(2000).default(""), vatPercent: invoiceRate.optional(), vatReason: saleReason.optional(),
+    entryLines: entryLines.optional(),
   }),
   z.strictObject({ at, action: z.literal("issue-invoice") }),
   z.strictObject({
@@ -178,6 +180,8 @@ function checkCalendar(scenario: Scenario) {
         const client = clients.find((c) => c.project === project)!;
         if (step.client && step.client !== client.name) fail("Invoice client does not own the project");
         const reason = step.vatReason ?? business.invoiceVatReason;
+        if (step.entryLines && (reason || step.vatPercent || step.groupBy !== "entry"))
+          fail("Specify rates only on the individual domestic invoice lines");
         if ((reason && step.vatPercent !== undefined) ||
             (reason === "SMALL_BUSINESS") !== small ||
             (reason === "REVERSE_CHARGE_EU") !== (client.countryCode === "AT") ||
@@ -313,16 +317,22 @@ const totals = z.strictObject({ income: cents, expenses: cents, profit: cents })
 const fields = z.record(z.string().regex(/^[1-9]\d{0,3}$/), cents);
 const field = z.int().min(1).max(9999);
 const vatFields = z.strictObject({ standard: field, reduced: field, eu: field, outside: field, input: field });
-const yearReference = z.strictObject({
+export const yearReference = z.strictObject({
   year: taxYear, revision: text,
   rates: z.strictObject({ standard: invoiceRate, reduced: invoiceRate }),
   advance: vatFields, annual: vatFields,
-  income: z.strictObject({ fees: field, collected: field, small: field, outside: field, conversionFees: field, input: field }),
+  income: z.strictObject({ fees: field, collected: field, small: field, outside: field, otherExpenses: field, input: field }).catchall(field),
 });
 export type YearReference = z.infer<typeof yearReference>;
 
-export function parseYearReference(yaml: string) {
-  const ref = yearReference.parse(parse(yaml, { maxAliasCount: 0 }));
+export type Document = Record<string, unknown>;
+
+export function decodeYaml(input: string | Document): unknown {
+  return typeof input === "string" ? parse(input, { maxAliasCount: 0 }) : input;
+}
+
+export function parseYearReference(yaml: string | Document) {
+  const ref = yearReference.parse(decodeYaml(yaml));
   for (const group of [ref.rates, ref.advance, ref.annual, ref.income]) {
     const values = Object.values(group);
     if (new Set(values).size !== values.length) throw new Error("Duplicate rate or field in " + ref.revision);
@@ -340,6 +350,7 @@ const income = z.strictObject({ fields, totals });
 const payment = z.strictObject({
   source: reference, grouped: z.literal(true).optional(), paid: date, vatDate: date.nullable(), net: amount, vat: cents, account: account.optional(),
   rate: z.union([invoiceRate, z.literal(0)]).optional(),
+  shares: z.array(z.strictObject({ rate: invoiceRate, net: amount, vat: cents.pipe(z.int().nonnegative()) })).min(2).optional(),
   conversion: z.strictObject({
     creditEur: amount, feeGbp: amount, feeEur: amount, incomeEur: amount, vatBaseEur: amount,
   }).optional(),
@@ -372,10 +383,11 @@ const results = z.strictObject({
 });
 
 export type Expected = z.infer<typeof results>;
+export type JournalInput = z.input<typeof results>;
 export type AnnualCase = { scenario: Scenario; expected: Expected; reference: YearReference };
 
-export function parseActivities(yaml: string) {
-  const value = checkCalendar(activities.parse(parse(yaml, { maxAliasCount: 0 })));
+export function parseActivities(yaml: string | Document) {
+  const value = checkCalendar(activities.parse(decodeYaml(yaml)));
   if (value.reviewPurchases.length) withReviewPurchases(value);
   if (value.variants) {
     movePurchase(value, value.variants.delayedPurchase);
@@ -385,8 +397,11 @@ export function parseActivities(yaml: string) {
   return value;
 }
 
-export function parseResults(yaml: string) {
-  const value = results.parse(parse(yaml, { maxAliasCount: 0 }));
+export function parseResults(yaml: string | Document) {
+  return checkResults(results.parse(decodeYaml(yaml)));
+}
+
+export function checkResults(value: Expected) {
   const numbers = new Set<string>();
   const groups = new Map<string, { paid: string; invoices: Set<string> }>();
   const entries = [...value.purchases, ...value.taxPayments, ...value.transfers];
@@ -411,6 +426,15 @@ export function parseResults(yaml: string) {
           bill.payments.some((p) => !!p.conversion !== sterling || (p.rate === 0) !== !!reason ||
             (!!reason && p.vat !== 0) || (p.vatDate === null) !== (reason === "SMALL_BUSINESS")))
         throw new Error("Check expected currency, VAT and settlement for " + bill.invoice);
+      const lines = bill.payments[0].shares;
+      for (const payment of bill.payments) {
+        const { shares } = payment;
+        if (shares?.length !== lines?.length || (shares && (payment.rate !== undefined || bill.vatReason ||
+            payment.grouped || shares.some((line, i) => line.rate !== lines![i].rate) ||
+            shares.reduce((sum, line) => sum + line.net, 0) !== payment.net ||
+            shares.reduce((sum, line) => sum + line.vat, 0) !== payment.vat)))
+          throw new Error("Check line shares for " + payment.source);
+      }
       numbers.add(bill.invoice);
       for (const p of bill.payments) {
         if (!p.grouped) {
@@ -461,8 +485,14 @@ export function validatePair(
     if (rate !== undefined && !rates.includes(rate)) throw new Error(filename + " — unexpected VAT rate " + rate);
   };
   checkRate(scenario.business.invoiceVatPercent);
-  for (const step of scenario.activities) if (step.action === "draft-invoice") checkRate(step.vatPercent);
-  for (const bill of expected.months.flatMap((m) => m.invoices)) for (const p of bill.payments) checkRate(p.rate);
+  for (const step of scenario.activities) if (step.action === "draft-invoice") {
+    checkRate(step.vatPercent);
+    for (const line of step.entryLines ?? []) checkRate(line.vatPercent);
+  }
+  for (const bill of expected.months.flatMap((m) => m.invoices)) for (const p of bill.payments) {
+    checkRate(p.rate);
+    for (const share of p.shares ?? []) checkRate(share.rate);
+  }
 
   const checkFields = (form: "advance" | "annual", values: Record<string, number>) => {
     const allowed = Object.values(reference[form]);
@@ -481,3 +511,8 @@ export function validatePair(
   }
   return { scenario, expected, reference };
 }
+
+// Edge variants use the same validated units and calendar invariants as the base year.
+export const annualSchemas = { at, amount, cents, reference, identity, period, totals, fields, vatPeriod,
+  annualVat, annual: results.shape.annual.unwrap(), activity, entryLines, payment };
+export { checkCalendar };

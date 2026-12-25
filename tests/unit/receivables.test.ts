@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allocate, receivables } from "../fixtures/receivables";
-import { bankBalances, invoiceBalances } from "../../src/lib/ledger";
+import { bankBalances, invoiceBalances, orderInstalments } from "../../src/lib/ledger";
 import { writeData } from "../../src/lib/vault/data";
 import { summary } from "../../src/lib/accounting";
 import { finance } from "../../src/lib/ledger-validation";
@@ -64,6 +64,33 @@ test("two 9.99 receipts conserve net and VAT after explicit review", () => {
       .map((f) => f.amount),
     [1679, 319],
   );
+});
+test("editing a receipt date previews the saved order and reopens only affected instalments", () => {
+  let data = allocate(allocate(allocate(receivables([50000, 10000], [10000, 31900, 29500]),
+    0, 10000), 1, 20000, 11900), 2, 29500);
+  for (const c of data.ledger!.conversions) {
+    data = writeData(data, "/api/bank", {
+      action: "reviewSale", revision: data.ledger!.revision, id: c.id, confirmed: true,
+      vatDate: "2026-12-10", valuations: [],
+    }).backup;
+  }
+  const before = data.ledger!;
+  const payment = before.payments.at(-1)!;
+  const date = "2026-12-09";
+  const preview = orderInstalments(before, new Set([data.invoices[0].id]), { id: payment.id, date });
+  assert.equal(invoiceBalances(before).before(payment.id), 30000);
+  assert.equal(invoiceBalances(preview).before(payment.id), 0);
+  const { backup } = writeData(data, "/api/bank", {
+    action: "reviewSale", revision: before.revision, id: before.conversions.at(-1)!.id,
+    payment: { date, conversionDate: date, source: "Studio" }, confirmed: true, vatDate: date, valuations: [],
+  });
+  const after = backup.ledger!;
+  assert.deepEqual(after.allocations, preview.allocations);
+  assert.deepEqual(after.allocations.map((a) => a.amount), [29500, 10000, 11900, 20000]);
+  assert.deepEqual(after.conversions.map((c) => c.confirmed), [false, false, true, true]);
+  assert.equal(after.history.filter((h) => h.action === "reopen").length, 2);
+  assert.ok(before.conversions.every((c) => c.confirmed));
+  assert.deepEqual(due(backup), [0, 0]);
 });
 test("VAT checks target only outstanding invoices and missing records fail locally", () => {
   const data = receivables([47500, 50000, 10000], [56525, 59500]);

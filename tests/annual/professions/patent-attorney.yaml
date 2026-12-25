@@ -1,0 +1,189 @@
+# Fictional practice, UTC. Purchases and bank entries are always in EUR.
+# GBP services for UK businesses. Each invoice settles in the following month, in the same quarter. Fictional GBP per EUR VAT quotes.
+profile: patent-attorney
+title: { en: Patent attorney, de: Patentanwaltskanzlei }
+start: prev-12-31 12:00
+business:
+  name: Noa Beispiel
+  street: Musterweg 14
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Geschäftskonto
+  hourlyRate: 160
+  service: Patent claim analysis
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: 0
+  billingCurrency: GBP
+  invoiceVatReason: OUTSIDE_GERMANY
+
+clients:
+  - { name: Example Robotics Ltd, street: 1 Example Lane, city: London, postalCode: EC1A 1BB, countryCode: GB, project: Optical sensors }
+  - { name: Sample Motors Ltd, street: 2 Example Lane, city: London, postalCode: EC1A 1BB, countryCode: GB, project: Motor controls }
+
+annualReview: { declaredAdvances: -549.10, paymentsOnly: -397.10 }
+
+activities:
+  # January
+  - { at: Y-01-02 07:00, action: open-practice }
+  - { at: Y-01-11 07:00, action: purchase, reference: monitor-1, category: monitor, supplier: Bildschirmhaus, net: 540, vat: 102.60, asset: { name: Drawing display, method: it, years: 1, standalone: false } }
+  - { at: Y-01-13 08:00, action: work, project: Optical sensors, hours: 6 }
+  - { at: Y-01-14 08:00, action: work, project: Optical sensors, hours: 6 }
+  - { at: Y-01-15 07:00, action: draft-invoice, client: Example Robotics Ltd }
+  - { at: Y-01-15 07:15, action: issue-invoice }
+  - { at: Y-01-21 08:00, action: import-statement }
+  - { at: Y-01-21 08:15, action: confirm-expenses }
+  - { at: Y-01-end 12:00, action: close-month }
+
+  # February
+  - { at: Y-02-11 07:00, action: purchase, reference: cloud-2, category: cloud, supplier: Rechenzentrum, net: 190, vat: 36.10 }
+  - { at: Y-02-12 08:00, action: work, project: Motor controls, hours: 6 }
+  - { at: Y-02-13 08:00, action: work, project: Motor controls, hours: 6 }
+  - { at: Y-02-14 08:00, action: work, project: Motor controls, hours: 6 }
+  - { at: Y-02-15 07:00, action: draft-invoice, client: Sample Motors Ltd }
+  - { at: Y-02-15 07:15, action: issue-invoice }
+  - { at: Y-02-19 15:00, action: receive-payment, reference: remittance-1, amount: 2237.04, invoice: INV-Y-0001 }
+  - { at: Y-02-21 08:00, action: import-statement }
+  - { at: Y-02-21 08:15, action: confirm-expenses }
+  - { at: Y-02-21 09:00, action: match-payment, reference: remittance-1, feeGbp: 8 }
+  - { at: Y-02-21 09:15, action: confirm-sale, reference: remittance-1, vatDate: Y-01-14 }
+  - { at: Y-02-21 09:30, action: confirm-fee, reference: remittance-1, statementKept: true }
+  - { at: Y-02-end 12:00, action: close-month }
+
+  # March
+  - { at: Y-03-11 07:00, action: purchase, reference: freelance-3, category: freelance, supplier: Zeichenbüro, net: 750, vat: 142.50, description: Technical drawings for sensor project }
+  - { at: Y-03-19 15:00, action: receive-payment, reference: remittance-2, amount: 3415.30, invoice: INV-Y-0002 }
+  - { at: Y-03-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-03-21 08:15, action: confirm-expenses }
+  - { at: Y-03-21 09:00, action: match-payment, reference: remittance-2, feeGbp: 10 }
+  - { at: Y-03-21 09:15, action: confirm-sale, reference: remittance-2, vatDate: Y-02-14 }
+  - { at: Y-03-21 09:30, action: confirm-fee, reference: remittance-2, statementKept: true }
+  - { at: Y-03-end 12:00, action: close-month }
+
+  # April
+  - { at: Y-04-11 07:00, action: purchase, reference: commission-4, category: commission, supplier: Zeichnungsplattform, net: 65, vat: 12.35, description: Procurement commission for outsourced patent drawings }
+  - { at: Y-04-11 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-04-12 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-04-13 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-04-14 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-04-15 07:00, action: draft-invoice, client: Example Robotics Ltd }
+  - { at: Y-04-15 07:15, action: issue-invoice }
+  - { at: Y-04-16 07:10, action: pay-tax, type: vat-refund, period: Q1, reference: vat-q1, amount: 281.20 }
+  - { at: Y-04-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-04-21 08:15, action: confirm-expenses }
+  - { at: Y-04-21 08:30, action: classify-taxes }
+  - { at: Y-04-end 12:00, action: close-month }
+
+  # May
+  - { at: Y-05-11 07:00, action: purchase, reference: ai-5, category: ai, supplier: Textanalyse, net: 120, vat: 22.80, description: Public patent search API usage }
+  - { at: Y-05-13 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-05-14 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-05-15 07:00, action: draft-invoice, client: Sample Motors Ltd }
+  - { at: Y-05-15 07:15, action: issue-invoice }
+  - { at: Y-05-19 15:00, action: receive-payment, reference: remittance-4, amount: 3705.04, invoice: INV-Y-0003 }
+  - { at: Y-05-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-05-21 08:15, action: confirm-expenses }
+  - { at: Y-05-21 09:00, action: match-payment, reference: remittance-4, feeGbp: 6 }
+  - { at: Y-05-21 09:15, action: confirm-sale, reference: remittance-4, vatDate: Y-04-14 }
+  - { at: Y-05-21 09:30, action: confirm-fee, reference: remittance-4, statementKept: true }
+  - { at: Y-05-end 12:00, action: close-month }
+
+  # June
+  - { at: Y-06-11 07:00, action: purchase, reference: air-6, category: air, supplier: Inlandsflug, net: 320, vat: 60.80, description: Berlin to Munich business flight }
+  - { at: Y-06-19 15:00, action: receive-payment, reference: remittance-5, amount: 1873.84, invoice: INV-Y-0004 }
+  - { at: Y-06-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-06-21 08:15, action: confirm-expenses }
+  - { at: Y-06-21 09:00, action: match-payment, reference: remittance-5, feeGbp: 12 }
+  - { at: Y-06-21 09:15, action: confirm-sale, reference: remittance-5, vatDate: Y-05-14 }
+  - { at: Y-06-21 09:30, action: confirm-fee, reference: remittance-5, statementKept: true }
+  - { at: Y-06-30 11:00, action: restore-backup }
+  - { at: Y-06-end 12:00, action: close-month }
+
+  # July
+  - { at: Y-07-11 07:00, action: purchase, reference: incidentals-7, category: incidentals, supplier: Gepäckservice, net: 25, vat: 4.75, description: Luggage storage at station }
+  - { at: Y-07-12 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-07-13 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-07-14 08:00, action: work, project: Optical sensors, hours: 4 }
+  - { at: Y-07-15 07:00, action: draft-invoice, client: Example Robotics Ltd }
+  - { at: Y-07-15 07:15, action: issue-invoice }
+  - { at: Y-07-16 07:10, action: pay-tax, type: vat-refund, period: Q2, reference: vat-q2, amount: 95.95 }
+  - { at: Y-07-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-07-21 08:15, action: confirm-expenses }
+  - { at: Y-07-21 08:30, action: classify-taxes }
+  - { at: Y-07-end 12:00, action: close-month }
+
+  # August
+  - { at: Y-08-11 07:00, action: purchase, reference: assetInterest-8, category: assetInterest, supplier: Technikbank, net: 75, vat: 0, vatTreatment: exempt, description: Interest on dedicated workstation loan }
+  - { at: Y-08-11 08:00, action: work, project: Motor controls, hours: 6 }
+  - { at: Y-08-12 08:00, action: work, project: Motor controls, hours: 6 }
+  - { at: Y-08-13 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-08-14 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-08-15 07:00, action: draft-invoice, client: Sample Motors Ltd }
+  - { at: Y-08-15 07:15, action: issue-invoice }
+  - { at: Y-08-19 15:00, action: receive-payment, reference: remittance-7, amount: 2570.25, invoice: INV-Y-0005 }
+  - { at: Y-08-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-08-21 08:15, action: confirm-expenses }
+  - { at: Y-08-21 09:00, action: match-payment, reference: remittance-7, feeGbp: 5 }
+  - { at: Y-08-21 09:15, action: confirm-sale, reference: remittance-7, vatDate: Y-07-14 }
+  - { at: Y-08-21 09:30, action: confirm-fee, reference: remittance-7, statementKept: true }
+  - { at: Y-08-end 12:00, action: close-month }
+
+  # September
+  - { at: Y-09-11 07:00, action: purchase, reference: security-9, category: security, supplier: Netzschutz, net: 80, vat: 15.20 }
+  - { at: Y-09-19 15:00, action: receive-payment, reference: remittance-8, amount: 4212, invoice: INV-Y-0006 }
+  - { at: Y-09-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-09-21 08:15, action: confirm-expenses }
+  - { at: Y-09-21 09:00, action: match-payment, reference: remittance-8, feeGbp: 10 }
+  - { at: Y-09-21 09:15, action: confirm-sale, reference: remittance-8, vatDate: Y-08-14 }
+  - { at: Y-09-21 09:30, action: confirm-fee, reference: remittance-8, statementKept: true }
+  - { at: Y-09-end 12:00, action: close-month }
+
+  # October
+  - { at: Y-10-11 07:00, action: purchase, reference: consulting-10, category: consulting, supplier: Prozessberatung, net: 410, vat: 77.90 }
+  - { at: Y-10-12 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-10-13 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-10-14 08:00, action: work, project: Optical sensors, hours: 5 }
+  - { at: Y-10-15 07:00, action: draft-invoice, client: Example Robotics Ltd }
+  - { at: Y-10-15 07:15, action: issue-invoice }
+  - { at: Y-10-16 07:10, action: pay-tax, type: vat-refund, period: Q3, reference: vat-q3, amount: 19.95 }
+  - { at: Y-10-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-10-21 08:15, action: confirm-expenses }
+  - { at: Y-10-21 08:30, action: classify-taxes }
+  - { at: Y-10-end 12:00, action: close-month }
+
+  # November
+  - { at: Y-11-10 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-11-11 07:00, action: purchase, reference: course-11, category: course, supplier: Patentakademie, net: 300, vat: 57 }
+  - { at: Y-11-11 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-11-12 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-11-13 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-11-14 08:00, action: work, project: Motor controls, hours: 5 }
+  - { at: Y-11-15 07:00, action: draft-invoice, client: Sample Motors Ltd }
+  - { at: Y-11-15 07:15, action: issue-invoice }
+  - { at: Y-11-19 15:00, action: receive-payment, reference: remittance-10, amount: 2774.72, invoice: INV-Y-0007 }
+  - { at: Y-11-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-11-21 08:15, action: confirm-expenses }
+  - { at: Y-11-21 09:00, action: match-payment, reference: remittance-10, feeGbp: 8 }
+  - { at: Y-11-21 09:15, action: confirm-sale, reference: remittance-10, vatDate: Y-10-14 }
+  - { at: Y-11-21 09:30, action: confirm-fee, reference: remittance-10, statementKept: true }
+  - { at: Y-11-end 12:00, action: close-month }
+
+  # December
+  - { at: Y-12-11 07:00, action: purchase, reference: storage-12, category: storage, supplier: Datenarchiv, net: 90, vat: 17.10 }
+  - { at: Y-12-19 15:00, action: receive-payment, reference: remittance-11, amount: 4553.16, invoice: INV-Y-0008 }
+  - { at: Y-12-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-12-21 08:15, action: confirm-expenses }
+  - { at: Y-12-21 09:00, action: match-payment, reference: remittance-11, feeGbp: 6 }
+  - { at: Y-12-21 09:15, action: confirm-sale, reference: remittance-11, vatDate: Y-11-14 }
+  - { at: Y-12-21 09:30, action: confirm-fee, reference: remittance-11, statementKept: true }
+  - { at: Y-12-31 11:00, action: restore-backup }
+  - { at: Y-12-end 12:00, action: close-month }
+
+  - { at: next-01-12 12:00, action: review-year }
+
+# Separate financial replay. Save these additional bills for review with receipts.
+reviewPurchases:
+  - { at: Y-06-12 07:30, action: purchase, reference: meals-6, category: meals, supplier: Reiseverpflegung, net: 30, vat: 2.10, description: Meals on a business trip, vatTreatment: reduced }
+  - { at: Y-08-12 07:30, action: purchase, reference: interest-8, category: interest, supplier: Kontokredit, net: 44, vat: 0, vatTreatment: exempt, description: Overdraft interest }
+  - { at: Y-11-12 07:30, action: purchase, reference: other-11, category: other, supplier: Projektauslage, net: 35, vat: 6.65, description: Unidentified business outlay }

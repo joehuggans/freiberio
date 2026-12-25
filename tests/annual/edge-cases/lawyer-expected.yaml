@@ -1,0 +1,20 @@
+profile: lawyer
+cases:
+  four-line-rounding:
+    # Four equal €900 + €171 lines. 14,879 × 19/119 rounds to 2,376 cents per line.
+    # Rounding the aggregate would give €95.03. Each line retains €147.24 VAT.
+    payments:
+      credit-2a: { net: 500.12, vat: 95.04 }
+      credit-2b: { net: 3099.88, vat: 588.96 }
+    lines:
+      INV-Y-0002: [900, 900, 900, 900]
+  replace-grouped-invoice:
+    checks:
+      replaced:
+        settlements:
+          - { source: combined-3, invoice: INV-Y-0003, amount: 3427.20, paid: Y-03-20, vatDate: Y-03-20 }
+          - { source: combined-3, invoice: INV-Y-0004, amount: 856.80, paid: Y-03-20, vatDate: Y-03-20 }
+        # The €3,427.20 companion allocation stays paid and all confirmed postings survive.
+        # The reversal document uses number 17. Credit cannot settle the replacement implicitly.
+        credits: { INV-Y-0004: 856.80 }
+        outstanding: { INV-Y-0018: 856.80 }

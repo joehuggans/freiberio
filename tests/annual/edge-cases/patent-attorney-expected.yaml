@@ -1,0 +1,48 @@
+profile: patent-attorney
+cases:
+  delayed-conversion:
+    checks:
+      missing:
+        settlements:
+          - { source: remittance-1, invoice: INV-Y-0001, amount: 1920, paid: Y-02-16, vatDate: Y-01-14 }
+        # Withhold the €2,246.40 receipt and €2,341.46 VAT base. The confirmed €9.36 fee survives.
+        exclude: [remittance-1]
+        pending:
+          remittance-1: Enter the GBP receipt rate and source for the payment date under EÜR valuation.
+        rejected: Check payment amounts, document links and classifications.
+        income: { income: 23568.30, expenses: 3590.35, profit: 19977.95 }
+        periods:
+          Q1: { fields: { advance.outside: 3388.24, advance.input: 281.20 }, sales: 0, net: -281.20 }
+        annual:
+          fields: { annual.outside: 23431.24, annual.input: 549.10 }
+          totals: { sales: 0, input: 549.10, reverse: 0, net: -549.10 }
+      valued:
+        settlements:
+          - { source: remittance-1, invoice: INV-Y-0001, amount: 1920, paid: Y-02-16, vatDate: Y-01-14 }
+        # £1,920 / 0.80 = €2,400. Receipt at 1.18 and conversion at 1.17 give a €19.20 loss.
+        # The £8 fee at 1.17 is separate. €2,265.60 - €19.20 - €9.36 = €2,237.04.
+        exclude: [remittance-1]
+        postings:
+          - { source: remittance-1, date: Y-01-14, annual: { annual.outside: 2400 }, advance: { advance.outside: 2400 } }
+          - { source: remittance-1, date: Y-02-16, income: { income.outside: 2265.60 } }
+          - { source: remittance-1, date: Y-02-19, income: { income.otherExpenses: 19.20 } }
+        income: { income: 25833.90, expenses: 3609.55, profit: 22224.35 }
+        periods:
+          Q1: { fields: { advance.outside: 5788.24, advance.input: 281.20 }, sales: 0, net: -281.20 }
+        annual:
+          fields: { annual.outside: 25831.24, annual.input: 549.10 }
+          totals: { sales: 0, input: 549.10, reverse: 0, net: -549.10 }
+  partial-sterling:
+    checks:
+      blocked:
+        # A reversal must also remove the fee referenced by invoice number.
+        rejected: Check payment amounts, document links and classifications.
+        outstanding: { INV-Y-0001: 1920 }
+        unallocated: { remittance-1: 2237.04 }
+        exclude: [remittance-1, INV-Y-0001]
+        income: { income: 23568.30, expenses: 3580.99, profit: 19987.31 }
+        periods:
+          Q1: { fields: { advance.outside: 3388.24, advance.input: 281.20 }, sales: 0, net: -281.20 }
+        annual:
+          fields: { annual.outside: 23431.24, annual.input: 549.10 }
+          totals: { sales: 0, input: 549.10, reverse: 0, net: -549.10 }

@@ -1,0 +1,213 @@
+# Fictional German practice serving UK businesses. All timestamps are UTC.
+# Hourly rates and invoices are GBP. The single EUR account shows net credits only.
+# Fees come from separate conversion statements. VAT quotes are synthetic GBP per EUR.
+profile: web-developer
+title: { en: Web developer, de: Webentwicklung }
+start: prev-12-31 12:00
+business:
+  name: Alex Beispiel
+  street: Musterweg 8
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Eurokonto
+  billingCurrency: GBP
+  hourlyRate: 80
+  service: Web development
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: 0
+  invoiceVatReason: OUTSIDE_GERMANY
+
+clients:
+  - { name: Sample Studio Ltd, street: 12 Example Lane, city: London, postalCode: EC1A 1BB, countryCode: GB, project: Website rebuild }
+  - { name: Demo Engineering Ltd, street: 23 Sample Road, city: Manchester, postalCode: M1 1AE, countryCode: GB, project: Client portal }
+  - { name: Fictional Arts Ltd, street: 34 Demo Street, city: Bristol, postalCode: BS1 1AA, countryCode: GB, project: Events platform }
+
+annualReview: { declaredAdvances: 0, paymentsOnly: 0 }
+
+activities:
+  # January
+  - { at: Y-01-02 08:00, action: open-practice }
+  - { at: Y-01-12 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-01-13 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-01-14 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-01-15 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-01-16 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-01-16 16:15, action: draft-invoice, client: Sample Studio Ltd }
+  - { at: Y-01-16 16:30, action: issue-invoice }
+  - { at: Y-01-20 10:00, action: receive-payment, invoice: INV-Y-0001, reference: credit-1, amount: 2778.20 }
+  - { at: Y-01-20 11:00, action: import-statement }
+  - { at: Y-01-20 11:15, action: match-payment, reference: credit-1, feeGbp: 5.00 }
+  - { at: Y-01-20 11:30, action: confirm-sale, reference: credit-1, vatDate: Y-01-16 }
+  - { at: Y-01-20 11:45, action: confirm-fee, reference: credit-1, statementKept: true }
+  - { at: Y-01-end 14:00, action: close-month }
+
+  # February
+  - { at: Y-02-06 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-02-09 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-02-10 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-02-11 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-02-12 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-02-12 16:15, action: draft-invoice, client: Demo Engineering Ltd }
+  - { at: Y-02-12 16:30, action: issue-invoice }
+  - { at: Y-02-18 10:00, action: receive-payment, invoice: INV-Y-0002, reference: credit-2, amount: 3687.51 }
+  - { at: Y-02-18 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-02-18 11:15, action: match-payment, reference: credit-2, feeGbp: 7.35 }
+  - { at: Y-02-18 11:30, action: confirm-sale, reference: credit-2, vatDate: Y-02-12 }
+  - { at: Y-02-18 11:45, action: confirm-fee, reference: credit-2, statementKept: true }
+  - { at: Y-02-end 14:00, action: close-month }
+
+  # March
+  - { at: Y-03-06 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-03-09 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-03-10 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-03-11 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-03-12 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-03-12 16:15, action: draft-invoice, client: Fictional Arts Ltd }
+  - { at: Y-03-12 16:30, action: issue-invoice }
+  - { at: Y-03-19 10:00, action: receive-payment, invoice: INV-Y-0003, reference: credit-3, amount: 3239.84 }
+  - { at: Y-03-19 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-03-19 11:15, action: match-payment, reference: credit-3, feeGbp: 6.50 }
+  - { at: Y-03-19 11:30, action: confirm-sale, reference: credit-3, vatDate: Y-03-12 }
+  - { at: Y-03-19 11:45, action: confirm-fee, reference: credit-3, statementKept: true }
+  - { at: Y-03-end 14:00, action: close-month }
+
+  # April
+  - { at: Y-04-08 08:00, action: work, project: Website rebuild, hours: 8 }
+  - { at: Y-04-09 08:00, action: work, project: Website rebuild, hours: 8 }
+  - { at: Y-04-10 08:00, action: work, project: Website rebuild, hours: 8 }
+  - { at: Y-04-13 08:00, action: work, project: Website rebuild, hours: 8 }
+  - { at: Y-04-14 08:00, action: work, project: Website rebuild, hours: 8 }
+  - { at: Y-04-14 16:15, action: draft-invoice, client: Sample Studio Ltd }
+  - { at: Y-04-14 16:30, action: issue-invoice }
+  - { at: Y-04-20 10:00, action: receive-payment, invoice: INV-Y-0004, reference: credit-4, amount: 3695.05 }
+  - { at: Y-04-20 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-04-20 11:15, action: match-payment, reference: credit-4, feeGbp: 8.25 }
+  - { at: Y-04-20 11:30, action: confirm-sale, reference: credit-4, vatDate: Y-04-14 }
+  - { at: Y-04-20 11:45, action: confirm-fee, reference: credit-4, statementKept: true }
+  - { at: Y-04-end 14:00, action: close-month }
+
+  # May
+  - { at: Y-05-05 08:00, action: work, project: Client portal, hours: 5 }
+  - { at: Y-05-06 08:00, action: work, project: Client portal, hours: 5 }
+  - { at: Y-05-07 08:00, action: work, project: Client portal, hours: 5 }
+  - { at: Y-05-08 08:00, action: work, project: Client portal, hours: 5 }
+  - { at: Y-05-11 08:00, action: work, project: Client portal, hours: 5 }
+  - { at: Y-05-11 16:15, action: draft-invoice, client: Demo Engineering Ltd }
+  - { at: Y-05-11 16:30, action: issue-invoice }
+  - { at: Y-05-19 10:00, action: receive-payment, invoice: INV-Y-0005, reference: credit-5, amount: 2291.49 }
+  - { at: Y-05-19 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-05-19 11:15, action: match-payment, reference: credit-5, feeGbp: 4.90 }
+  - { at: Y-05-19 11:30, action: confirm-sale, reference: credit-5, vatDate: Y-05-11 }
+  - { at: Y-05-19 11:45, action: confirm-fee, reference: credit-5, statementKept: true }
+  - { at: Y-05-end 14:00, action: close-month }
+
+  # June
+  - { at: Y-06-05 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-06-08 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-06-09 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-06-10 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-06-11 08:00, action: work, project: Events platform, hours: 7 }
+  - { at: Y-06-11 16:15, action: draft-invoice, client: Fictional Arts Ltd }
+  - { at: Y-06-11 16:30, action: issue-invoice }
+  - { at: Y-06-18 10:00, action: receive-payment, invoice: INV-Y-0006, reference: credit-6, amount: 3274.41 }
+  - { at: Y-06-18 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-06-18 11:15, action: match-payment, reference: credit-6, feeGbp: 6.15 }
+  - { at: Y-06-18 11:30, action: confirm-sale, reference: credit-6, vatDate: Y-06-11 }
+  - { at: Y-06-18 11:45, action: confirm-fee, reference: credit-6, statementKept: true }
+  - { at: Y-06-30 10:00, action: restore-backup }
+  - { at: Y-06-end 14:00, action: close-month }
+
+  # July
+  - { at: Y-07-06 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-07-07 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-07-08 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-07-09 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-07-10 08:00, action: work, project: Website rebuild, hours: 6 }
+  - { at: Y-07-10 16:15, action: draft-invoice, client: Sample Studio Ltd }
+  - { at: Y-07-10 16:30, action: issue-invoice }
+  - { at: Y-07-17 10:00, action: receive-payment, invoice: INV-Y-0007, reference: credit-7, amount: 2783.62 }
+  - { at: Y-07-17 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-07-17 11:15, action: match-payment, reference: credit-7, feeGbp: 5.75 }
+  - { at: Y-07-17 11:30, action: confirm-sale, reference: credit-7, vatDate: Y-07-10 }
+  - { at: Y-07-17 11:45, action: confirm-fee, reference: credit-7, statementKept: true }
+  - { at: Y-07-end 14:00, action: close-month }
+
+  # August
+  - { at: Y-08-05 08:00, action: work, project: Client portal, hours: 4 }
+  - { at: Y-08-06 08:00, action: work, project: Client portal, hours: 4 }
+  - { at: Y-08-07 08:00, action: work, project: Client portal, hours: 4 }
+  - { at: Y-08-10 08:00, action: work, project: Client portal, hours: 4 }
+  - { at: Y-08-11 08:00, action: work, project: Client portal, hours: 4 }
+  - { at: Y-08-11 16:15, action: draft-invoice, client: Demo Engineering Ltd }
+  - { at: Y-08-11 16:30, action: issue-invoice }
+  - { at: Y-08-19 10:00, action: receive-payment, invoice: INV-Y-0008, reference: credit-8, amount: 1831.13 }
+  - { at: Y-08-19 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-08-19 11:15, action: match-payment, reference: credit-8, feeGbp: 3.55 }
+  - { at: Y-08-19 11:30, action: confirm-sale, reference: credit-8, vatDate: Y-08-11 }
+  - { at: Y-08-19 11:45, action: confirm-fee, reference: credit-8, statementKept: true }
+  - { at: Y-08-end 14:00, action: close-month }
+
+  # September
+  - { at: Y-09-07 08:00, action: work, project: Events platform, hours: 8 }
+  - { at: Y-09-08 08:00, action: work, project: Events platform, hours: 8 }
+  - { at: Y-09-09 08:00, action: work, project: Events platform, hours: 8 }
+  - { at: Y-09-10 08:00, action: work, project: Events platform, hours: 8 }
+  - { at: Y-09-11 08:00, action: work, project: Events platform, hours: 8 }
+  - { at: Y-09-11 16:15, action: draft-invoice, client: Fictional Arts Ltd }
+  - { at: Y-09-11 16:30, action: issue-invoice }
+  - { at: Y-09-21 10:00, action: receive-payment, invoice: INV-Y-0009, reference: credit-9, amount: 3758.64 }
+  - { at: Y-09-21 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-09-21 11:15, action: match-payment, reference: credit-9, feeGbp: 7.95 }
+  - { at: Y-09-21 11:30, action: confirm-sale, reference: credit-9, vatDate: Y-09-11 }
+  - { at: Y-09-21 11:45, action: confirm-fee, reference: credit-9, statementKept: true }
+  - { at: Y-09-end 14:00, action: close-month }
+
+  # October
+  - { at: Y-10-05 08:00, action: work, project: Website rebuild, hours: 7 }
+  - { at: Y-10-06 08:00, action: work, project: Website rebuild, hours: 7 }
+  - { at: Y-10-07 08:00, action: work, project: Website rebuild, hours: 7 }
+  - { at: Y-10-08 08:00, action: work, project: Website rebuild, hours: 7 }
+  - { at: Y-10-09 08:00, action: work, project: Website rebuild, hours: 7 }
+  - { at: Y-10-09 16:15, action: draft-invoice, client: Sample Studio Ltd }
+  - { at: Y-10-09 16:30, action: issue-invoice }
+  - { at: Y-10-20 10:00, action: receive-payment, invoice: INV-Y-0010, reference: credit-10, amount: 3256.74 }
+  - { at: Y-10-20 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-10-20 11:15, action: match-payment, reference: credit-10, feeGbp: 6.87 }
+  - { at: Y-10-20 11:30, action: confirm-sale, reference: credit-10, vatDate: Y-10-09 }
+  - { at: Y-10-20 11:45, action: confirm-fee, reference: credit-10, statementKept: true }
+  - { at: Y-10-end 14:00, action: close-month }
+
+  # November
+  - { at: Y-11-05 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-11-06 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-11-09 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-11-10 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-11-11 08:00, action: work, project: Client portal, hours: 8 }
+  - { at: Y-11-11 16:15, action: draft-invoice, client: Demo Engineering Ltd }
+  - { at: Y-11-11 16:30, action: issue-invoice }
+  - { at: Y-11-19 10:00, action: receive-payment, invoice: INV-Y-0011, reference: credit-11, amount: 3667.10 }
+  - { at: Y-11-19 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-11-19 11:15, action: match-payment, reference: credit-11, feeGbp: 8.10 }
+  - { at: Y-11-19 11:30, action: confirm-sale, reference: credit-11, vatDate: Y-11-11 }
+  - { at: Y-11-19 11:45, action: confirm-fee, reference: credit-11, statementKept: true }
+  - { at: Y-11-end 14:00, action: close-month }
+
+  # December
+  - { at: Y-12-04 08:00, action: work, project: Events platform, hours: 5 }
+  - { at: Y-12-07 08:00, action: work, project: Events platform, hours: 5 }
+  - { at: Y-12-08 08:00, action: work, project: Events platform, hours: 5 }
+  - { at: Y-12-09 08:00, action: work, project: Events platform, hours: 5 }
+  - { at: Y-12-10 08:00, action: work, project: Events platform, hours: 5 }
+  - { at: Y-12-10 16:15, action: draft-invoice, client: Fictional Arts Ltd }
+  - { at: Y-12-10 16:30, action: issue-invoice }
+  - { at: Y-12-18 10:00, action: receive-payment, invoice: INV-Y-0012, reference: credit-12, amount: 2326.97 }
+  - { at: Y-12-18 11:00, action: import-statement, includePreviousPayment: true }
+  - { at: Y-12-18 11:15, action: match-payment, reference: credit-12, feeGbp: 4.75 }
+  - { at: Y-12-18 11:30, action: confirm-sale, reference: credit-12, vatDate: Y-12-10 }
+  - { at: Y-12-18 11:45, action: confirm-fee, reference: credit-12, statementKept: true }
+  - { at: Y-12-31 10:00, action: restore-backup }
+  - { at: Y-12-end 14:00, action: close-month }
+
+  - { at: next-01-15 10:00, action: review-year }

@@ -1,0 +1,27 @@
+profile: patent-attorney
+cases:
+  delayed-conversion:
+    stages:
+      - at: next-01-05 10:00
+        check: missing
+        actions:
+          # Funds were available three days before conversion. Only the VAT quote is documented.
+          - { action: review-sale, reference: remittance-1, paid: Y-02-16, vatDate: Y-01-14, vatRate: "0.80", confirm: false }
+          - { action: review-sale, reference: remittance-1, paid: Y-02-16, vatDate: Y-01-14, vatRate: "0.80", confirm: true }
+      - at: next-01-06 10:00
+        check: valued
+        actions:
+          - action: review-sale
+            reference: remittance-1
+            paid: Y-02-16
+            incomeRate: "1.18"
+            vatDate: Y-01-14
+            vatRate: "0.80"
+            confirm: true
+  partial-sterling:
+    stages:
+      - at: next-01-05 10:00
+        check: blocked
+        actions:
+          - { action: reverse, reference: remittance-1 }
+          - { action: allocate, reference: remittance-1, invoice: INV-Y-0001, amount: 960 }

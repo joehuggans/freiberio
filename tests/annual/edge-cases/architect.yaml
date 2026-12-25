@@ -1,0 +1,121 @@
+profile: architect
+cases:
+  overlapping-statements:
+    stages:
+      - at: Y-12-31 16:00
+        check: repeated
+        actions:
+          - action: statement
+            rows:
+              - { reference: materials-1, date: Y-01-11, amount: -119, description: Musterbedarf }
+              - { reference: sale-1, date: Y-01-20, amount: 1190, description: Honorar }
+          - action: statement
+            rows:
+              - { reference: sale-1, date: Y-01-20, amount: 1190, description: Honorar }
+              - { reference: materials-1, date: Y-01-11, amount: -119, description: Musterbedarf }
+              - { reference: vat-late, date: Y-12-18, amount: -23 }
+          - { action: classify, reference: vat-late, kind: tax, confirm: true }
+      - at: next-01-04 10:00
+        check: restored
+        actions:
+          - action: statement
+            rows:
+              - { reference: vat-late, date: Y-12-18, amount: -23 }
+              - { reference: materials-1, date: Y-01-11, amount: -119, description: Musterbedarf }
+              - { reference: sale-1, date: Y-01-20, amount: 1190, description: Honorar }
+  vat-boundary:
+    stages:
+      - at: Y-12-31 15:00
+        check: withheld
+        actions:
+          - action: statement
+            rows:
+              - { reference: advance, date: Y-12-22, amount: -125 }
+              - { reference: refund, date: Y-12-30, amount: 47.50 }
+          - { action: classify, reference: advance, kind: tax, confirm: false }
+          - { action: classify, reference: refund, kind: tax, confirm: false }
+          - { action: classify, reference: advance, kind: tax, confirm: true }
+  late-evidence:
+    stages:
+      - at: next-01-05 10:00
+        check: corrected
+        actions:
+          - { action: expense, reference: materials-3, received: Y-04-02, confirm: confirm }
+  restricted-share:
+    stages:
+      - at: next-01-03 10:00
+        check: restricted
+        actions:
+          - { action: expense, reference: materials-6, businessPercent: 60, deductionPercent: 50, confirm: keep }
+          - { action: confirm-expense, reference: materials-6 }
+      - at: next-01-04 10:00
+        check: corrected
+        actions:
+          - { action: expense, reference: materials-6, deductionPercent: 100, confirm: confirm }
+  cancellation:
+    stages:
+      - at: Y-12-31 16:00
+        check: cancelled
+        actions:
+          - { action: adjust, invoice: INV-Y-0012, kind: cancel, reason: Duplicate commission }
+      - at: next-01-11 12:00
+        check: refund
+        actions:
+          - action: statement
+            rows: [{ date: next-01-11, reference: returned, amount: -2975 }]
+          - { action: classify, reference: returned, kind: refund, confirm: false }
+          - { action: classify, reference: returned, kind: refund, confirm: true }
+  split-expense:
+    # March delivery, two debits across the return boundary, invoice received in April.
+    stages:
+      - at: Y-12-31 16:00
+        check: missing
+        actions:
+          - action: statement
+            rows: [{ date: Y-03-29, reference: board-a, amount: -49.99 }]
+          - action: expense
+            reference: boards
+            create: { date: Y-03-25, total: 119, supplier: Modellbau, category: materials, vat: standard }
+            received: Y-04-02
+            addDebits: [board-a]
+            confirm: review
+          - { action: confirm-expense, reference: boards }
+      - at: next-01-03 10:00
+        check: evidenced
+        actions:
+          - { action: expense, reference: boards, attach: true, confirm: confirm }
+      - at: next-01-04 10:00
+        check: settled
+        actions:
+          - action: statement
+            rows: [{ date: Y-04-15, reference: board-b, amount: -69.01 }]
+          - { action: expense, reference: boards, addDebits: [board-b], confirm: confirm }
+  mixed-use-reversal:
+    stages:
+      - at: Y-12-31 16:00
+        check: paid
+        actions:
+          - action: statement
+            rows:
+              - { date: Y-06-29, reference: paper-a, amount: -40 }
+              - { date: Y-07-12, reference: paper-b, amount: -79 }
+          - action: expense
+            reference: paper
+            create: { date: Y-06-20, total: 119, supplier: Papierhaus, category: materials, vat: standard }
+            received: Y-06-21
+            attach: true
+            businessPercent: 60
+            addDebits: [paper-a, paper-b]
+            confirm: confirm
+      - at: next-01-03 10:00
+        check: unlinked
+        actions:
+          - { action: unlink-debit, reference: paper-a }
+      - at: next-01-04 10:00
+        check: partial
+        actions:
+          - { action: confirm-expense, reference: paper }
+      - at: next-01-05 10:00
+        check: relinked
+        actions:
+          - { action: expense, reference: paper, addDebits: [paper-a], confirm: confirm }

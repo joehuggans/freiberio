@@ -1,0 +1,69 @@
+profile: tax-adviser
+cases:
+  recurring-rent:
+    checks:
+      split:
+        # Assume recurring monthly rent. Both payments and the due date fall within the
+        # same window. December receives 15% of each instalment, preserving the bank dates.
+        skipped: [0]
+        rows:
+          - { date: Y-12-29, reference: rent-a, amount: -80 }
+          - { date: next-01-08, reference: rent-b, amount: -120 }
+        postings:
+          - { source: december-supplement, date: Y-12-29, income: { income.homeOffice: 12 } }
+          - { source: december-supplement, date: next-01-08, income: { income.homeOffice: 18 } }
+        income: { income: 41150.20, expenses: 9878.90, profit: 31271.30 }
+  historical-backup:
+    checks:
+      recovered:
+        skipped: [1]
+        addresses:
+          - { date: Y-06-30, street: Musterweg 14 }
+          - { date: Y-07-01, street: Testallee 28 }
+      corrected:
+        # The €600 audit was paid in March. Only the €114 input VAT claim moves into Q2.
+        addresses:
+          - { date: Y-06-30, street: Musterweg 14 }
+          - { date: Y-07-01, street: Testallee 28 }
+        exclude: [audit-3]
+        postings:
+          - { source: audit-3, date: Y-03-11, income: { income.advice: 600, income.input: 114 } }
+          - { source: audit-3, date: Y-04-04, advance: { advance.input: 114 }, annual: { annual.input: 114 } }
+        periods:
+          Q1: { fields: { advance.input: 30.40, advance.standard: 7700 }, sales: 1463, net: 1432.60 }
+          Q2: { fields: { advance.input: 203.30, advance.standard: 8960 }, sales: 1702.40, net: 1499.10 }
+  historical-expense-correction:
+    checks:
+      reopened:
+        pending: { conference-5: Awaiting confirmation }
+        exclude: [conference-5]
+        bills:
+          conference-5: { remaining: 0, debits: [conference-5], businessPercent: 80, received: Y-10-02, attached: true }
+        addresses:
+          - { date: Y-05-11, street: Musterweg 14 }
+          - { date: Y-10-02, street: Testallee 28 }
+        income: { income: 41150.20, expenses: 9432.40, profit: 31717.80 }
+        periods:
+          Q2: { fields: { advance.input: 22.80, advance.standard: 8960 }, sales: 1702.40, net: 1679.60 }
+        annual:
+          fields: { annual.standard: 34580, annual.input: 543.40 }
+          totals: { sales: 6570.20, reverse: 0, input: 543.40, net: 6026.80 }
+      corrected:
+        # 80% of €350 net and €66.50 VAT. Remove €83.30 private use from May.
+        # Move only the eligible €53.20 to the Q4 input VAT field.
+        exclude: [conference-5]
+        bills:
+          conference-5: { remaining: 0, debits: [conference-5], businessPercent: 80, received: Y-10-02, attached: true }
+        addresses:
+          - { date: Y-05-11, street: Musterweg 14 }
+          - { date: Y-10-02, street: Testallee 28 }
+        postings:
+          - { source: conference-5, date: Y-05-11, income: { income.training: 280, income.input: 53.20 } }
+          - { source: conference-5, date: Y-10-02, advance: { advance.input: 53.20 }, annual: { annual.input: 53.20 } }
+        income: { income: 41150.20, expenses: 9765.60, profit: 31384.60 }
+        periods:
+          Q2: { fields: { advance.input: 22.80, advance.standard: 8960 }, sales: 1702.40, net: 1679.60 }
+          Q4: { fields: { advance.input: 138.70, advance.standard: 9520 }, sales: 1808.80, net: 1670.10 }
+        annual:
+          fields: { annual.standard: 34580, annual.input: 596.60 }
+          totals: { sales: 6570.20, reverse: 0, input: 596.60, net: 5973.60 }

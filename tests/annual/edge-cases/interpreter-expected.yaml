@@ -1,0 +1,103 @@
+profile: interpreter
+cases:
+  midyear-loss:
+    # No figures before the first bill. Gross costs including non-deductible VAT.
+    loss:
+      from: "07"
+      income:
+        fields: { income.software: 297.50, income.equipmentHire: 142.80, income.advice: 89.25, income.training: 238 }
+        totals: { income: 0, expenses: 767.55, profit: -767.55 }
+    yearToDate:
+      "07": { income: 0, expenses: 178.50, profit: -178.50 }
+      "08": { income: 0, expenses: 321.30, profit: -321.30 }
+      "09": { income: 0, expenses: 368.90, profit: -368.90 }
+      "10": { income: 0, expenses: 440.30, profit: -440.30 }
+      "11": { income: 0, expenses: 529.55, profit: -529.55 }
+      "12": { income: 0, expenses: 767.55, profit: -767.55 }
+  dated-status:
+    checks:
+      transition:
+        # A settings edit alone cannot recalculate confirmed purchases or issued sales.
+        # Regular status makes VAT worksheets visible, with no reportable amounts yet.
+        newFrequency: quarterly
+        settings:
+          - { date: Y-06-30, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+      reverted:
+        settings:
+          - { date: Y-06-30, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-01, status: SMALL_BUSINESS, frequency: YEARLY }
+  midyear-transition:
+    quiet:
+      from: "07"
+      income:
+        fields: { income.small: 6180, income.transport: 128.40, income.travel: 149.80, income.office: 71.50, income.rent: 119 }
+        totals: { income: 6180, expenses: 468.70, profit: 5711.30 }
+    checks:
+      wrong-treatment:
+        newFrequency: quarterly
+        settings:
+          - { date: Y-06-30, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+        skipped: [0]
+        rows:
+          - { date: Y-06-30, reference: june-session, amount: 120 }
+          - { date: Y-07-01, reference: july-session, amount: 119 }
+        pending: { july-session: Check the tax treatment. }
+        rejected: Check payment amounts, document links and classifications.
+        postings:
+          - { source: june-session, date: Y-06-30, income: { income.small: 120 } }
+        income: { income: 6300, expenses: 468.70, profit: 5831.30 }
+      corrected:
+        newFrequency: quarterly
+        settings:
+          - { date: Y-06-30, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+        rows:
+          - { date: Y-06-30, reference: june-session, amount: 120 }
+          - { date: Y-07-01, reference: july-session, amount: 119 }
+        postings:
+          - { source: june-session, date: Y-06-30, income: { income.small: 120 } }
+          - source: july-session
+            date: Y-07-01
+            income: { income.fees: 100, income.collected: 19 }
+            advance: { advance.standard: 100 }
+            annual: { annual.standard: 100 }
+        income: { income: 6419, expenses: 468.70, profit: 5950.30 }
+        periods:
+          Q3: { fields: { advance.standard: 100 }, sales: 19, net: 19 }
+        annual:
+          fields: { annual.standard: 100 }
+          totals: { sales: 19, reverse: 0, input: 0, net: 19 }
+  open-invoice-transition:
+    # Preserve the issued small-business line. The €960 stays outstanding at both backup dates.
+    yearToDate:
+      "06": { income: 5220, expenses: 468.70, profit: 4751.30 }
+    quiet:
+      from: "07"
+      income:
+        fields: { income.small: 5220, income.transport: 128.40, income.travel: 149.80, income.office: 71.50, income.rent: 119 }
+        totals: { income: 5220, expenses: 468.70, profit: 4751.30 }
+    december:
+      absent: [credit-6]
+      exclude: [credit-6]
+      outstanding: { INV-Y-0006: 960 }
+    checks:
+      open:
+        outstanding: { INV-Y-0006: 960 }
+        settings:
+          - { date: Y-06-30, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-01, status: REGULAR, frequency: QUARTERLY }
+        newFrequency: quarterly
+      received:
+        skipped: [0]
+        rows: [{ date: Y-07-08, reference: workshop, amount: 960 }]
+        settings:
+          - { date: Y-06-16, status: SMALL_BUSINESS, frequency: YEARLY }
+          - { date: Y-07-08, status: REGULAR, frequency: QUARTERLY }
+        settlements:
+          - { source: workshop, invoice: INV-Y-0006, amount: 960, paid: Y-07-08, vatDate: null }
+        postings:
+          - { source: workshop, date: Y-07-08, income: { income.small: 960 } }
+        income: { income: 6180, expenses: 468.70, profit: 5711.30 }
+        newFrequency: quarterly

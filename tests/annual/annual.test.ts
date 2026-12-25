@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import test, { after, afterEach } from "node:test";
-import { parse, stringify } from "yaml";
+import { stringify } from "yaml";
 import { rulesForYear, supportedYears } from "../../src/lib/tax-rules";
 import { yearChecks } from "./checks";
 import { expenseReport, practiceCoverage, recordExpenses, type ExpenseTest } from "./expense-coverage";
 import { sources } from "./expected-sources";
-import { register2026 } from "./regressions-2026";
+import { registerRegressions } from "./regressions";
 import { checkRollover, replay, replayReviews } from "./replay";
 import { parseActivities, parseResults, parseYearReference, validatePair } from "./scenario";
-import { annualCases, pairScenarios, selectCases, validateCoverage } from "./suite";
+import { annualCases, originalInputs, pairScenarios, selectCases, validateCoverage } from "./suite";
 
 const { cases, coverage, locale = "en" } = selectCases(annualCases, process.argv.slice(2));
 
@@ -65,7 +65,7 @@ test("the parser handles a different leap year, VAT rates and form numbers witho
     ...releases[0], rates: { standard: 20, reduced: 5 },
     advance: { standard: 11, eu: 15, reduced: 12, outside: 13, input: 14 },
     annual: { standard: 21, eu: 25, reduced: 22, outside: 23, input: 24 },
-    income: { fees: 31, small: 36, collected: 32, outside: 33, conversionFees: 34, input: 35 },
+    income: { fees: 31, small: 36, collected: 32, outside: 33, otherExpenses: 34, input: 35 },
   }));
   const calendar = {
     ...identity, start: "2095-12-31 12:00", title: { en: "Test", de: "Test" },
@@ -135,7 +135,7 @@ for (const { scenario, expected, reference } of cases) {
       changed.periods.Q1 = { fields: {}, sales: 0, net: 0 };
       assert.throws(() => validatePair(name, scenario, changed, reference), /unexpected VAT periods/);
     }
-    const journal = parse(readFileSync(new URL("./professions/" + results, import.meta.url), "utf8"));
+    const { journal } = originalInputs(expected);
     const row = { source: "duplicate", date: scenario.year + "-03-01", field: 111, amount: 1 };
     journal.taxPayments.push(row, { ...row });
     assert.throws(() => parseResults(stringify(journal)), /Duplicate journal source/);
@@ -177,7 +177,7 @@ for (const [index, item] of cases.entries()) {
       return replayReviews(t, item);
     });
   }
-  register2026(item, expenseTest);
+  registerRegressions(item, expenseTest);
 }
 
 after(() => {

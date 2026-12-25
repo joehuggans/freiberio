@@ -1,0 +1,125 @@
+# Independent journal in EUR. See docs/tax-year-testing.md for the arithmetic and assumptions.
+# Intermittent commissions. July equipment is depreciated over six years. No invoices in Q4.
+profile: artist
+
+months:
+  # January
+  - yearToDate: { income: 2380, expenses: 297.50, profit: 2082.50 }
+    invoices:
+      - invoice: INV-Y-0001
+        client: Beispielhaus
+        visits: 3
+        serviceFrom: Y-01-13
+        serviceTo: Y-01-15
+        issued: Y-01-16
+        payments:
+          - { source: credit-1, paid: Y-01-20, vatDate: Y-01-15, rate: standard, net: 2000, vat: 380 }
+  # February
+  - yearToDate: { income: 2380, expenses: 897.50, profit: 1482.50 }
+    invoices: []
+  # March
+  - yearToDate: { income: 5950, expenses: 1087.90, profit: 4862.10 }
+    invoices:
+      - invoice: INV-Y-0002
+        client: Testatelier
+        visits: 5
+        serviceFrom: Y-03-11
+        serviceTo: Y-03-15
+        issued: Y-03-16
+        payments:
+          - { source: credit-3, paid: Y-03-20, vatDate: Y-03-15, rate: standard, net: 3000, vat: 570 }
+  # April
+  - yearToDate: { income: 7140, expenses: 2126.60, profit: 5013.40 }
+    invoices:
+      - invoice: INV-Y-0003
+        client: Musterforum
+        visits: 2
+        serviceFrom: Y-04-14
+        serviceTo: Y-04-15
+        issued: Y-04-16
+        payments:
+          - { source: credit-4, paid: Y-04-20, vatDate: Y-04-15, rate: standard, net: 1000, vat: 190 }
+  # May
+  - yearToDate: { income: 10234, expenses: 2340.80, profit: 7893.20 }
+    invoices:
+      - invoice: INV-Y-0004
+        client: Testatelier
+        visits: 4
+        serviceFrom: Y-05-12
+        serviceTo: Y-05-15
+        issued: Y-05-16
+        payments:
+          - { source: credit-5, paid: Y-05-20, vatDate: Y-05-15, rate: standard, net: 2600, vat: 494 }
+  # June
+  - yearToDate: { income: 10234, expenses: 2459.80, profit: 7774.20 }
+    invoices: []
+  # July
+  - yearToDate: { income: 15232, expenses: 4048, profit: 11184 }
+    invoices:
+      - invoice: INV-Y-0005
+        client: Musterforum
+        visits: 6
+        serviceFrom: Y-07-10
+        serviceTo: Y-07-15
+        issued: Y-07-16
+        payments:
+          - { source: credit-7, paid: Y-07-20, vatDate: Y-07-15, rate: standard, net: 4200, vat: 798 }
+  # August
+  - yearToDate: { income: 15232, expenses: 4571.60, profit: 10660.40 }
+    invoices: []
+  # September
+  - yearToDate: { income: 18088, expenses: 4714.40, profit: 13373.60 }
+    invoices:
+      - invoice: INV-Y-0006
+        client: Beispielhaus
+        visits: 4
+        serviceFrom: Y-09-12
+        serviceTo: Y-09-15
+        issued: Y-09-16
+        payments:
+          - { source: credit-9, paid: Y-09-20, vatDate: Y-09-15, rate: standard, net: 2400, vat: 456 }
+  # October
+  - yearToDate: { income: 18088, expenses: 5416, profit: 12672 }
+    invoices: []
+  # November
+  - yearToDate: { income: 18088, expenses: 5832.50, profit: 12255.50 }
+    invoices: []
+  # December
+  - yearToDate: { income: 18088, expenses: 5892, profit: 12196 }
+    invoices: []
+
+purchases:
+  - { source: supplies-1, date: Y-01-11, field: income.materials, deduction: 250, inputVat: 47.50 }
+  - { source: rent-2, date: Y-02-11, field: income.rent, deduction: 600, inputVat: 0 }
+  - { source: ads-3, date: Y-03-11, field: income.advertising, deduction: 160, inputVat: 30.40 }
+  - { source: rental-4, date: Y-04-11, field: income.equipmentHire, deduction: 140, inputVat: 26.60 }
+  - { source: repairs-5, date: Y-05-11, field: income.repairs, deduction: 180, inputVat: 34.20 }
+  - { source: flyer-6, date: Y-06-11, field: income.advertising, deduction: 100, inputVat: 19 }
+  - { source: equipment-7, date: Y-07-11, field: income.depreciation, deduction: 300, inputVat: 684 }
+  - { source: tools-8, date: Y-08-11, field: income.lowValueAssets, deduction: 440, inputVat: 83.60 }
+  - { source: utilities-9, date: Y-09-11, field: income.premises, deduction: 120, inputVat: 22.80 }
+  - { source: clean-10, date: Y-10-11, field: income.premises, deduction: 200, inputVat: 38 }
+  - { source: website-11, date: Y-11-11, field: income.advertising, deduction: 350, inputVat: 66.50 }
+  - { source: shipping-12, date: Y-12-11, field: income.shipping, deduction: 50, inputVat: 9.50 }
+
+taxPayments:
+  - { source: vat-q1, date: Y-04-09, field: income.vatPaid, amount: 872.10 }
+  - { source: vat-q2, date: Y-07-09, field: income.vatPaid, amount: 604.20 }
+  - { source: vat-q3, date: Y-10-09, field: income.vatPaid, amount: 463.60 }
+
+periods:
+  Q1: { fields: { advance.input: 77.90, advance.standard: 5000 }, sales: 950, net: 872.10 }
+  Q2: { fields: { advance.input: 79.80, advance.standard: 3600 }, sales: 684, net: 604.20 }
+  Q3: { fields: { advance.input: 790.40, advance.standard: 6600 }, sales: 1254, net: 463.60 }
+  Q4: { fields: { advance.input: 114 }, sales: 0, net: -114 }
+
+annual:
+  fields: { annual.standard: 15200, annual.input: 1062.10 }
+  totals: { sales: 2888, reverse: 0, input: 1062.10, net: 1825.90 }
+  declared: 1825.90
+  balance: 0
+  usingPaymentsOnly: { declared: 1939.90, balance: -114 }
+
+income:
+  fields: { income.materials: 250, income.fees: 15200, income.depreciation: 300, income.lowValueAssets: 440, income.collected: 2888, income.rent: 600, income.premises: 320, income.input: 1062.10, income.vatPaid: 1939.90, income.equipmentHire: 140, income.advertising: 610, income.repairs: 180, income.shipping: 50 }
+  totals: { income: 18088, expenses: 5892, profit: 12196 }

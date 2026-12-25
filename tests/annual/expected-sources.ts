@@ -9,14 +9,15 @@ export function sources({ expected, reference }: AnnualCase, extra?: NonNullable
   const fees = invoices.filter((i) => !i.vatReason).flatMap((i) => i.payments);
   const eu: { source: string; date: string; amount: number }[] = [];
   const outside: { source: string; date: string; amount: number }[] = [];
-  const base = (rate: number) => fees.filter((f) => (f.rate ?? rates.standard) === rate)
+  const portions = fees.flatMap((p) => p.shares?.map((share) => ({ ...p, ...share })) ?? [p]);
+  const base = (rate: number) => portions.filter((f) => (f.rate ?? rates.standard) === rate)
     .map((f) => ({ source: f.source, date: f.vatDate!, amount: f.net }));
   const input = purchases.filter((p) => p.inputVat !== 0)
     .map(({ source, date, inputVat }) => ({ source, date, amount: inputVat }));
   const income: Record<number, { source: string; date: string; amount: number }[]> = {
     [fields.outside]: [],
     [fields.small]: [],
-    [fields.conversionFees]: [],
+    [fields.otherExpenses]: [],
     [fields.fees]: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.net })),
     [fields.collected]: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.vat })),
     [fields.input]: input,
@@ -31,7 +32,7 @@ export function sources({ expected, reference }: AnnualCase, extra?: NonNullable
     baseEntries.push({ source: p.source, date: p.vatDate!, amount: p.conversion?.vatBaseEur ?? p.net });
     income[fields.outside].push({ source: p.source, date: p.paid, amount: p.conversion?.incomeEur ?? p.net });
     // The automatically created charge is an expense referenced by invoice number.
-    if (p.conversion) income[fields.conversionFees].push({
+    if (p.conversion) income[fields.otherExpenses].push({
       source: invoice.invoice, date: p.paid, amount: p.conversion.feeEur,
     });
   }

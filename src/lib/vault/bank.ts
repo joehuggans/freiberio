@@ -28,6 +28,7 @@ import {
   emptyLedger,
   bankBalances,
   invoiceBalances,
+  orderInstalments,
   newExpense,
   documentSchema,
   draftOf,
@@ -257,6 +258,22 @@ function addPayment(
     if (link.paymentId !== payment.id)
       invalid("Check payment amounts, document links and classifications.");
     b.matches.push(link);
+  }
+}
+function reconcileInstalments(b: Ledger, targets: Set<string>, reviewing?: string) {
+  const ordered = orderInstalments(b, targets);
+  if (ordered === b) return;
+  const prior = invoiceBalances(b);
+  const next = invoiceBalances(ordered);
+  b.allocations = ordered.allocations;
+  // A changed cumulative starting amount can move rounding cents. Reopen
+  // only affected confirmations, excluding the payment under explicit review.
+  for (const sale of b.conversions) {
+    if (!sale.confirmed || sale.paymentId === reviewing ||
+        prior.before(sale.paymentId) === next.before(sale.paymentId)) continue;
+    archive(b, sale.id, "reopen", sale);
+    sale.confirmed = false;
+    sale.rule = null;
   }
 }
 function detach(b: Ledger, ids: Set<string>) {
@@ -854,6 +871,7 @@ function applyChange(
         valuations: [],
       });
     }
+    reconcileInstalments(b, new Set(req.parts.map((part) => part.invoiceId)));
     return { ok: true };
   }
   if (req.action === "receipt") {
@@ -943,7 +961,11 @@ function applyChange(
         invalid(
           "Reverse the bank conversion to change this fee or its payment.",
         );
-      p.date = date;
+      if (p.date !== date) {
+        p.date = date;
+        const target = b.allocations.find((a) => a.paymentId === p.id)!.target;
+        reconcileInstalments(b, new Set([target]), p.id);
+      }
       c.date = conversionDate;
       c.source = source;
     }

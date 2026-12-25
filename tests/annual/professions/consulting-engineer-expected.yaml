@@ -1,0 +1,244 @@
+# Fictional practice. Monthly VAT with explicit approval for cash accounting.
+# All services are complete before billing. All amounts are EUR, times are UTC.
+profile: consulting-engineer
+
+# Each 30-hour engagement earns €4,500 + €855. Six separate inspections earn
+# €600, €900, €1,200, €750, €1,050 and €450 net. May's €1,200 is paid in two parts.
+# Each receipt includes 19% VAT. The payment date controls both VAT and EÜR here.
+# Cumulative expenses include €119 per month plus prior advances actually paid.
+months:
+  - yearToDate: { income: 5355, expenses: 119, profit: 5236 }
+    invoices:
+      - invoice: INV-Y-0001
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-01-12
+        serviceTo: Y-01-14
+        issued: Y-01-14
+        payments:
+          - { source: fee-1, account: Hauptkonto, paid: Y-01-20, vatDate: Y-01-20, net: 4500, vat: 855 }
+      - invoice: INV-Y-0002
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-01-15
+        serviceTo: Y-01-15
+        issued: Y-01-15
+        payments:
+          - { source: inspection-1, account: Projektkonto, paid: Y-02-11, vatDate: Y-02-11, net: 600, vat: 114 }
+  - yearToDate: { income: 11424, expenses: 1074, profit: 10350 }
+    invoices:
+      - invoice: INV-Y-0003
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-02-11
+        serviceTo: Y-02-13
+        issued: Y-02-13
+        payments:
+          - { source: fee-2, account: Hauptkonto, paid: Y-02-19, vatDate: Y-02-19, net: 4500, vat: 855 }
+  - yearToDate: { income: 16779, expenses: 2143, profit: 14636 }
+    invoices:
+      - invoice: INV-Y-0004
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-03-11
+        serviceTo: Y-03-13
+        issued: Y-03-13
+        payments:
+          - { source: fee-3, account: Hauptkonto, paid: Y-03-19, vatDate: Y-03-19, net: 4500, vat: 855 }
+      - invoice: INV-Y-0005
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-03-16
+        serviceTo: Y-03-16
+        issued: Y-03-16
+        payments:
+          - { source: inspection-3, account: Projektkonto, paid: Y-04-13, vatDate: Y-04-13, net: 900, vat: 171 }
+  - yearToDate: { income: 23205, expenses: 3098, profit: 20107 }
+    invoices:
+      - invoice: INV-Y-0006
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-04-13
+        serviceTo: Y-04-15
+        issued: Y-04-15
+        payments:
+          - { source: fee-4, account: Hauptkonto, paid: Y-04-20, vatDate: Y-04-20, net: 4500, vat: 855 }
+  - yearToDate: { income: 28917, expenses: 4224, profit: 24693 }
+    invoices:
+      - invoice: INV-Y-0007
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-05-11
+        serviceTo: Y-05-13
+        issued: Y-05-13
+        payments:
+          - { source: fee-5, account: Hauptkonto, paid: Y-05-19, vatDate: Y-05-19, net: 4500, vat: 855 }
+      - invoice: INV-Y-0008
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-05-18
+        serviceTo: Y-05-18
+        issued: Y-05-18
+        payments:
+          - { source: inspection-5a, account: Projektkonto, paid: Y-05-20, vatDate: Y-05-20, net: 300, vat: 57 }
+          - { source: inspection-5b, account: Projektkonto, paid: Y-06-11, vatDate: Y-06-11, net: 900, vat: 171 }
+  - yearToDate: { income: 35343, expenses: 5236, profit: 30107 }
+    invoices:
+      - invoice: INV-Y-0009
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-06-11
+        serviceTo: Y-06-15
+        issued: Y-06-15
+        payments:
+          - { source: fee-6, account: Hauptkonto, paid: Y-06-19, vatDate: Y-06-19, net: 4500, vat: 855 }
+      - invoice: INV-Y-0010
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-06-16
+        serviceTo: Y-06-16
+        issued: Y-06-16
+        payments:
+          - { source: inspection-6, account: Projektkonto, paid: Y-07-13, vatDate: Y-07-13, net: 750, vat: 142.5 }
+  - yearToDate: { income: 41590.5, expenses: 6362, profit: 35228.5 }
+    invoices:
+      - invoice: INV-Y-0011
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-07-13
+        serviceTo: Y-07-15
+        issued: Y-07-15
+        payments:
+          - { source: fee-7, account: Hauptkonto, paid: Y-07-20, vatDate: Y-07-20, net: 4500, vat: 855 }
+  - yearToDate: { income: 46945.5, expenses: 7459.5, profit: 39486 }
+    invoices:
+      - invoice: INV-Y-0012
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-08-11
+        serviceTo: Y-08-13
+        issued: Y-08-13
+        payments:
+          - { source: fee-8, account: Hauptkonto, paid: Y-08-19, vatDate: Y-08-19, net: 4500, vat: 855 }
+  - yearToDate: { income: 52300.5, expenses: 8414.5, profit: 43886 }
+    invoices:
+      - invoice: INV-Y-0013
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-09-11
+        serviceTo: Y-09-15
+        issued: Y-09-15
+        payments:
+          - { source: fee-9, account: Hauptkonto, paid: Y-09-18, vatDate: Y-09-18, net: 4500, vat: 855 }
+      - invoice: INV-Y-0014
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-09-16
+        serviceTo: Y-09-16
+        issued: Y-09-16
+        payments:
+          - { source: inspection-9, account: Projektkonto, paid: Y-10-12, vatDate: Y-10-12, net: 1050, vat: 199.5 }
+  - yearToDate: { income: 58905, expenses: 9369.5, profit: 49535.5 }
+    invoices:
+      - invoice: INV-Y-0015
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-10-12
+        serviceTo: Y-10-14
+        issued: Y-10-14
+        payments:
+          - { source: fee-10, account: Hauptkonto, paid: Y-10-20, vatDate: Y-10-20, net: 4500, vat: 855 }
+  - yearToDate: { income: 64260, expenses: 10524, profit: 53736 }
+    invoices:
+      - invoice: INV-Y-0016
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-11-11
+        serviceTo: Y-11-13
+        issued: Y-11-13
+        payments:
+          - { source: fee-11, account: Hauptkonto, paid: Y-11-19, vatDate: Y-11-19, net: 4500, vat: 855 }
+      - invoice: INV-Y-0017
+        client: Testwerk
+        visits: 1
+        serviceFrom: Y-11-16
+        serviceTo: Y-11-16
+        issued: Y-11-16
+        payments:
+          - { source: inspection-11, account: Projektkonto, paid: Y-12-11, vatDate: Y-12-11, net: 450, vat: 85.5 }
+  - yearToDate: { income: 70150.5, expenses: 11479, profit: 58671.5 }
+    invoices:
+      - invoice: INV-Y-0018
+        client: Testlabor
+        visits: 3
+        serviceFrom: Y-12-11
+        serviceTo: Y-12-15
+        issued: Y-12-15
+        payments:
+          - { source: fee-12, account: Hauptkonto, paid: Y-12-18, vatDate: Y-12-18, net: 4500, vat: 855 }
+
+# Software subscriptions, €100 plus €19 each month.
+purchases:
+  - { source: software-1, date: Y-01-12, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-2, date: Y-02-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-3, date: Y-03-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-4, date: Y-04-13, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-5, date: Y-05-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-6, date: Y-06-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-7, date: Y-07-13, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-8, date: Y-08-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-9, date: Y-09-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-10, date: Y-10-12, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-11, date: Y-11-11, field: income.software, deduction: 100, inputVat: 19 }
+  - { source: software-12, date: Y-12-11, field: income.software, deduction: 100, inputVat: 19 }
+
+# January through November advances paid in February through December.
+taxPayments:
+  - { source: vat-1, date: Y-02-09, field: income.vatPaid, amount: 836 }
+  - { source: vat-2, date: Y-03-09, field: income.vatPaid, amount: 950 }
+  - { source: vat-3, date: Y-04-08, field: income.vatPaid, amount: 836 }
+  - { source: vat-4, date: Y-05-08, field: income.vatPaid, amount: 1007 }
+  - { source: vat-5, date: Y-06-08, field: income.vatPaid, amount: 893 }
+  - { source: vat-6, date: Y-07-08, field: income.vatPaid, amount: 1007 }
+  - { source: vat-7, date: Y-08-07, field: income.vatPaid, amount: 978.5 }
+  - { source: vat-8, date: Y-09-08, field: income.vatPaid, amount: 836 }
+  - { source: vat-9, date: Y-10-08, field: income.vatPaid, amount: 836 }
+  - { source: vat-10, date: Y-11-09, field: income.vatPaid, amount: 1035.5 }
+  - { source: vat-11, date: Y-12-08, field: income.vatPaid, amount: 836 }
+
+# Signed statement amounts. Internal transfers have no form field.
+transfers:
+  - { source: funding, date: Y-01-12, account: Projektkonto, amount: 1000, field: income.contributions }
+  - { source: sweep-out, date: Y-04-22, account: Projektkonto, amount: -1500 }
+  - { source: sweep-in, date: Y-04-22, account: Hauptkonto, amount: 1500 }
+  - { source: draw-june, date: Y-06-22, account: Hauptkonto, amount: -600, field: income.withdrawals }
+  - { source: draw-oct, date: Y-10-21, account: Projektkonto, amount: -1700, field: income.withdrawals }
+
+# Advance VAT = 19% × net receipts less €19 deductible input VAT.
+periods:
+  "01": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  "02": { fields: { advance.standard: 5100, advance.input: 19 }, sales: 969, net: 950 }
+  "03": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  "04": { fields: { advance.standard: 5400, advance.input: 19 }, sales: 1026, net: 1007 }
+  "05": { fields: { advance.standard: 4800, advance.input: 19 }, sales: 912, net: 893 }
+  "06": { fields: { advance.standard: 5400, advance.input: 19 }, sales: 1026, net: 1007 }
+  "07": { fields: { advance.standard: 5250, advance.input: 19 }, sales: 997.5, net: 978.5 }
+  "08": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  "09": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  "10": { fields: { advance.standard: 5550, advance.input: 19 }, sales: 1054.5, net: 1035.5 }
+  "11": { fields: { advance.standard: 4500, advance.input: 19 }, sales: 855, net: 836 }
+  "12": { fields: { advance.standard: 4950, advance.input: 19 }, sales: 940.5, net: 921.5 }
+
+# €58,950 × 19% − €228. December's €921.50 is declared but unpaid at year end.
+annual:
+  fields: { annual.standard: 58950, annual.input: 228 }
+  totals: { sales: 11200.50, reverse: 0, input: 228, net: 10972.50 }
+  declared: 10972.50
+  balance: 0
+  usingPaymentsOnly: { declared: 10051, balance: 921.50 }
+
+# €70,150.50 gross receipts − €1,428 subscriptions − €10,051 VAT paid.
+# The €2,300 drawings and €1,000 contribution do not change profit.
+income:
+  fields: { income.fees: 58950, income.collected: 11200.50, income.software: 1200, income.input: 228, income.vatPaid: 10051, income.withdrawals: 2300, income.contributions: 1000 }
+  totals: { income: 70150.50, expenses: 11479, profit: 58671.50 }
