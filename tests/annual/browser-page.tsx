@@ -1,5 +1,6 @@
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
+import { ConversionFields, conversionDraft, conversionTerms } from "../../src/components/payment-conversion";
 import { InvoiceReview } from "../../src/components/invoice-review";
 import { LanguageProvider } from "../../src/components/language-provider";
 import { NavigationProvider } from "../../src/components/navigation";
@@ -12,12 +13,14 @@ import { envelopeSchema } from "../../src/lib/vault/format";
 import { runScenario } from "./run-scenario";
 import type { Scenario } from "./scenario";
 import { requireStep } from "./practice";
+import { periodsFor } from "./calendar";
 import { viewer } from "./viewer";
 
 declare global {
   interface Window {
     setBusinessTime: (utc: number) => Promise<void>;
-    approveInvoice: (month: number) => Promise<void>;
+    approveInvoice: (ordinal: number) => Promise<void>;
+    enterConversionFee: (pence: number) => Promise<void>;
     inspectTaxes: (month: number) => Promise<void>;
     runPractice: (locale: Locale, visible: boolean, scenario: Scenario) => Promise<void>;
   }
@@ -25,7 +28,7 @@ declare global {
 
 const root = createRoot(document.getElementById("root")!);
 window.runPractice = async (locale, visible, scenario) => {
-  const display = visible ? viewer(locale) : null;
+  const display = visible ? viewer(locale, scenario.title[locale], scenario.year) : null;
   function show(view: React.ReactNode) {
     flushSync(() => root.render(
       <LanguageProvider initialLocale={locale}>
@@ -33,11 +36,28 @@ window.runPractice = async (locale, visible, scenario) => {
       </LanguageProvider>,
     ));
   }
+  const periods = periodsFor(scenario.business.vatFrequency);
   let issued = 0;
   await runScenario(scenario, {
     async advance(utc, event) {
       await window.setBusinessTime(utc);
       await display?.(utc, event);
+    },
+    async enterFee(row, invoiceGbp, feeGbp) {
+      const invoice = { total: invoiceGbp, currency: "GBP" as const };
+      let draft = conversionDraft(row);
+      function renderFee() {
+        show(<ConversionFields row={row} invoice={invoice} paymentDate={row.date}
+          draft={draft} terms={conversionTerms(row, invoice, draft)} mismatch={false}
+          change={(next) => { draft = next; renderFee(); }} />);
+      }
+      renderFee();
+      await window.enterConversionFee(feeGbp);
+      const terms = conversionTerms(row, invoice, draft);
+      requireStep(terms.ready && terms.unit === "GBP" && terms.fee === feeGbp &&
+        terms.method === "calculated" && terms.rate, "Check the manually entered GBP fee");
+      show(null);
+      return { fee: terms.fee, rate: terms.rate };
     },
     async issue(data, draft, key, initial) {
       // Only the encrypted store is simulated. The component must save a real,
@@ -74,12 +94,12 @@ window.runPractice = async (locale, visible, scenario) => {
       }
     },
     async closeMonth(data, month) {
-      if (month % 3 && month !== 13) return;
+      if (month !== 13 && !periods.some((p) => p.end === month)) return;
       history.replaceState(null, "", "/taxes?year=" + scenario.year);
       show(<Taxes data={finance(data)} refresh={async () => {}} review={false} resetFilters={null} />);
       await window.inspectTaxes(month);
       show(null);
     },
   });
-  requireStep(issued === 12, "Expected twelve invoice approvals");
+  requireStep(issued === scenario.activities.filter((a) => a.action === "issue-invoice").length, "Missing invoice approval");
 };

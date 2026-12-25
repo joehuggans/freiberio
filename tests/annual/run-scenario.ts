@@ -1,12 +1,14 @@
 import { assetOptions, impact } from "../../src/lib/accounting";
 import { emptyBusinessProfile } from "../../src/lib/billing-validation";
 import { linesFromEntries, type DraftInvoice } from "../../src/lib/invoices";
-import { newExpense, receiptOptional, type Receipt } from "../../src/lib/ledger";
+import { rateFromAmounts, suggestedSaleRates } from "../../src/lib/exchange";
+import { draftOf, newExpense, receiptOptional, type Receipt } from "../../src/lib/ledger";
 import { invoicesRead } from "../../src/lib/vault/invoices";
 import { Practice, requireStep, type Driver } from "./practice";
+import { transferLegs } from "./calendar";
 import type { Activity, Scenario } from "./scenario";
 
-const euros = (cents: number) => (cents / 100).toFixed(2);
+const decimal = (cents: number) => (cents / 100).toFixed(2);
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 function setup(book: Practice, { business, clients }: Scenario) {
@@ -14,13 +16,14 @@ function setup(book: Practice, { business, clients }: Scenario) {
   const address = { city, postalCode, countryCode: "DE" };
   book.save("business-profile", {
     ...emptyBusinessProfile, ...address, legalName: name, addressLine1: street, taxNumber,
-    currencyCode: "EUR", defaultHourlyRate: euros(hourlyRate),
+    currencyCode: business.billingCurrency, defaultHourlyRate: decimal(hourlyRate),
     vatStatus: business.vatStatus.toUpperCase(), vatFrequency: business.vatFrequency.toUpperCase(),
   });
   for (const client of clients) {
     book.save("workspace", {
-      ...address, action: "save-client", name: client.name, billingName: client.name,
-      addressLine1: client.street, billingCurrency: "EUR", hourlyRate: euros(hourlyRate),
+      action: "save-client", name: client.name, billingName: client.name, countryCode: client.countryCode,
+      addressLine1: client.street, city: client.city ?? city, postalCode: client.postalCode ?? postalCode,
+      billingCurrency: business.billingCurrency, hourlyRate: decimal(hourlyRate),
     });
     book.save("workspace", {
       action: "save-project", clientId: book.data.clients.at(-1)!.id, name: client.project, billable: true,
@@ -30,7 +33,7 @@ function setup(book: Practice, { business, clients }: Scenario) {
 
 function statementRow(date: string, description: string, amount: number, reference: string) {
   const quoted = '"' + description.replaceAll('"', '""') + '"';
-  return [date, quoted, euros(amount), "EUR", reference].join(";");
+  return [date, quoted, decimal(amount), "EUR", reference].join(";");
 }
 
 type Purchase = Extract<Activity, { action: "purchase" }>;
@@ -41,8 +44,8 @@ async function prepareBill(book: Practice, purchase: Purchase): Promise<Bill> {
   const { at, reference, supplier, category, net, vat } = purchase;
   const xml = '<bill id="' + reference + '" date="' + day(at) + '" currency="EUR">' +
     '<supplier>' + supplier.replaceAll("&", "&amp;").replaceAll("<", "&lt;") + '</supplier>' +
-    '<item category="' + category + '" net="' + euros(net) + '" vat="' + euros(vat) +
-    '" gross="' + euros(net + vat) + '"/></bill>';
+    '<item category="' + category + '" net="' + decimal(net) + '" vat="' + decimal(vat) +
+    '" gross="' + decimal(net + vat) + '"/></bill>';
   return { purchase, file: await book.receipt(reference + ".xml", xml) };
 }
 
@@ -88,15 +91,43 @@ function transaction(book: Practice, externalId: string) {
   return row;
 }
 
+type StatementEntry = {
+  account: string;
+  csv: string;
+  bill?: Bill;
+  credit?: string;
+  classification?: { kind: "tax" | "personalTax" | "personal" | "transfer"; reference: string; bankRef: string };
+};
+
 class Month {
-  bills: Bill[] = [];
-  rows: string[] = [];
-  taxes: Extract<Activity, { action: "pay-tax" }>[] = [];
-  credit = "";
-  sale = "";
+  pending: StatementEntry[] = [];
+  imported: StatementEntry[] = [];
+  invoicesByCredit = new Map<string, string>();
   clientId = "";
   draft?: DraftInvoice;
+  lastIssuedId?: string;
   durations: number[] = [];
+}
+
+function classify(book: Practice, item: NonNullable<StatementEntry["classification"]>) {
+  const row = transaction(book, item.bankRef);
+  book.save("bank", {
+    action: "classify", bankId: row.id,
+    entry: {
+      id: crypto.randomUUID(), bankId: row.id, amount: Math.abs(row.amountMinor),
+      status: book.data.businessProfile!.vatStatus, kind: item.kind, reference: item.reference,
+      confirmed: true, vatDate: null, vatMinor: null,
+    },
+  });
+}
+
+function conversionFor(book: Practice, ref: string) {
+  const ledger = book.data.ledger!;
+  const bankId = transaction(book, ref).id;
+  const match = ledger.matches.find((m) => m.bankId === bankId);
+  const conversion = ledger.conversions.find((c) => c.paymentId === match?.paymentId);
+  requireStep(conversion, "Missing conversion for " + ref);
+  return conversion;
 }
 
 // Both drivers execute this same validated calendar. This module has no access to the expected results.
@@ -105,7 +136,7 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
   const book = new Practice(driver);
   const { business } = scenario;
   let month = new Month();
-  let previousCredit = "";
+  const previousCredits = new Map<string, string>();
   for (const step of scenario.activities) {
     const { at, action } = step;
     const date = day(at);
@@ -129,12 +160,28 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           setup(book, scenario);
           break;
         case "purchase":
-          month.bills.push(await prepareBill(book, step));
-          month.rows.push(statementRow(date, step.description ?? step.supplier, -step.net - step.vat, step.reference));
+          month.pending.push({
+            account: step.account ?? business.bankAccount, bill: await prepareBill(book, step),
+            csv: statementRow(date, step.description ?? step.supplier, -step.net - step.vat, step.reference),
+          });
           break;
         case "pay-tax":
-          month.taxes.push(step);
-          month.rows.push(statementRow(date, step.description ?? "Finanzamt", -step.amount, step.reference));
+          month.pending.push({
+            account: step.account ?? business.bankAccount,
+            csv: statementRow(date, step.description ?? "Finanzamt", -step.amount, step.reference),
+            classification: {
+              bankRef: step.reference, kind: step.type === "vat" ? "tax" : "personalTax",
+              reference: step.type === "vat" ? "UStVA " + step.period : step.reference,
+            },
+          });
+          break;
+        case "transfer":
+          for (const leg of transferLegs(step)) {
+            month.pending.push({
+              account: leg.account, csv: statementRow(date, step.description ?? step.reference, leg.amount, leg.reference),
+              classification: { bankRef: leg.reference, kind: leg.kind, reference: step.reference },
+            });
+          }
           break;
         case "draft-invoice": {
           const clientId = step.client ? book.data.clients.find((c) => c.name === step.client)!.id : month.clientId;
@@ -145,9 +192,10 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
             return { ...entry, durationSeconds: entry.durationSeconds };
           });
           book.save("invoices", {
-            action: "save", clientId, currencyCode: "EUR", notes: step.notes,
+            action: "save", clientId, currencyCode: business.billingCurrency, notes: step.notes,
             lines: linesFromEntries(visits, step.groupBy === "entry" ? "ENTRY" : "PROJECT").map((line) => ({
               ...line, vatRate: String(step.vatPercent ?? business.invoiceVatPercent),
+              vatReason: business.invoiceVatReason,
             })),
           });
           month.draft = book.data.invoices.find((i) => !i.issued) as DraftInvoice;
@@ -155,57 +203,108 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         }
         case "issue-invoice":
           await book.issue(month.draft!);
+          month.lastIssuedId = month.draft!.id;
+          month.draft = undefined;
+          month.durations = [];
           break;
         case "receive-payment": {
-          const issued = book.data.invoices.find((i) => i.id === month.draft!.id)?.issued;
-          requireStep(issued && (!step.invoice || issued.number === step.invoice),
-            "Payment does not match the issued invoice");
-          month.sale = step.reference;
-          month.credit = statementRow(date, step.description ?? issued.number, step.amount, step.reference);
-          month.rows.push(month.credit);
+          const invoice = book.data.invoices.find((i) =>
+            step.invoice ? i.issued?.number === step.invoice : i.id === month.lastIssuedId);
+          requireStep(invoice?.issued, "Payment does not match the issued invoice");
+          month.invoicesByCredit.set(step.reference, invoice.id);
+          month.pending.push({
+            account: step.account ?? business.bankAccount, credit: step.reference,
+            csv: statementRow(date, step.description ?? invoice.issued.number, step.amount, step.reference),
+          });
           break;
         }
         case "import-statement": {
+          const account = step.account ?? business.bankAccount;
+          const entries = month.pending.filter((r) => r.account === account);
           const rows = ["Date;Description;Amount;Currency;Transaction ID"];
-          if (step.includePreviousPayment) rows.push(previousCredit);
-          book.importCsv([...rows, ...month.rows].join("\n"), step.account ?? business.bankAccount,
+          if (step.includePreviousPayment) rows.push(previousCredits.get(account)!);
+          book.importCsv([...rows, ...entries.map((r) => r.csv)].join("\n"), account,
             step.includePreviousPayment ? 1 : 0);
+          for (const entry of entries) if (entry.credit) previousCredits.set(account, entry.csv);
+          month.imported.push(...entries);
+          month.pending = month.pending.filter((r) => r.account !== account);
           break;
         }
         case "confirm-expenses":
-          for (const bill of month.bills) recordPurchase(book, bill);
+          for (const entry of month.imported) if (entry.bill) {
+            recordPurchase(book, entry.bill);
+            delete entry.bill;
+          }
           break;
+        case "classify-transfers":
         case "classify-taxes": {
-          for (const tax of month.taxes) {
-            const row = transaction(book, tax.reference);
-            book.save("bank", {
-              action: "classify", bankId: row.id,
-              entry: {
-                id: crypto.randomUUID(), bankId: row.id, amount: -row.amountMinor,
-                status: book.data.businessProfile!.vatStatus,
-                kind: tax.type === "vat" ? "tax" : "personalTax",
-                reference: tax.type === "vat" ? "UStVA " + tax.period : tax.reference,
-                confirmed: true, vatDate: null, vatMinor: null,
-              },
-            });
+          for (const entry of month.imported) {
+            if (!entry.classification) continue;
+            const tax = ["tax", "personalTax"].includes(entry.classification.kind);
+            if (tax !== (step.action === "classify-taxes")) continue;
+            classify(book, entry.classification);
+            delete entry.classification;
           }
           break;
         }
         case "match-payment": {
-          const row = transaction(book, month.sale);
-          book.save("bank", {
-            action: "allocate", bankId: row.id, date: row.date,
-            parts: [{ invoiceId: month.draft!.id, amount: row.amountMinor }],
-          });
+          const ref = step.reference ?? [...month.invoicesByCredit.keys()][0];
+          const row = transaction(book, ref);
+          const invoiceId = month.invoicesByCredit.get(ref);
+          if (step.feeGbp !== undefined) {
+            const invoice = book.data.invoices.find((i) => i.id === invoiceId);
+            requireStep(invoice?.totalMinor && invoice.currencyCode === "GBP" && row.currencyCode === "EUR",
+              ref + " requires a GBP invoice and one EUR credit");
+            // Only the net credit came from the CSV. Enter the source-currency
+            // fee from separate evidence before calculating the bank rate.
+            const { fee, rate } = driver.enterFee
+              ? await driver.enterFee(row, invoice.totalMinor, step.feeGbp)
+              : { fee: step.feeGbp, rate: rateFromAmounts(invoice.totalMinor, "GBP", row.amountMinor, "EUR",
+                step.feeGbp, "GBP") };
+            requireStep(rate, "Cannot reconcile the GBP fee for " + ref);
+            book.save("bank", {
+              action: "receipt", invoiceId, bankId: row.id, date: row.date, conversionDate: row.date,
+              rate, rateMethod: "calculated", source: row.account, fee, feeCurrency: "GBP", valuations: [],
+            });
+          } else {
+            book.save("bank", {
+              action: "allocate", bankId: row.id, date: row.date, parts: [{ invoiceId, amount: row.amountMinor }],
+            });
+          }
           break;
         }
         case "confirm-sale": {
-          const ledger = book.data.ledger!;
-          const bankId = transaction(book, month.sale).id;
-          const payment = ledger.matches.find((m) => m.bankId === bankId)!;
-          const conversion = ledger.conversions.find((c) => c.paymentId === payment.paymentId)!;
+          const ref = step.reference ?? [...month.invoicesByCredit.keys()][0];
+          const conversion = conversionFor(book, ref);
+          const valuations = [];
+          if (business.billingCurrency === "GBP") {
+            const month = step.vatDate.slice(0, 7);
+            const quote = scenario.vatGbpPerEur[month];
+            requireStep(quote, "Missing GBP per EUR VAT quote for " + month);
+            const paid = transaction(book, ref).date;
+            // Accept the same-day gross EÜR suggestion. The VAT quote is
+            // independent fictional evidence, never a live lookup.
+            valuations.push(...suggestedSaleRates({}, step.vatDate, paid, conversion.date,
+              conversion.rate, conversion.source));
+            valuations.push({
+              currency: "GBP", purpose: "vat", date: step.vatDate, rate: quote,
+              direction: "unitsPerEur", source: "Fictional monthly VAT quote " + month,
+            });
+          }
           book.save("bank", {
-            action: "reviewSale", id: conversion.id, confirmed: true, vatDate: step.vatDate, valuations: [],
+            action: "reviewSale", id: conversion.id, confirmed: true, vatDate: step.vatDate, valuations,
+            ...(business.billingCurrency === "GBP" && { fxReviewed: true }),
+          });
+          break;
+        }
+        case "confirm-fee": {
+          const ledger = book.data.ledger!;
+          const { feeExpense } = conversionFor(book, step.reference);
+          const expense = ledger.expenses.find((e) => e.id === feeExpense);
+          requireStep(expense && !expense.confirmed, "Missing fee review for " + step.reference);
+          book.save("bank", {
+            action: "expense", ...draftOf(ledger, expense), documents: [], confirm: "confirm",
+            expense: { ...expense, feeStatementKept: step.statementKept },
           });
           break;
         }
@@ -214,7 +313,6 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           break;
         case "close-month":
           await driver.closeMonth?.(book.data, new Date(at).getUTCMonth() + 1);
-          previousCredit = month.credit;
           month = new Month();
           break;
         case "review-year":
@@ -225,5 +323,5 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
       }
     });
   }
-  return book.data;
+  return book;
 }

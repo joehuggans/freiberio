@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { bankBalances, draftOf, invoiceBalances, progress } from "../../src/lib/ledger";
-import type { TaxFields } from "../../src/lib/tax-overview";
+import { bankBalances, draftOf, invoiceBalances, progress, type Ledger } from "../../src/lib/ledger";
+import { finance } from "../../src/lib/ledger-validation";
+import { annualBalance, taxOverview, type TaxFields } from "../../src/lib/tax-overview";
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
-import type { Scenario } from "./scenario";
+import type { AnnualCase, ExpectedPayment, Scenario } from "./scenario";
+import { periodsFor } from "./calendar";
+import { sources } from "./expected-sources";
 
 type Contribution = { source: string; date: string; amount: number };
 type Sources = Record<number, Contribution[]>;
@@ -68,14 +71,17 @@ export function checkPurchases(data: WorkspaceBackup, calendar: Scenario, month 
     assert.equal(expense.documents.length, Number(receipt), reference);
     if (receipt) documents++;
     const row = data.transactions!.find((r) => r.externalId === reference);
-    assert.equal(row?.description, description ?? supplier, reference);
+    assert.ok(row, reference);
+    assert.equal(row.account, step.account ?? calendar.business.bankAccount, reference);
+    assert.equal(row.amountMinor, -(step.net + step.vat), reference);
+    assert.equal(row.description, description ?? supplier, reference);
     const saved = ledger.assets.find((a) => a.itemId === expense.items[0].id);
     assert.equal(saved?.name, asset?.name, reference);
   }
   assert.equal(ledger.documents.length, documents);
 }
 
-export function checkSettled(data: WorkspaceBackup, revision: string) {
+export function checkSettled(data: WorkspaceBackup, revision: string, outstanding = new Map<string, number>()) {
   const ledger = data.ledger!;
   const used = bankBalances(ledger);
   const invoices = invoiceBalances(ledger);
@@ -84,7 +90,9 @@ export function checkSettled(data: WorkspaceBackup, revision: string) {
   }
   for (const invoice of data.invoices) {
     assert.ok(invoice.issued);
-    assert.ok(invoices.balance(invoice.id, invoice.totalMinor!).paid, invoice.issued.number);
+    const balance = invoices.balance(invoice.id, invoice.totalMinor!);
+    assert.equal(balance.outstanding, outstanding.get(invoice.issued.number) ?? 0, invoice.issued.number);
+    assert.equal(balance.paid, !outstanding.has(invoice.issued.number), invoice.issued.number);
   }
   for (const expense of ledger.expenses) {
     const status = progress(draftOf(ledger, expense).payments, expense.total);
@@ -95,4 +103,176 @@ export function checkSettled(data: WorkspaceBackup, revision: string) {
     assert.ok(item.confirmed, "Unconfirmed record");
     assert.equal(item.rule, revision);
   }
+}
+
+function checkSterlingReceipt(ledger: Ledger, paymentId: string, number: string, p: ExpectedPayment) {
+  assert.ok(p.conversion);
+  const { feeGbp, creditEur, feeEur, incomeEur } = p.conversion;
+  assert.equal(incomeEur - feeEur, creditEur, p.source + " gross less fee");
+  const payment = ledger.payments.find((entry) => entry.id === paymentId)!;
+  assert.equal(payment.currency, "GBP");
+  assert.equal(payment.amount, p.net);
+  const conversion = ledger.conversions.find((c) => c.paymentId === payment.id)!;
+  assert.equal(payment.date, p.paid);
+  assert.equal(conversion.date, p.paid);
+  assert.equal(conversion.vatDate, p.vatDate);
+  assert.equal(conversion.rateMethod, "calculated");
+  assert.equal(conversion.feeCurrency, "GBP");
+  assert.equal(conversion.fee, feeGbp, p.source);
+  assert.equal(conversion.fxReviewed, true);
+  const receiptRate = conversion.valuations.find((v) => v.purpose === "income");
+  const taxRate = conversion.valuations.find((v) => v.purpose === "vat");
+  assert.equal(receiptRate?.rate, conversion.rate);
+  assert.equal(receiptRate?.direction, "eurPerUnit");
+  assert.equal(taxRate?.direction, "unitsPerEur");
+  assert.equal(taxRate?.date, p.vatDate);
+  const fee = ledger.expenses.find((e) => e.id === conversion.feeExpense)!;
+  assert.equal(fee.reference, number);
+  assert.equal(fee.items[0].category, "conversion");
+  assert.equal(fee.currency, "GBP");
+  assert.equal(fee.total, feeGbp);
+  assert.equal(fee.feeStatementKept, true);
+  const feePayments = draftOf(ledger, fee).payments;
+  assert.equal(feePayments.length, 1);
+  assert.equal(feePayments[0].method, "conversion");
+  assert.equal(feePayments[0].links.length, 0);
+}
+
+export function yearChecks(item: AnnualCase) {
+  const { scenario, expected, reference } = item;
+  const { profile, year, revision, months, income, annual } = expected;
+  const label = [profile, year, revision].join(" ");
+  const periods = periodsFor(scenario.business.vatFrequency);
+  const journal = sources(item);
+
+  function checkMonth(data: WorkspaceBackup, month: number) {
+    const ledger = data.ledger!;
+    const throughMonth = (row: { date: string }) => Number(row.date.slice(5, 7)) <= month;
+    const purchases = expected.purchases.filter(throughMonth);
+    const taxes = expected.taxPayments.filter(throughMonth);
+    const transfers = expected.transfers.filter(throughMonth);
+    const bills = months.slice(0, month).flatMap((m) => m.invoices);
+    const outstanding = new Map<string, number>();
+    const rows = new Map(data.transactions!.map((r) => [r.externalId, r]));
+    let payments = 0;
+    let conversionFees = 0;
+    for (const bill of bills) {
+      const invoice = data.invoices.find((i) => i.issued?.number === bill.invoice);
+      assert.ok(invoice?.issued, bill.invoice);
+      assert.equal(invoice.currencyCode, bill.currency, bill.invoice);
+      assert.equal(invoice.issued.buyer.countryCode, bill.countryCode, bill.invoice);
+      if (bill.currency === "GBP") {
+        assert.ok(invoice.lines.every((l) => l.vatReasonCode === "OUTSIDE_GERMANY" &&
+          l.vatRateBasisPoints === 0 && l.vatAmountMinor === 0), bill.invoice);
+        assert.ok(invoice.issued.notices.every((notice) => notice.includes("§ 3a")), bill.invoice);
+      }
+      assert.equal(invoice.issued.date, bill.issued);
+      assert.equal(invoice.issued.from, bill.serviceFrom);
+      assert.equal(invoice.issued.to, bill.serviceTo);
+      if (bill.client) assert.equal(data.clients.find((c) => c.id === invoice.clientId)?.name, bill.client);
+      const net = bill.payments.reduce((sum, p) => sum + p.net, 0);
+      const vat = bill.payments.reduce((sum, p) => sum + p.vat, 0);
+      assert.equal(invoice.subtotalMinor, net, bill.invoice);
+      assert.equal(invoice.vatMinor, vat, bill.invoice);
+      assert.equal(invoice.totalMinor, net + vat, bill.invoice);
+      for (const p of bill.payments) {
+        const gross = p.net + p.vat;
+        const row = rows.get(p.source);
+        if (!throughMonth({ date: p.paid })) {
+          assert.ok(!row, "Premature receipt " + p.source);
+          outstanding.set(bill.invoice, (outstanding.get(bill.invoice) ?? 0) + gross);
+          continue;
+        }
+        payments++;
+        assert.ok(row, p.source);
+        assert.equal(row.date, p.paid, label + " receipt date for " + p.source);
+        assert.equal(row.currencyCode, "EUR", p.source);
+        assert.equal(row.amountMinor, p.conversion?.creditEur ?? gross, p.source);
+        if (p.account) assert.equal(row.account, p.account, p.source);
+        const match = ledger.matches.find((m) => m.bankId === row.id);
+        const allocation = ledger.allocations.find((a) => a.paymentId === match?.paymentId);
+        assert.ok(allocation?.target === invoice.id, p.source + " must pay " + bill.invoice);
+        assert.equal(allocation.amount, gross, p.source);
+        if (p.conversion) {
+          conversionFees++;
+          assert.ok(!row.fee && !row.original && !row.rate, p.source + " net credit only");
+          checkSterlingReceipt(ledger, allocation.paymentId, bill.invoice, p);
+        }
+      }
+    }
+    for (const entry of taxes) {
+      const row = rows.get(entry.source);
+      assert.ok(row, entry.source);
+      assert.equal(row.date, entry.date, entry.source);
+      assert.equal(row.amountMinor, -entry.amount, entry.source);
+    }
+    for (const entry of transfers) {
+      const row = rows.get(entry.source);
+      assert.ok(row, entry.source);
+      assert.equal(row.date, entry.date, entry.source);
+      assert.equal(row.amountMinor, entry.amount, entry.source);
+      assert.equal(row.account, entry.account, entry.source);
+      const classification = ledger.classifications.find((c) => c.bankId === row.id);
+      assert.equal(classification?.kind, entry.field ? "personal" : "transfer", entry.source);
+    }
+    assert.equal(data.entries.length, bills.reduce((sum, i) => sum + i.visits, 0));
+    assert.ok(data.entries.every((e) => e.status === "BILLED"));
+    assert.equal(data.invoices.length, bills.length);
+    assert.equal(ledger.conversions.length, payments);
+    assert.equal(ledger.expenses.length, purchases.length + conversionFees);
+    checkPurchases(data, scenario, month);
+    assert.equal(ledger.classifications.length, taxes.length + transfers.length);
+    assert.equal(data.transactions!.length, payments + purchases.length + taxes.length + transfers.length);
+    checkSettled(data, revision, outstanding);
+
+    const period = periods.find((p) => p.end >= month)!;
+    const report = taxOverview(finance(data), period.id, year);
+    assert.deepEqual(report.pending.flatMap((p) => p.reasons), []);
+    assert.equal(report.toClassify.length, 0);
+    assert.equal(report.invoiceChecks, outstanding.size);
+    assert.equal(report.incomplete, outstanding.size > 0);
+    if (outstanding.size) assert.equal(annualBalance(report, "0").balance, null);
+    assert.deepEqual(report.income.totals, months[month - 1].yearToDate, label + " cumulative EÜR month " + month);
+    if (month === period.end) checkPeriod(data, period.id);
+  }
+
+  function checkPeriod(data: WorkspaceBackup, id: string) {
+    const { start, end } = periods.find((p) => p.id === id)!;
+    const inPeriod = (date: string) => {
+      const month = Number(date.slice(5, 7));
+      return month >= start && month <= end;
+    };
+    const advance = expected.periods[id];
+    const prefix = label + " " + id + " UStVA";
+    const report = taxOverview(finance(data), id, year).period;
+    assert.ok(report, prefix);
+    compareFields(prefix, report.fields, advance.fields);
+    assert.deepEqual(report.totals, {
+      sales: advance.sales, input: advance.fields[reference.advance.input] ?? 0, reverse: 0, net: advance.net,
+    }, prefix);
+    const collected = journal["EÜR"][reference.income.collected]
+      .filter((c) => inPeriod(c.date)).reduce((sum, c) => sum + c.amount, 0);
+    assert.equal(report.collected, collected, prefix + " collected VAT");
+    compareSources(prefix, data, report.fields, journal.UStVA, inPeriod);
+    return report.totals;
+  }
+
+  function checkYear(data: WorkspaceBackup) {
+    const report = taxOverview(finance(data), periods.at(-1)!.id, year);
+    assert.ok(report.annual);
+    assert.equal(report.incomplete, false);
+    compareFields(label + " USt 2 A", report.annual.fields, annual.fields);
+    compareFields(label + " EÜR", report.income.fields, income.fields);
+    compareSources(label + " USt 2 A", data, report.annual.fields, journal["USt 2 A"]);
+    compareSources(label + " EÜR", data, report.income.fields, journal["EÜR"]);
+    assert.deepEqual(report.annual.totals, annual.totals);
+    assert.deepEqual(report.income.totals, income.totals);
+    assert.deepEqual(annualBalance(report, ""), { declared: null, balance: null });
+    assert.deepEqual(annualBalance(report, String(scenario.annualReview.paymentsOnly / 100)), annual.usingPaymentsOnly);
+    assert.deepEqual(annualBalance(report, String(scenario.annualReview.declaredAdvances / 100)),
+      { declared: annual.declared, balance: annual.balance });
+    return { periods: periods.map(({ id }) => checkPeriod(data, id)),
+      annual: report.annual.totals, income: report.income.totals };
+  }
+  return { checkMonth, checkPeriod, checkYear };
 }

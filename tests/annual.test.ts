@@ -1,311 +1,149 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test, { type TestContext } from "node:test";
+import test from "node:test";
 import { parse, stringify } from "yaml";
-import { finance } from "../src/lib/ledger-validation";
-import { draftOf } from "../src/lib/ledger";
-import { writeData } from "../src/lib/vault/data";
-import { annualBalance, taxOverview } from "../src/lib/tax-overview";
 import { rulesForYear, supportedYears } from "../src/lib/tax-rules";
-import type { WorkspaceBackup } from "../src/lib/workspace-backup";
-import { runScenario } from "./annual/run-scenario";
-import {
-  expected, movePurchase, parseActivities, parseResults, scenario, withExtraTransactions, type ScenarioInput,
-} from "./annual/scenario";
-import { expectedPurchases, sources } from "./annual/expected-sources";
-import { checkPurchases, checkSettled, compareFields, compareSources } from "./annual/checks";
+import { yearChecks } from "./annual/checks";
+import { sources } from "./annual/expected-sources";
+import { register2026 } from "./annual/regressions-2026";
+import { checkRollover, replay } from "./annual/replay";
+import { parseActivities, parseResults, parseYearReference, validatePair } from "./annual/scenario";
+import { annualCases, pairScenarios, selectCases, validateCoverage } from "./annual/suite";
 
-const { annual, delayedPurchase, income, missingReceipt, months, profile, quarters, revision, year } = expected;
-const label = [profile, year, revision].join(" ");
-type Quarter = keyof typeof quarters;
-const periods: Quarter[] = ["Q1", "Q2", "Q3", "Q4"];
+const { cases } = selectCases(annualCases, process.argv.slice(2));
 
-test("annual coverage includes each enabled tax release", () => {
-  assert.deepEqual(supportedYears.map((y) => [y, rulesForYear(y)?.id]), [[year, revision]]);
-  assert.equal(months.length, 12);
-  assert.deepEqual(Object.keys(quarters).sort(), periods);
-  assert.deepEqual(scenario.activities.filter((a) => a.action === "restore-backup")
-    .map((a) => new Date(a.at).getUTCMonth() + 1), [6, 12]);
-});
-
-function editedCalendar(edit: (input: ScenarioInput) => void) {
-  const input = parse(readFileSync(new URL("./annual/architect-2026.yaml", import.meta.url), "utf8"));
-  edit(input);
-  return parseActivities(stringify(input));
-}
-
-test("annual YAML rejects invalid references, dates, actions and incomplete results before replay", () => {
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "work")!.project = "Unknown";
-  }), /Unknown project/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities[0].at = "2026-02-30 09:00";
-  }), /Invalid calendar date/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    const first = activities.findIndex((a) => a.action === "work");
-    activities[first + 1].at = activities[first].at;
-  }), /cannot overlap/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities.splice(activities.findIndex((a) => a.action === "issue-invoice"), 1);
-  }), /Missing earlier issue-invoice/);
-  assert.throws(() => editedCalendar(({ business }) => { business.hourlyRate = 100.001; }), /decimal places/);
-  const results = parse(readFileSync(new URL("./annual/architect-2026-expected.yaml", import.meta.url), "utf8"));
-  delete results.quarters.Q3;
-  assert.throws(() => parseResults(stringify(results)), /Q3/);
-});
-
-test("an edited payment date reaches the ledger and fails the unchanged EÜR source check", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const first = months[0].sale;
-  const earlier = new Date(Date.parse(first.paid) - 86400000).toISOString().slice(0, 10);
-  const changed = editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "receive-payment")!.at = earlier + " 09:00";
-  });
-  const data = await runScenario(changed, { advance: (utc) => t.mock.timers.setTime(utc) });
-  assert.equal(data.transactions?.find((r) => r.externalId === first.source)?.date, earlier);
-  assert.throws(() => checkYear(data, false), /EÜR Kz 112 sources, dates and amounts/);
-});
-
-test("annual actions reject retired categories, inconsistent tax details and invalid links", () => {
-  for (const category of ["stock", "not-a-category", undefined]) {
-    assert.throws(() => editedCalendar(({ activities }) => {
-      Object.assign(activities.find((a) => a.action === "purchase")!, { category });
-    }), /category/);
+test("each enabled release has a complete calendar and journal for every practice", () => {
+  const profiles = new Set(annualCases.map(({ expected }) => expected.profile));
+  assert.equal(annualCases.length, profiles.size * supportedYears.length);
+  for (const { scenario, expected, reference } of annualCases) {
+    assert.equal(expected.revision, rulesForYear(scenario.year)?.id);
+    assert.equal(reference.revision, expected.revision);
+    assert.equal(expected.months.length, 12);
+    assert.deepEqual(scenario.activities.filter((a) => a.action === "restore-backup")
+      .map((a) => new Date(a.at).getUTCMonth() + 1), [6, 12]);
   }
-  assert.throws(() => editedCalendar(({ activities }) => {
-    delete activities.find((a) => a.action === "pay-tax")!.period;
-  }), /Specify the VAT period/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "pay-tax")!.type = "personal";
-  }), /VAT period does not apply/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "draft-invoice")!.client = "Unknown";
-  }), /Invoice client/);
-  assert.throws(() => editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "import-statement")!.account = "Different account";
-  }), /No previous payment/);
 });
 
-test("replay rejects inconsistent purchase amounts, missing asset details and unrelated payments", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const driver = { advance: (utc: number) => t.mock.timers.setTime(utc) };
-  const wrongVat = editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "purchase")!.vat += 1;
-  });
-  await assert.rejects(runScenario(wrongVat, driver), /VAT amount does not match/);
-  const missingAsset = editedCalendar(({ variants }) => {
-    for (const step of variants.mixed) if (step.action === "purchase") delete step.asset;
-  });
-  await assert.rejects(runScenario(withExtraTransactions(missingAsset), driver), /check asset details/);
-  const wrongInvoice = editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "receive-payment")!.invoice = "INV-2025-0001";
-  });
-  await assert.rejects(runScenario(wrongInvoice, driver), /Payment does not match/);
+// Fictional release metadata exercises discovery without registering another calculator.
+const releases = [{ year: 2096, revision: "sample-a" }, { year: 2097, revision: "sample-b" }];
+const profiles = ["alpha", "beta"];
+const headers = releases.flatMap((release) => profiles.map((profile) => ({ ...release, profile })));
+
+test("coverage rejects missing, duplicate, unsupported and stale practice years", () => {
+  const validate = (rows: typeof headers) => validateCoverage(rows, releases, profiles);
+  validate(headers);
+  assert.throws(() => validate(headers.slice(0, -1)), /Missing annual scenario beta-2097/);
+  assert.throws(() => validate(headers.filter((h) => h.profile !== "alpha")), /Missing annual scenario alpha-2096/);
+  assert.throws(() => validate([...headers, headers[0]]), /Duplicate scenario alpha-2096/);
+  assert.throws(() => validate([...headers, { ...headers[0], year: 2098 }]), /Unsupported tax year 2098/);
+  assert.throws(() => validate([{ ...headers[0], revision: "sample-b" }]), /expected revision sample-a/);
+  assert.throws(() => validate([...headers, { ...headers[0], profile: "gamma" }]), /Missing annual scenario gamma-2097/);
 });
 
-test("per-visit billing and an account change preserve the same payment and tax totals", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const changed = editedCalendar(({ activities }) => {
-    activities.find((a) => a.action === "work")!.description = "Site visit";
-    const draft = activities.find((a) => a.action === "draft-invoice")!;
-    draft.groupBy = "entry";
-    draft.notes = "January design";
-    const lastImport = activities.findLast((a) => a.action === "import-statement")!;
-    lastImport.account = "Second account";
-    lastImport.includePreviousPayment = false;
-  });
-  const data = await runScenario(changed, { advance: (utc) => t.mock.timers.setTime(utc) });
-  checkSettled(data, revision);
-  checkYear(data, false);
-  const invoice = data.invoices.find((i) => i.issued?.number === months[0].invoice)!;
-  assert.equal(invoice.notes, "January design");
-  assert.deepEqual(invoice.lines.map((line) => ({ net: line.amountMinor, vat: line.vatAmountMinor })),
-    expected.januaryLines);
-  assert.equal(invoice.lines[0].description, "Site visit");
-  assert.equal(data.transactions!.find((r) => r.externalId === months[11].sale.source)!.account, "Second account");
+test("financial and browser filters select the same practice and year without falling back", () => {
+  const all = headers.map((expected) => ({ expected }));
+  assert.deepEqual(selectCases(all, []).cases, all);
+  assert.deepEqual(selectCases(all, ["--year=2097"]).cases, all.slice(2));
+  assert.deepEqual(selectCases(all, ["--profile=alpha"]).cases, [all[0], all[2]]);
+  const args = ["--profile=alpha", "--year=2097"];
+  assert.deepEqual(selectCases(all, args).cases, [all[2]]);
+  assert.deepEqual(selectCases(all, [...args, "--locale=de", "--headed"], true),
+    { cases: [all[2]], locale: "de", headed: true });
+  assert.throws(() => selectCases(all, ["--year=2098"]), /Unsupported tax year 2098/);
+  assert.throws(() => selectCases(all, ["--year=2096.0"]), /four-digit/);
+  assert.throws(() => selectCases(all, ["--profile=unknown"]), /Unknown profile/);
+  assert.throws(() => selectCases(all, ["--locale=fr"], true), /--locale=en/);
 });
 
-test("the mixed calendar preserves purchases, evidence and tax classifications across restore", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const calendar = withExtraTransactions(scenario);
-  const data = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
-  checkSettled(data, revision);
-  checkPurchases(data, calendar);
-  const report = taxOverview(finance(data), "Q1", year);
-  assert.equal(report.incomplete, false);
-  const { mixed } = expected;
-  const journal = sources(false, mixed);
-  compareFields("mixed purchases EÜR", report.income.fields, mixed.income.fields);
-  compareFields("mixed purchases Q1", report.period!.fields, mixed.q1.fields);
-  compareFields("mixed purchases USt 2 A", report.annual!.fields, mixed.annual.fields);
-  compareSources("mixed purchases EÜR", data, report.income.fields, journal["EÜR"]);
-  compareSources("mixed purchases Q1", data, report.period!.fields, journal.UStVA, (date) => date < "2026-04-01");
-  compareSources("mixed purchases USt 2 A", data, report.annual!.fields, journal["USt 2 A"]);
-  assert.deepEqual(report.period!.totals, {
-    sales: mixed.q1.sales, input: mixed.q1.fields[66], reverse: 0, net: mixed.q1.net,
-  });
-  assert.deepEqual(report.annual!.totals, mixed.annual.totals);
-  assert.deepEqual(report.income.totals, mixed.income.totals);
-});
-
-test("a purchase without a receipt stays in review and creates no attachment", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const { reference } = scenario.variants.earlyPayment;
-  const changed = editedCalendar(({ activities }) => {
-    for (const step of activities)
-      if (step.action === "purchase" && step.reference === reference) step.receipt = false;
-  });
-  const data = await runScenario(changed, { advance: (utc) => t.mock.timers.setTime(utc) });
-  checkPurchases(data, changed);
-  const expense = data.ledger!.expenses.find((e) => e.reference === reference)!;
-  assert.equal(expense.confirmed, false);
-  const report = taxOverview(finance(data), "Q1", year);
-  assert.ok(report.pending.some((p) => p.id === expense.id && p.reasons.includes("Missing evidence")));
-  const withheld = expected.purchases.find((p) => p.source === reference)!.inputVat;
-  assert.equal(report.period?.totals?.input, quarters.Q1.fields[66] - withheld);
-});
-
-function checkMonth(data: WorkspaceBackup, month: number, moved: boolean, calendar = scenario) {
-  const ledger = data.ledger!;
-  const throughMonth = (row: { date: string }) => Number(row.date.slice(5, 7)) <= month;
-  const purchases = expectedPurchases(moved).filter(throughMonth).length;
-  const taxes = expected.taxPayments.filter(throughMonth).length;
-  assert.equal(data.entries.length, months.slice(0, month).reduce((sum, m) => sum + m.visits, 0));
-  assert.ok(data.entries.every((e) => e.status === "BILLED"));
-  assert.equal(data.invoices.length, month);
-  assert.equal(ledger.conversions.length, month);
-  assert.equal(ledger.expenses.length, purchases);
-  checkPurchases(data, calendar, month);
-  assert.equal(ledger.classifications.length, taxes);
-  assert.equal(data.transactions!.length, month + purchases + taxes);
-  checkSettled(data, revision);
-
-  const { invoice: number, issued, serviceFrom, serviceTo, sale, yearToDate } = months[month - 1];
-  const invoice = data.invoices.find((i) => i.issued?.number === number);
-  assert.ok(invoice, number);
-  assert.equal(invoice.issued?.date, issued);
-  assert.equal(invoice.issued?.from, serviceFrom);
-  assert.equal(invoice.issued?.to, serviceTo);
-  assert.equal(invoice.subtotalMinor, sale.net);
-  assert.equal(invoice.vatMinor, sale.vat);
-  assert.equal(invoice.totalMinor, sale.net + sale.vat);
-
-  const report = taxOverview(finance(data), periods[Math.floor((month - 1) / 3)], year);
-  assert.deepEqual(report.pending.flatMap((p) => p.reasons), []);
-  assert.equal(report.toClassify.length, 0);
-  assert.equal(report.invoiceChecks, 0);
-  assert.equal(report.incomplete, false);
-  assert.deepEqual(report.income.totals, moved && month === 3 ? delayedPurchase.march : yearToDate,
-    label + " cumulative EÜR month " + month);
-}
-
-function checkQuarter(data: WorkspaceBackup, period: Quarter, moved: boolean) {
-  const expected = moved && (period === "Q1" || period === "Q2") ? delayedPurchase[period] : quarters[period];
-  const prefix = label + " " + period + " UStVA";
-  const report = taxOverview(finance(data), period, year).period;
-  assert.ok(report, prefix);
-  compareFields(prefix, report.fields, expected.fields);
-  assert.deepEqual(report.totals, {
-    sales: expected.sales, input: expected.fields[66], reverse: 0, net: expected.net,
-  }, prefix);
-  assert.equal(report.collected, expected.sales, prefix + " collected VAT");
-  compareSources(prefix, data, report.fields, sources(moved).UStVA,
-    (date) => "Q" + Math.ceil(Number(date.slice(5, 7)) / 3) === period);
-  return report.totals;
-}
-
-function checkYear(data: WorkspaceBackup, moved: boolean) {
-  const report = taxOverview(finance(data), "Q4", year);
-  const expected = sources(moved);
-  assert.ok(report.annual);
-  compareFields(label + " USt 2 A", report.annual.fields, annual.fields);
-  compareFields(label + " EÜR", report.income.fields, income.fields);
-  compareSources(label + " USt 2 A", data, report.annual.fields, expected["USt 2 A"]);
-  compareSources(label + " EÜR", data, report.income.fields, expected["EÜR"]);
-  assert.deepEqual(report.annual.totals, annual.totals);
-  assert.deepEqual(report.income.totals, income.totals);
-  assert.deepEqual(annualBalance(report, ""), { declared: null, balance: null });
-  assert.deepEqual(annualBalance(report, String(scenario.annualReview.paymentsOnly / 100)), annual.usingPaymentsOnly);
-  assert.deepEqual(annualBalance(report, String(scenario.annualReview.declaredAdvances / 100)),
-    { declared: annual.declared, balance: annual.balance });
-  return { periods: periods.map((q) => checkQuarter(data, q, moved)),
-    annual: report.annual.totals, income: report.income.totals };
-}
-
-async function replay(t: TestContext, variant?: "restore" | "delayedPurchase" | "earlyPayment") {
-  const moved = variant === "delayedPurchase";
-  const calendar = variant && variant !== "restore" ? movePurchase(scenario, scenario.variants[variant]) : scenario;
-  const closed: number[] = [];
-  const data = await runScenario(calendar, {
-    advance: (utc) => t.mock.timers.setTime(utc),
-    closeMonth(data, month) {
-      closed.push(month);
-      if (month <= 12) {
-        checkMonth(data, month, moved, calendar);
-        if (month % 3 === 0) checkQuarter(data, periods[month / 3 - 1], moved);
-      }
-      if (month >= 12) checkYear(data, moved);
-    },
-  }, variant === "restore");
-  assert.deepEqual(closed, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-  for (const unsupported of [2025, 2027]) {
-    const other = taxOverview(finance(data), "Q1", unsupported);
-    assert.equal(other.period, null);
-    assert.equal(other.annual, null);
-    assert.equal(other.income.totals, null);
-    assert.ok(other.incomplete);
-  }
-  return data;
-}
-
-test(label + " full year with and without encrypted restore in June and December", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const original = await replay(t);
-  const restored = await replay(t, "restore");
-  assert.deepEqual(checkYear(restored, false), checkYear(original, false));
-});
-
-test(label + " moving the March purchase changes only Q1 and Q2 VAT", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const data = await replay(t, "delayedPurchase");
-  const before = quarters.Q1.fields[66], after = delayedPurchase.Q1.fields[66];
-  const diagnostic = label + " Q1 UStVA Kz 66 expected " + before +
-    ", actual " + after + ", difference " + (after - before) + " cents";
-  assert.throws(() => checkQuarter(data, "Q1", false), (e: Error) => e.message.startsWith(diagnostic));
-});
-
-test(label + " January 5 materials require year-end review", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  await assert.rejects(replay(t, "earlyPayment"),
-    (error: Error) => error.message.endsWith("confirm-expenses — " + expected.earlyPayment.reason));
-});
-
-test(label + " removing December evidence excludes the bill until reconfirmed", async (t) => {
-  t.mock.timers.enable({ apis: ["Date"] });
-  const data = await replay(t);
-  const ledger = data.ledger!;
-  const { reference, removeAt, reattachAt } = scenario.variants.missingReceipt;
-  const original = ledger.expenses.find((e) => e.reference === reference)!;
-  const edit = {
-    action: "expense", ...draftOf(ledger, original), revision: ledger.revision,
-    expense: { ...original, documents: [] }, documents: [],
+test("the parser handles a different leap year, VAT rates and form numbers without running a calculator", () => {
+  const identity = { profile: "alpha", year: 2096 };
+  const release = parseYearReference(stringify({
+    ...releases[0], rates: { standard: 20, reduced: 5 },
+    advance: { standard: 11, reduced: 12, outside: 13, input: 14 },
+    annual: { standard: 21, reduced: 22, outside: 23, input: 24 },
+    income: { fees: 31, collected: 32, outside: 33, conversionFees: 34, input: 35 },
+  }));
+  const calendar = {
+    ...identity, start: "2095-12-31 12:00", title: { en: "Test", de: "Test" },
+    business: { name: "Example", street: "A", city: "B", postalCode: "12345", taxNumber: "123",
+      bankAccount: "Test", hourlyRate: 10, service: "Test", vatStatus: "regular",
+      vatFrequency: "quarterly", invoiceVatPercent: 20 },
+    clients: [{ name: "Test", street: "Test", project: "Test" }],
+    annualReview: { declaredAdvances: 0, paymentsOnly: 0 },
+    activities: [
+      { at: "2096-01-02 10:00", action: "open-practice" },
+      { at: "2096-01-31 14:00", action: "close-month" },
+      { at: "2096-02-29 08:00", action: "work", project: "Test", hours: 1 },
+      { at: "2096-02-29 10:00", action: "draft-invoice" },
+      { at: "2096-02-29 11:00", action: "issue-invoice" },
+      { at: "2096-02-29 12:00", action: "receive-payment", reference: "sale", amount: 12 },
+      { at: "2096-02-29 13:00", action: "import-statement" },
+      { at: "2096-02-29 14:00", action: "match-payment" },
+      { at: "2096-02-29 15:00", action: "confirm-sale", vatDate: "2096-02-29" },
+      ...Array.from({ length: 11 }, (_, i) => ({
+        at: "2096-" + String(i + 2).padStart(2, "0") + "-29 16:00", action: "close-month",
+      })),
+      { at: "2097-01-12 10:00", action: "review-year" },
+    ],
   };
-  t.mock.timers.setTime(removeAt);
-  assert.throws(() => writeData(data, "/api/bank", { ...edit, confirm: "confirm" }), { message: missingReceipt.reason });
-  const pending = writeData(data, "/api/bank", { ...edit, confirm: "review" }).backup;
-  const report = taxOverview(finance(pending), "Q4", year);
-  assert.ok(report.incomplete);
-  assert.deepEqual(report.pending.map((p) => p.reasons), [[missingReceipt.reason]]);
-  assert.equal(annualBalance(report, String(scenario.annualReview.declaredAdvances / 100)).balance, null);
-  compareFields(label + " missing receipt Q4", report.period!.fields, missingReceipt.q4);
-  compareFields(label + " missing receipt annual", report.annual!.fields, missingReceipt.annual);
-  compareFields(label + " missing receipt EÜR", report.income.fields, missingReceipt.income);
-  checkQuarter(pending, "Q3", false);
-
-  t.mock.timers.setTime(reattachAt);
-  const corrected = writeData(pending, "/api/bank", {
-    ...edit, expense: original, revision: pending.ledger!.revision, confirm: "confirm",
-  }).backup;
-  checkMonth(corrected, 12, false);
-  checkYear(corrected, false);
+  const scenario = parseActivities(stringify(calendar));
+  const day = "2096-02-29";
+  const invoice = { invoice: "A", visits: 1, serviceFrom: day, serviceTo: day, issued: day,
+    payments: [{ source: "sale", paid: day, vatDate: day, net: 10, vat: 2 }] };
+  const empty = { fields: {}, sales: 0, net: 0 };
+  const totals = { income: 12, expenses: 0, profit: 12 };
+  const expected = parseResults(stringify({
+    ...identity, revision: release.revision, purchases: [], taxPayments: [],
+    months: Array.from({ length: 12 }, (_, i) => ({
+      invoices: i === 1 ? [invoice] : [], yearToDate: i ? { ...totals } : { income: 0, expenses: 0, profit: 0 },
+    })),
+    periods: { Q1: { fields: { 11: 10 }, sales: 2, net: 2 }, Q2: empty, Q3: { ...empty, fields: {} }, Q4: { ...empty, fields: {} } },
+    annual: { fields: { 21: 10 }, totals: { sales: 2, reverse: 0, input: 0, net: 2 },
+      declared: 0, balance: 2, usingPaymentsOnly: { declared: 0, balance: 2 } },
+    income: { fields: { 31: 10, 32: 2 }, totals },
+  }));
+  const pair = () => validatePair("alpha-2096.yaml", scenario, expected, release);
+  const journal = sources(pair());
+  assert.deepEqual(journal.UStVA[11], [{ source: "sale", date: day, amount: 1000 }]);
+  assert.deepEqual(journal["USt 2 A"][21], journal.UStVA[11]);
+  assert.deepEqual(journal["EÜR"][32], [{ source: "sale", date: day, amount: 200 }]);
+  assert.throws(() => validatePair("alpha-2097.yaml", scenario, expected, release), /profile and tax year/);
+  assert.throws(() => validatePair("alpha-2096.yaml", scenario, expected, { ...release, ...releases[1] }), /year reference/);
+  expected.periods.Q1.fields[99] = 100;
+  assert.throws(pair, /unexpected advance VAT field 99/);
+  calendar.activities.at(-1)!.at = "2098-01-12 10:00";
+  assert.throws(() => parseActivities(stringify(calendar)), /following January/);
 });
+
+test("discovery requires complete matching pairs with the right VAT periods", () => {
+  const { scenario, expected, reference } = cases[0];
+  const base = scenario.profile + "-" + scenario.year;
+  const name = base + ".yaml";
+  const results = base + "-expected.yaml";
+  assert.throws(() => pairScenarios([name]), { message: "Missing " + results });
+  assert.throws(() => pairScenarios([results]), { message: "Missing " + name });
+  assert.throws(() => validatePair(name, scenario, { ...expected, profile: "other" }, reference), /profile and tax year/);
+  const incomplete = structuredClone(expected);
+  delete incomplete.periods[Object.keys(incomplete.periods)[0]];
+  assert.throws(() => validatePair(name, scenario, incomplete, reference), /missing VAT period/);
+  const journal = parse(readFileSync(new URL("./annual/" + results, import.meta.url), "utf8"));
+  const row = { source: "duplicate", date: scenario.year + "-03-01", field: 111, amount: 1 };
+  journal.taxPayments.push(row, { ...row });
+  assert.throws(() => parseResults(stringify(journal)), /Duplicate journal source/);
+  journal.taxPayments.pop();
+  row.date = (scenario.year + 1) + "-03-01";
+  assert.throws(() => parseResults(stringify(journal)), /Journal date outside reporting year/);
+});
+
+for (const item of cases) {
+  const { profile, year, revision } = item.expected;
+  test([profile, year, revision, "full year, encrypted restore and January rollover"].join(" "), async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const original = await replay(t, item);
+    const restored = await replay(t, item, true);
+    const checks = yearChecks(item);
+    assert.deepEqual(checks.checkYear(restored.data), checks.checkYear(original.data));
+    await checkRollover(restored, item);
+  });
+  register2026(item);
+}

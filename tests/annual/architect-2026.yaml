@@ -1,6 +1,7 @@
 # Fictional practice. Amounts in EUR, timestamps in UTC. The viewer shows Berlin time.
 # Editing guide in docs/tax-year-testing.md. Keep the expected figures separate.
 profile: architect
+title: { en: Architect, de: Architekturbüro }
 year: 2026
 start: 2025-12-31 12:00
 business:

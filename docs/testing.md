@@ -79,18 +79,21 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 
 **Current checks.** The [2026 reference books](../tests/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/accounting.test.ts), [receivables](../tests/receivables.test.ts), [invoice adjustments](../tests/invoice-adjustments.test.ts) and [currency conversion](../tests/sterling.test.ts) cover individual workflows.
 
-**Architect year.** The financial and browser tests share one [activity calendar](../tests/annual/architect-2026.yaml) and compare results with [independent expectations](../tests/annual/architect-2026-expected.yaml). See [editing the architect year](tax-year-testing.md#editing-the-architect-year). The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. All four commands below use fictional records in memory.
+**Annual simulations.** Both drivers load the [architect, consulting engineer and web developer](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All four annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run test:annual` | Run the financial checks, including mixed expense categories, invoice grouping, tax payments, date changes, missing evidence and encrypted recovery. |
-| `npm run test:annual:watch` | Rerun those checks when source or test files change, including either YAML file. Stop with Ctrl+C. |
-| `npm run test:annual:browser` | Run both languages headlessly, including PDF generation and invoice approval. |
-| `npm run test:annual:show -- --locale=en` | Watch the browser with slower clicks and a Berlin timeline. Use `--locale=de` for German or omit the locale to watch both. |
+| `npm run test:annual -- --year=2026 --profile=architect` | Run the framework checks and only the 2026 architect simulation and its variants. |
+| `npm run test:annual:watch` | Rerun those checks when source or test files change, including the calendar, journal and year reference. Stop with Ctrl+C. |
+| `npm run test:annual:browser` | Run every calendar in both languages headlessly, including PDF generation and invoice approval. |
+| `npm run test:annual:show -- --locale=en` | Watch all practices with slower clicks and a Berlin timeline. Use `--locale=de` for German or omit the locale to watch both languages. |
+| `npm run test:annual:show -- --year=2026 --profile=consulting-engineer --locale=de` | Watch the engineer’s 2026 simulation in German. |
+| `npm run test:annual:show -- --profile=web-developer --locale=en` | Watch the web developer enter fees in GBP against net EUR credits. |
 
 The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
 
-The [browser steps](../tests/annual-browser.ts) operate the real invoice review and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
+The [browser steps](../tests/annual-browser.ts) operate the real invoice review, conversion fee and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
 
 When extending coverage, record the fictional inputs, independent expected results and actual postings by date. Verify the applicable tax year separately.
 

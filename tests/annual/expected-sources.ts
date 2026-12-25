@@ -1,31 +1,39 @@
-import { expected } from "./scenario";
+import type { AnnualCase, Expected } from "./scenario";
 
-// Resolve expected contribution lists from the independent journal only.
-// No references, dates or amounts come from the activity calendar or app.
-export function expectedPurchases(delayed: boolean) {
-  const change = expected.delayedPurchase;
-  return expected.purchases.map((bill) =>
-    delayed && bill.source === change.source ? { ...bill, date: change.date } : bill);
-}
-
-export function sources(delayed: boolean, extra?: typeof expected.mixed) {
-  const purchases = expectedPurchases(delayed).concat(extra?.purchases ?? []);
-  const fees = expected.months.map(({ sale, serviceTo }) => ({ ...sale, service: serviceTo }));
-  const base = fees.map((f) => ({ source: f.source, date: f.service, amount: f.net }));
+// Build the source lists from the independent journal only. Payment dates
+// determine EÜR. Each payment has a separately specified VAT recognition date.
+export function sources({ expected, reference }: AnnualCase, extra?: NonNullable<Expected["variants"]>["mixed"]) {
+  const { income: fields, rates } = reference;
+  const purchases = expected.purchases.concat(extra?.purchases ?? []);
+  const invoices = expected.months.flatMap((m) => m.invoices);
+  const fees = invoices.flatMap((i) => i.payments).filter((p) => !p.conversion);
+  const outside: { source: string; date: string; amount: number }[] = [];
+  const base = (rate: number) => fees.filter((f) => (f.rate ?? rates.standard) === rate)
+    .map((f) => ({ source: f.source, date: f.vatDate, amount: f.net }));
   const input = purchases.filter((p) => p.inputVat !== 0)
     .map(({ source, date, inputVat }) => ({ source, date, amount: inputVat }));
   const income: Record<number, { source: string; date: string; amount: number }[]> = {
-    112: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.net })),
-    140: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.vat })),
-    185: input,
+    [fields.outside]: [],
+    [fields.conversionFees]: [],
+    [fields.fees]: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.net })),
+    [fields.collected]: fees.map((f) => ({ source: f.source, date: f.paid, amount: f.vat })),
+    [fields.input]: input,
   };
+  for (const invoice of invoices) for (const p of invoice.payments) {
+    if (!p.conversion) continue;
+    outside.push({ source: p.source, date: p.vatDate, amount: p.conversion.vatBaseEur });
+    income[fields.outside].push({ source: p.source, date: p.paid, amount: p.conversion.incomeEur });
+    // The automatically created charge is an expense referenced by invoice number.
+    income[fields.conversionFees].push({ source: invoice.invoice, date: p.paid, amount: p.conversion.feeEur });
+  }
   for (const { field, source, date, deduction } of purchases)
     if (deduction) (income[field] ??= []).push({ source, date, amount: deduction });
   for (const { field, source, date, amount } of expected.taxPayments.concat(extra?.taxPayments ?? []))
     (income[field] ??= []).push({ source, date, amount });
-  return {
-    "EÜR": income,
-    "USt 2 A": { 177: base, 320: input },
-    UStVA: { 81: base, 66: input },
-  };
+  for (const { field, source, date, amount } of expected.transfers)
+    if (field) (income[field] ??= []).push({ source, date, amount: Math.abs(amount) });
+  const vat = (form: typeof reference.advance) => ({
+    [form.outside]: outside, [form.standard]: base(rates.standard), [form.reduced]: base(rates.reduced), [form.input]: input,
+  });
+  return { "EÜR": income, "USt 2 A": vat(reference.annual), UStVA: vat(reference.advance) };
 }

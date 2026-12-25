@@ -7,90 +7,114 @@ revision: DE-2026.2
 # Each invoice is paid in full. VAT uses the last service date.
 # EÜR uses the bank dates. Year-to-date expenses include only paid advances.
 months:
-  - invoice: INV-2026-0001
-    visits: 2
-    serviceFrom: 2026-01-11
-    serviceTo: 2026-01-12
-    issued: 2026-01-14
-    sale: { source: sale-1, paid: 2026-01-20, net: 1000, vat: 190 }
-    yearToDate: { income: 1190, expenses: 119, profit: 1071 }
-  - invoice: INV-2026-0002
-    visits: 2
-    serviceFrom: 2026-02-11
-    serviceTo: 2026-02-12
-    issued: 2026-02-14
-    sale: { source: sale-2, paid: 2026-02-20, net: 1000, vat: 190 }
-    yearToDate: { income: 2380, expenses: 238, profit: 2142 }
-  - invoice: INV-2026-0003
-    visits: 2
-    serviceFrom: 2026-03-11
-    serviceTo: 2026-03-12
-    issued: 2026-03-14
-    sale: { source: sale-3, paid: 2026-03-20, net: 1000, vat: 190 }
-    yearToDate: { income: 3570, expenses: 357, profit: 3213 }
-  - invoice: INV-2026-0004
-    visits: 2
-    serviceFrom: 2026-04-11
-    serviceTo: 2026-04-12
-    issued: 2026-04-14
-    sale: { source: sale-4, paid: 2026-04-20, net: 2000, vat: 380 }
-    yearToDate: { income: 5950, expenses: 989, profit: 4961 }
-  - invoice: INV-2026-0005
-    visits: 2
-    serviceFrom: 2026-05-11
-    serviceTo: 2026-05-12
-    issued: 2026-05-14
-    sale: { source: sale-5, paid: 2026-05-20, net: 2000, vat: 380 }
-    yearToDate: { income: 8330, expenses: 1108, profit: 7222 }
-  - invoice: INV-2026-0006
-    visits: 2
-    serviceFrom: 2026-06-11
-    serviceTo: 2026-06-12
-    issued: 2026-06-14
-    sale: { source: sale-6, paid: 2026-06-20, net: 2000, vat: 380 }
-    yearToDate: { income: 10710, expenses: 1227, profit: 9483 }
-  - invoice: INV-2026-0007
-    visits: 2
-    serviceFrom: 2026-07-11
-    serviceTo: 2026-07-12
-    issued: 2026-07-14
-    sale: { source: sale-7, paid: 2026-07-20, net: 1500, vat: 285 }
-    yearToDate: { income: 12495, expenses: 2429, profit: 10066 }
-  - invoice: INV-2026-0008
-    visits: 2
-    serviceFrom: 2026-08-11
-    serviceTo: 2026-08-12
-    issued: 2026-08-14
-    sale: { source: sale-8, paid: 2026-08-20, net: 1500, vat: 285 }
-    yearToDate: { income: 14280, expenses: 2548, profit: 11732 }
-  - invoice: INV-2026-0009
-    visits: 2
-    serviceFrom: 2026-09-11
-    serviceTo: 2026-09-12
-    issued: 2026-09-14
-    sale: { source: sale-9, paid: 2026-09-20, net: 1500, vat: 285 }
-    yearToDate: { income: 16065, expenses: 2667, profit: 13398 }
-  - invoice: INV-2026-0010
-    visits: 2
-    serviceFrom: 2026-10-11
-    serviceTo: 2026-10-12
-    issued: 2026-10-14
-    sale: { source: sale-10, paid: 2026-10-20, net: 2500, vat: 475 }
-    yearToDate: { income: 19040, expenses: 3584, profit: 15456 }
-  - invoice: INV-2026-0011
-    visits: 2
-    serviceFrom: 2026-11-11
-    serviceTo: 2026-11-12
-    issued: 2026-11-14
-    sale: { source: sale-11, paid: 2026-11-20, net: 2500, vat: 475 }
-    yearToDate: { income: 22015, expenses: 3703, profit: 18312 }
-  - invoice: INV-2026-0012
-    visits: 2
-    serviceFrom: 2026-12-11
-    serviceTo: 2026-12-12
-    issued: 2026-12-14
-    sale: { source: sale-12, paid: 2026-12-20, net: 2500, vat: 475 }
-    yearToDate: { income: 24990, expenses: 3822, profit: 21168 }
+  - yearToDate: { income: 1190, expenses: 119, profit: 1071 }
+    invoices:
+      - invoice: INV-2026-0001
+        visits: 2
+        serviceFrom: 2026-01-11
+        serviceTo: 2026-01-12
+        issued: 2026-01-14
+        payments:
+          - { source: sale-1, paid: 2026-01-20, net: 1000, vat: 190, vatDate: 2026-01-12 }
+  - yearToDate: { income: 2380, expenses: 238, profit: 2142 }
+    invoices:
+      - invoice: INV-2026-0002
+        visits: 2
+        serviceFrom: 2026-02-11
+        serviceTo: 2026-02-12
+        issued: 2026-02-14
+        payments:
+          - { source: sale-2, paid: 2026-02-20, net: 1000, vat: 190, vatDate: 2026-02-12 }
+  - yearToDate: { income: 3570, expenses: 357, profit: 3213 }
+    invoices:
+      - invoice: INV-2026-0003
+        visits: 2
+        serviceFrom: 2026-03-11
+        serviceTo: 2026-03-12
+        issued: 2026-03-14
+        payments:
+          - { source: sale-3, paid: 2026-03-20, net: 1000, vat: 190, vatDate: 2026-03-12 }
+  - yearToDate: { income: 5950, expenses: 989, profit: 4961 }
+    invoices:
+      - invoice: INV-2026-0004
+        visits: 2
+        serviceFrom: 2026-04-11
+        serviceTo: 2026-04-12
+        issued: 2026-04-14
+        payments:
+          - { source: sale-4, paid: 2026-04-20, net: 2000, vat: 380, vatDate: 2026-04-12 }
+  - yearToDate: { income: 8330, expenses: 1108, profit: 7222 }
+    invoices:
+      - invoice: INV-2026-0005
+        visits: 2
+        serviceFrom: 2026-05-11
+        serviceTo: 2026-05-12
+        issued: 2026-05-14
+        payments:
+          - { source: sale-5, paid: 2026-05-20, net: 2000, vat: 380, vatDate: 2026-05-12 }
+  - yearToDate: { income: 10710, expenses: 1227, profit: 9483 }
+    invoices:
+      - invoice: INV-2026-0006
+        visits: 2
+        serviceFrom: 2026-06-11
+        serviceTo: 2026-06-12
+        issued: 2026-06-14
+        payments:
+          - { source: sale-6, paid: 2026-06-20, net: 2000, vat: 380, vatDate: 2026-06-12 }
+  - yearToDate: { income: 12495, expenses: 2429, profit: 10066 }
+    invoices:
+      - invoice: INV-2026-0007
+        visits: 2
+        serviceFrom: 2026-07-11
+        serviceTo: 2026-07-12
+        issued: 2026-07-14
+        payments:
+          - { source: sale-7, paid: 2026-07-20, net: 1500, vat: 285, vatDate: 2026-07-12 }
+  - yearToDate: { income: 14280, expenses: 2548, profit: 11732 }
+    invoices:
+      - invoice: INV-2026-0008
+        visits: 2
+        serviceFrom: 2026-08-11
+        serviceTo: 2026-08-12
+        issued: 2026-08-14
+        payments:
+          - { source: sale-8, paid: 2026-08-20, net: 1500, vat: 285, vatDate: 2026-08-12 }
+  - yearToDate: { income: 16065, expenses: 2667, profit: 13398 }
+    invoices:
+      - invoice: INV-2026-0009
+        visits: 2
+        serviceFrom: 2026-09-11
+        serviceTo: 2026-09-12
+        issued: 2026-09-14
+        payments:
+          - { source: sale-9, paid: 2026-09-20, net: 1500, vat: 285, vatDate: 2026-09-12 }
+  - yearToDate: { income: 19040, expenses: 3584, profit: 15456 }
+    invoices:
+      - invoice: INV-2026-0010
+        visits: 2
+        serviceFrom: 2026-10-11
+        serviceTo: 2026-10-12
+        issued: 2026-10-14
+        payments:
+          - { source: sale-10, paid: 2026-10-20, net: 2500, vat: 475, vatDate: 2026-10-12 }
+  - yearToDate: { income: 22015, expenses: 3703, profit: 18312 }
+    invoices:
+      - invoice: INV-2026-0011
+        visits: 2
+        serviceFrom: 2026-11-11
+        serviceTo: 2026-11-12
+        issued: 2026-11-14
+        payments:
+          - { source: sale-11, paid: 2026-11-20, net: 2500, vat: 475, vatDate: 2026-11-12 }
+  - yearToDate: { income: 24990, expenses: 3822, profit: 21168 }
+    invoices:
+      - invoice: INV-2026-0012
+        visits: 2
+        serviceFrom: 2026-12-11
+        serviceTo: 2026-12-12
+        issued: 2026-12-14
+        payments:
+          - { source: sale-12, paid: 2026-12-20, net: 2500, vat: 475, vatDate: 2026-12-12 }
 
 # Each deduction names its expected EÜR field independently of the expense category.
 purchases:
@@ -113,7 +137,7 @@ taxPayments:
   - { source: tax-10, date: 2026-10-09, field: 186, amount: 798 }
 
 # Fields are the official Kz numbers. UStVA 81 = taxable sales, 66 = input VAT.
-quarters:
+periods:
   Q1: { fields: { 81: 3000, 66: 57 }, sales: 570, net: 513 }
   Q2: { fields: { 81: 6000, 66: 57 }, sales: 1140, net: 1083 }
   Q3: { fields: { 81: 4500, 66: 57 }, sales: 855, net: 798 }
@@ -132,39 +156,40 @@ income:
   fields: { 112: 21000, 140: 3990, 100: 1200, 185: 228, 186: 2394 }
   totals: { income: 24990, expenses: 3822, profit: 21168 }
 
-# All other figures stay the same in these variants.
-# Billing January's two visits separately still gives one payment of €1,190.
-januaryLines:
-  - { net: 500, vat: 95 }
-  - { net: 500, vat: 95 }
-delayedPurchase:
-  source: materials-3
-  date: 2026-04-02
-  march: { income: 3570, expenses: 238, profit: 3332 }
-  Q1: { fields: { 81: 3000, 66: 38 }, sales: 570, net: 532 }
-  Q2: { fields: { 81: 6000, 66: 76 }, sales: 1140, net: 1064 }
-earlyPayment:
-  reason: Review the year-end allocation for recurring payments.
-missingReceipt:
-  reason: Missing evidence
-  q4: { 81: 7500, 66: 38 }
-  annual: { 177: 21000, 320: 209 }
-  income: { 112: 21000, 140: 3990, 100: 1100, 185: 209, 186: 2394 }
+variants:
+  # All other figures stay the same in these variants.
+  # Billing January's two visits separately still gives one payment of €1,190.
+  januaryLines:
+    - { net: 500, vat: 95 }
+    - { net: 500, vat: 95 }
+  delayedPurchase:
+    source: materials-3
+    date: 2026-04-02
+    march: { income: 3570, expenses: 238, profit: 3332 }
+    Q1: { fields: { 81: 3000, 66: 38 }, sales: 570, net: 532 }
+    Q2: { fields: { 81: 6000, 66: 76 }, sales: 1140, net: 1064 }
+  earlyPayment:
+    reason: Review the year-end allocation for recurring payments.
+  missingReceipt:
+    reason: Missing evidence
+    q4: { 81: 7500, 66: 38 }
+    annual: { 177: 21000, 320: 209 }
+    income: { 112: 21000, 140: 3990, 100: 1100, 185: 209, 186: 2394 }
 
-# The separate mixed run adds €1,110 of deductions and €200.90 input VAT.
-# The €82 personal tax payment is a withdrawal and leaves profit unchanged.
-mixed:
-  purchases:
-    - { source: app,    date: 2026-01-11, field: 228, deduction: 50,   inputVat: 9.50 }
-    - { source: book,   date: 2026-01-11, field: 229, deduction: 20,   inputVat: 1.40 }
-    - { source: policy, date: 2026-01-11, field: 223, deduction: 40,   inputVat: 0 }
-    - { source: pc,     date: 2026-01-11, field: 130, deduction: 1000, inputVat: 190 }
-  taxPayments:
-    - { source: private-tax, date: 2026-04-09, field: 122, amount: 82 }
-  q1: { fields: { 81: 3000, 66: 257.90 }, sales: 570, net: 312.10 }
-  annual:
-    fields: { 177: 21000, 320: 428.90 }
-    totals: { sales: 3990, reverse: 0, input: 428.90, net: 3561.10 }
-  income:
-    fields: { 112: 21000, 140: 3990, 100: 1200, 185: 428.90, 186: 2394, 228: 50, 229: 20, 223: 40, 130: 1000, 122: 82 }
-    totals: { income: 24990, expenses: 5132.90, profit: 19857.10 }
+  # The separate mixed run adds €1,110 of deductions and €200.90 input VAT.
+  # The €82 personal tax payment is a withdrawal and leaves profit unchanged.
+  mixed:
+    purchases:
+      - { source: app,    date: 2026-01-11, field: 228, deduction: 50,   inputVat: 9.50 }
+      - { source: book,   date: 2026-01-11, field: 229, deduction: 20,   inputVat: 1.40 }
+      - { source: policy, date: 2026-01-11, field: 223, deduction: 40,   inputVat: 0 }
+      - { source: pc,     date: 2026-01-11, field: 130, deduction: 1000, inputVat: 190 }
+    taxPayments:
+      - { source: private-tax, date: 2026-04-09, field: 122, amount: 82 }
+    q1: { fields: { 81: 3000, 66: 257.90 }, sales: 570, net: 312.10 }
+    annual:
+      fields: { 177: 21000, 320: 428.90 }
+      totals: { sales: 3990, reverse: 0, input: 428.90, net: 3561.10 }
+    income:
+      fields: { 112: 21000, 140: 3990, 100: 1200, 185: 428.90, 186: 2394, 228: 50, 229: 20, 223: 40, 130: 1000, 122: 82 }
+      totals: { income: 24990, expenses: 5132.90, profit: 19857.10 }

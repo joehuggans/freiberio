@@ -10,18 +10,21 @@ const labels: Record<Label, [string, string]> = {
   "draft-invoice": ["Draft invoice from recorded hours", "Rechnung aus erfassten Stunden erstellen"],
   "issue-invoice": ["Review and issue invoice", "Rechnung prüfen und ausstellen"],
   "receive-payment": ["Receive invoice payment", "Rechnungszahlung erhalten"],
+  transfer: ["Transfer funds", "Geld überweisen"],
+  "classify-transfers": ["Classify transfers", "Überweisungen zuordnen"],
   "pay-tax": ["Pay tax", "Steuer bezahlen"],
   "import-statement": ["Import bank statement", "Kontoauszug importieren"],
   "confirm-expenses": ["Attach receipts and confirm expenses", "Belege anhängen und Ausgaben bestätigen"],
   "classify-taxes": ["Classify tax payments", "Steuerzahlungen zuordnen"],
   "match-payment": ["Allocate bank credit to invoice", "Zahlung der Rechnung zuordnen"],
+  "confirm-fee": ["Review conversion fee and evidence", "Umrechnungsgebühr und Nachweis prüfen"],
   "confirm-sale": ["Confirm sale and VAT period", "Umsatz und Voranmeldungszeitraum bestätigen"],
   "restore-backup": ["Restore encrypted backup", "Verschlüsselte Sicherung wiederherstellen"],
   "close-month": ["Close month", "Monat abschließen"],
   "review-year": ["Review the previous year", "Vorjahr prüfen"],
 };
 
-export function viewer(locale: Locale) {
+export function viewer(locale: Locale, name: string, year: number) {
   const de = locale === "de";
   const root = document.getElementById("root")!;
   const style = document.createElement("style");
@@ -35,7 +38,7 @@ export function viewer(locale: Locale) {
   ].join("\n");
   document.head.append(style);
   const title = document.createElement("strong");
-  title.textContent = document.title = de ? "Jahrestest · Architekturbüro 2026" : "Annual test · Architect 2026";
+  title.textContent = document.title = (de ? "Jahrestest" : "Annual test") + " · " + name + " " + year;
   const timeline = document.createElement("div");
   timeline.id = "timeline";
   const time = document.createElement("time");

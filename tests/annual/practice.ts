@@ -1,4 +1,4 @@
-import { previewImport } from "../../src/lib/bank";
+import { previewImport, type BankTransaction } from "../../src/lib/bank";
 import type { Activity } from "./scenario";
 import { mapStatement, readStatement, suggestMapping } from "../../src/lib/bank-csv";
 import { initialReview, prepareDocument } from "../../src/lib/invoice-issue";
@@ -13,6 +13,7 @@ import { bundle, inspect, sealFile, unpack, type Objects } from "../../src/lib/v
 export type Step = Exclude<Activity["action"], "work"> | "empty workspace" | "start timer" | "stop timer";
 export type Driver = {
   advance: (utc: number, event: Step) => void | Promise<void>;
+  enterFee?: (row: BankTransaction, invoiceGbp: number, feeGbp: number) => Promise<{ fee: number; rate: string }>;
   issue?: (data: WorkspaceBackup, draft: DraftInvoice, key: CryptoKey,
     encrypted: Awaited<ReturnType<typeof encryptWorkspace>>) => Promise<WorkspaceBackup>;
   closeMonth?: (data: WorkspaceBackup, month: number) => void | Promise<void>;
