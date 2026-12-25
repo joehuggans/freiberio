@@ -4,6 +4,7 @@ import type { Step as Label } from "./practice";
 const labels: Record<Label, [string, string]> = {
   "empty workspace": ["Create empty workspace", "Leeren Arbeitsbereich anlegen"],
   "open-practice": ["Set up practice and projects", "Büro und Projekte einrichten"],
+  "change-address": ["Update practice address", "Geschäftsadresse ändern"],
   purchase: ["Record a purchase", "Einkauf erfassen"],
   "start timer": ["Start timer", "Zeiterfassung starten"],
   "stop timer": ["Stop timer", "Zeiterfassung beenden"],

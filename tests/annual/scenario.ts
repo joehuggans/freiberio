@@ -22,7 +22,8 @@ type TransactionKind = "purchase" | "tax" | "transfer" | "sale";
 const description = text.max(2000).optional();
 const invoiceRate = z.int().positive().max(100);
 const billingCurrency = z.enum(["EUR", "GBP"]).default("EUR");
-const country = z.enum(["DE", "GB"]).default("DE");
+const country = z.enum(["DE", "AT", "GB"]).default("DE");
+const saleReason = z.enum(["REVERSE_CHARGE_EU", "OUTSIDE_GERMANY", "SMALL_BUSINESS"]);
 // The calendar spans the preceding December to the following January.
 const taxYear = z.int().min(1001).max(9998);
 const identity = { profile: z.string().regex(/^[a-z][a-z0-9-]*$/), year: taxYear };
@@ -33,15 +34,17 @@ const purchase = z.strictObject({
   category: z.enum(selectableCategoryIds), net: amount, vat: cents.pipe(z.int().nonnegative()),
   vatTreatment: z.enum(["standard", "reduced", "exempt", "small", "private"]).default("standard"),
   receipt: z.boolean().default(true),
+  businessPercent: z.number().positive().max(100).multipleOf(0.01).default(100),
   asset: assetSchema.omit({ id: true, itemId: true, date: true }).optional(),
   rentPeriod: itemSchema.shape.rentPeriod, rentDueDate: itemSchema.shape.rentDueDate,
 });
 const payTax = z.strictObject({
-  at, action: z.literal("pay-tax"), type: z.enum(["vat", "personal"]),
+  at, action: z.literal("pay-tax"), type: z.enum(["vat", "vat-refund", "personal"]),
   reference, account: account.optional(), period: period.optional(), amount, description,
 });
 const activity = z.discriminatedUnion("action", [
   z.strictObject({ at, action: z.literal("open-practice") }),
+  z.strictObject({ at, action: z.literal("change-address"), street: text, effectiveFrom: date }),
   purchase,
   payTax,
   z.strictObject({ at, action: z.literal("transfer"), from: account, to: account, reference, amount, description }),
@@ -50,16 +53,19 @@ const activity = z.discriminatedUnion("action", [
   z.strictObject({
     at, action: z.literal("draft-invoice"), client: text.optional(),
     groupBy: z.enum(["project", "entry"]).default("project"),
-    notes: z.string().max(2000).default(""), vatPercent: invoiceRate.optional(),
+    notes: z.string().max(2000).default(""), vatPercent: invoiceRate.optional(), vatReason: saleReason.optional(),
   }),
   z.strictObject({ at, action: z.literal("issue-invoice") }),
-  z.strictObject({ at, action: z.literal("receive-payment"), reference, amount, description, account: account.optional(), invoice: text.optional() }),
+  z.strictObject({
+    at, action: z.literal("receive-payment"), reference, amount, description, account: account.optional(),
+    invoice: text.optional(), parts: z.array(z.strictObject({ invoice: text, amount })).min(2).optional(),
+  }),
   z.strictObject({ at, action: z.literal("import-statement"), account: account.optional(), includePreviousPayment: z.boolean().default(false) }),
   z.strictObject({ at, action: z.literal("confirm-expenses") }),
   z.strictObject({ at, action: z.literal("classify-taxes") }),
   z.strictObject({ at, action: z.literal("classify-transfers") }),
   z.strictObject({ at, action: z.literal("match-payment"), reference: reference.optional(), feeGbp: amount.optional() }),
-  z.strictObject({ at, action: z.literal("confirm-sale"), reference: reference.optional(), vatDate: date }),
+  z.strictObject({ at, action: z.literal("confirm-sale"), reference: reference.optional(), vatDate: date.nullable() }),
   z.strictObject({ at, action: z.literal("confirm-fee"), reference, statementKept: z.literal(true) }),
   z.strictObject({ at, action: z.literal("restore-backup") }),
   z.strictObject({ at, action: z.literal("close-month") }),
@@ -69,17 +75,18 @@ const activities = z.strictObject({
   ...identity, start: at, title: z.strictObject({ en: text, de: text }),
   business: z.strictObject({
     name: text, street: text, city: text, postalCode: z.string().regex(/^\d{5}$/),
-    taxNumber: text, bankAccount: account, hourlyRate: amount, service: text, vatStatus: z.literal("regular"),
-    vatFrequency: z.enum(["monthly", "quarterly"]), billingCurrency,
+    taxNumber: text, vatId: z.string().regex(/^DE\d{9}$/).optional(), bankAccount: account, hourlyRate: amount, service: text, vatStatus: z.enum(["regular", "small_business"]),
+    vatFrequency: z.enum(["monthly", "quarterly", "yearly"]), billingCurrency,
     invoiceVatPercent: z.union([invoiceRate, z.literal(0)]),
-    invoiceVatReason: z.literal("OUTSIDE_GERMANY").optional(),
+    invoiceVatReason: saleReason.optional(),
   }),
   clients: z.array(z.strictObject({
-    name: text, street: text, project: text, countryCode: country, city: text.optional(), postalCode: text.optional(),
+    name: text, street: text, project: text, countryCode: country, vatId: text.optional(), city: text.optional(), postalCode: text.optional(),
   })).min(1),
   vatGbpPerEur: z.record(z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), rateSchema).default({}),
-  annualReview: z.strictObject({ declaredAdvances: cents, paymentsOnly: cents }),
+  annualReview: z.strictObject({ declaredAdvances: cents, paymentsOnly: cents }).nullable(),
   activities: z.array(activity).min(1),
+  reviewPurchases: z.array(purchase).default([]),
   variants: z.strictObject({
     delayedPurchase: move, earlyPayment: move,
     missingReceipt: z.strictObject({ reference, removeAt: at, reattachAt: at }),
@@ -99,13 +106,22 @@ function checkCalendar(scenario: Scenario) {
   const projects = new Map(clients.map((c) => [c.project, c.name]));
   if (projects.size !== clients.length || new Set(clients.map((c) => c.name)).size !== clients.length)
     throw new Error("Client and project names must be unique");
-  const sterling = scenario.business.billingCurrency === "GBP";
-  const outside = scenario.business.invoiceVatReason === "OUTSIDE_GERMANY";
-  if (outside !== (scenario.business.invoiceVatPercent === 0) || sterling !== outside)
-    throw new Error("GBP scenarios require explicit OUTSIDE_GERMANY treatment and zero German VAT");
+  const { business } = scenario;
+  const sterling = business.billingCurrency === "GBP";
+  const small = business.vatStatus === "small_business";
+  if (small !== (business.vatFrequency === "yearly") || small !== (scenario.annualReview === null) ||
+      small !== (business.invoiceVatReason === "SMALL_BUSINESS"))
+    throw new Error("The domestic small business scenario requires yearly settings and no VAT worksheet");
+  if (!!business.invoiceVatReason !== (business.invoiceVatPercent === 0) ||
+      (sterling && business.invoiceVatReason !== "OUTSIDE_GERMANY"))
+    throw new Error("Check the default rate and VAT reason");
   for (const client of clients) {
-    if (outside !== (client.countryCode === "GB") || (outside && (!client.city || !client.postalCode)))
-      throw new Error("Check client address and country against the selected invoice treatment");
+    if (client.countryCode !== "DE" && (!client.city || !client.postalCode))
+      throw new Error("Missing international client address");
+    if (client.countryCode === "AT" && (!business.vatId || !/^ATU\d{8}$/.test(client.vatId ?? "")))
+      throw new Error("Supply both VAT IDs for Austrian reverse charge");
+    if ((sterling && client.countryCode !== "GB") || (small && client.countryCode !== "DE"))
+      throw new Error("Check client country against the selected invoice treatment");
   }
   for (const month of Object.keys(scenario.vatGbpPerEur)) {
     if (!sterling || !month.startsWith(year + "-")) throw new Error("Unexpected GBP per EUR VAT quote for " + month);
@@ -146,6 +162,9 @@ function checkCalendar(scenario: Scenario) {
       fail("Expected activity in month " + month + " of " + year);
     if ((step.action === "open-practice") !== (i === 0)) fail("Open the practice once at the start");
     switch (step.action) {
+      case "change-address":
+        if (!step.effectiveFrom.startsWith(year + "-")) fail("Address change outside reporting year");
+        break;
       case "work":
         if (!projects.has(step.project)) fail("Unknown project " + step.project);
         if (draft || (project && step.project !== project))
@@ -154,12 +173,19 @@ function checkCalendar(scenario: Scenario) {
         through += step.hours * 3600000;
         if (new Date(through).getUTCDate() !== day.getUTCDate()) fail("A visit must finish the same day");
         break;
-      case "draft-invoice":
-        if (outside && step.vatPercent !== undefined) fail("Domestic rate on an outside-Germany sale");
+      case "draft-invoice": {
         if (!project || draft) fail("Missing earlier work for this draft");
-        if (step.client && step.client !== projects.get(project)) fail("Invoice client does not own the project");
+        const client = clients.find((c) => c.project === project)!;
+        if (step.client && step.client !== client.name) fail("Invoice client does not own the project");
+        const reason = step.vatReason ?? business.invoiceVatReason;
+        if ((reason && step.vatPercent !== undefined) ||
+            (reason === "SMALL_BUSINESS") !== small ||
+            (reason === "REVERSE_CHARGE_EU") !== (client.countryCode === "AT") ||
+            (reason === "OUTSIDE_GERMANY") !== (client.countryCode === "GB"))
+          fail("Specify the correct VAT treatment for this service and client");
         draft = true;
         break;
+      }
       case "issue-invoice":
         if (!draft) fail("Missing earlier draft-invoice");
         draft = false;
@@ -176,7 +202,7 @@ function checkCalendar(scenario: Scenario) {
         queue(step.reference, "purchase", step.account);
         break;
       case "pay-tax":
-        if (step.type === "vat" && !periods.some((p) => p.id === step.period))
+        if (step.type !== "personal" && !periods.some((p) => p.id === step.period))
           fail("Specify the VAT period for this filing frequency");
         if (step.type === "personal" && step.period) fail("VAT period does not apply to personal tax");
         queue(step.reference, "tax", step.account);
@@ -187,7 +213,11 @@ function checkCalendar(scenario: Scenario) {
         break;
       case "receive-payment":
         if (!issued || (!step.invoice && draft)) fail("Missing earlier issue-invoice");
-        if (!step.invoice && issuedThisMonth !== 1) fail("Specify the invoice number for this payment");
+        if (step.parts) {
+          if (step.invoice || sterling || new Set(step.parts.map((p) => p.invoice)).size !== step.parts.length ||
+              step.parts.reduce((sum, p) => sum + p.amount, 0) !== step.amount)
+            fail("Split the EUR credit exactly across distinct invoices");
+        } else if (!step.invoice && issuedThisMonth !== 1) fail("Specify the invoice number for this payment");
         queue(step.reference, "sale", step.account);
         sales.set(step.reference, "received");
         break;
@@ -225,8 +255,9 @@ function checkCalendar(scenario: Scenario) {
           sales.set(ref, "matched");
         } else {
           if (sales.get(ref) !== "matched") fail("Missing earlier match-payment for " + ref);
-          if (!step.vatDate.startsWith(year + "-")) fail("VAT date outside reporting year");
-          const month = step.vatDate.slice(0, 7);
+          if (small !== (step.vatDate === null)) fail("Check whether a VAT date applies");
+          if (step.vatDate && !step.vatDate.startsWith(year + "-")) fail("VAT date outside reporting year");
+          const month = step.vatDate?.slice(0, 7) ?? "";
           if (sterling && !scenario.vatGbpPerEur[month]) fail("Missing GBP per EUR VAT quote for " + month);
           sales.set(ref, "confirmed");
         }
@@ -273,15 +304,20 @@ export function withExtraTransactions(scenario: Scenario) {
   return checkCalendar({ ...scenario, activities });
 }
 
+export function withReviewPurchases(scenario: Scenario) {
+  const activities = [...scenario.activities, ...scenario.reviewPurchases].sort((a, b) => a.at - b.at);
+  return checkCalendar({ ...scenario, activities });
+}
+
 const totals = z.strictObject({ income: cents, expenses: cents, profit: cents });
 const fields = z.record(z.string().regex(/^[1-9]\d{0,3}$/), cents);
 const field = z.int().min(1).max(9999);
-const vatFields = z.strictObject({ standard: field, reduced: field, outside: field, input: field });
+const vatFields = z.strictObject({ standard: field, reduced: field, eu: field, outside: field, input: field });
 const yearReference = z.strictObject({
   year: taxYear, revision: text,
   rates: z.strictObject({ standard: invoiceRate, reduced: invoiceRate }),
   advance: vatFields, annual: vatFields,
-  income: z.strictObject({ fees: field, collected: field, outside: field, conversionFees: field, input: field }),
+  income: z.strictObject({ fees: field, collected: field, small: field, outside: field, conversionFees: field, input: field }),
 });
 export type YearReference = z.infer<typeof yearReference>;
 
@@ -299,10 +335,10 @@ const annualVat = z.strictObject({
   fields, totals: z.strictObject({ sales: cents, reverse: cents, input: cents, net: cents }),
 });
 const purchases = z.array(z.strictObject({ source: reference, date, field, deduction: cents, inputVat: cents }));
-const taxPayments = z.array(z.strictObject({ source: reference, date, field, amount: cents }));
+const taxPayments = z.array(z.strictObject({ source: reference, date, field, amount: cents, refund: z.literal(true).optional() }));
 const income = z.strictObject({ fields, totals });
 const payment = z.strictObject({
-  source: reference, paid: date, vatDate: date, net: amount, vat: cents, account: account.optional(),
+  source: reference, grouped: z.literal(true).optional(), paid: date, vatDate: date.nullable(), net: amount, vat: cents, account: account.optional(),
   rate: z.union([invoiceRate, z.literal(0)]).optional(),
   conversion: z.strictObject({
     creditEur: amount, feeGbp: amount, feeEur: amount, incomeEur: amount, vatBaseEur: amount,
@@ -310,20 +346,21 @@ const payment = z.strictObject({
 });
 export type ExpectedPayment = z.infer<typeof payment>;
 const invoice = z.strictObject({
-  invoice: text, client: text.optional(), currency: billingCurrency, countryCode: country, visits: z.int().positive(),
-  serviceFrom: date, serviceTo: date, issued: date, payments: z.array(payment).min(1),
+  invoice: text, client: text.optional(), currency: billingCurrency, countryCode: country, vatReason: saleReason.optional(), visits: z.int().positive(),
+  sellerStreet: text.optional(), serviceFrom: date, serviceTo: date, issued: date, payments: z.array(payment).min(1),
 });
 const results = z.strictObject({
   ...identity, revision: text,
   months: z.array(z.strictObject({ invoices: z.array(invoice), yearToDate: totals })).length(12),
   purchases, taxPayments,
+  reviews: z.array(z.strictObject({ source: reference, category: z.enum(selectableCategoryIds), reason: text })).default([]),
   transfers: z.array(z.strictObject({
     source: reference, date, account, amount: cents, field: field.optional(),
   })).default([]),
   periods: z.record(period, vatPeriod),
   annual: annualVat.extend({
     declared: cents, balance: cents, usingPaymentsOnly: z.strictObject({ declared: cents, balance: cents }),
-  }),
+  }).nullable(),
   income,
   variants: z.strictObject({
     januaryLines: z.array(z.strictObject({ net: cents, vat: cents })).min(1),
@@ -339,6 +376,7 @@ export type AnnualCase = { scenario: Scenario; expected: Expected; reference: Ye
 
 export function parseActivities(yaml: string) {
   const value = checkCalendar(activities.parse(parse(yaml, { maxAliasCount: 0 })));
+  if (value.reviewPurchases.length) withReviewPurchases(value);
   if (value.variants) {
     movePurchase(value, value.variants.delayedPurchase);
     movePurchase(value, value.variants.earlyPayment);
@@ -350,6 +388,7 @@ export function parseActivities(yaml: string) {
 export function parseResults(yaml: string) {
   const value = results.parse(parse(yaml, { maxAliasCount: 0 }));
   const numbers = new Set<string>();
+  const groups = new Map<string, { paid: string; invoices: Set<string> }>();
   const entries = [...value.purchases, ...value.taxPayments, ...value.transfers];
   const sources = entries.map((row) => row.source);
   const variants = value.variants;
@@ -364,16 +403,35 @@ export function parseResults(yaml: string) {
       if (!bill.serviceFrom.startsWith(value.year + "-") || bill.serviceTo < bill.serviceFrom || bill.issued < bill.serviceTo)
         throw new Error("Invalid service dates for " + bill.invoice);
       const sterling = bill.currency === "GBP";
-      if (sterling !== (bill.countryCode === "GB") ||
-          bill.payments.some((p) => !!p.conversion !== sterling || (p.rate === 0) !== sterling) ||
-          (sterling && (bill.payments.length !== 1 || bill.payments[0].vat !== 0)))
-        throw new Error("Expected one full GBP receipt with a separate fee and no German VAT for " + bill.invoice);
+      const reason = bill.vatReason;
+      if ((reason === "OUTSIDE_GERMANY") !== (bill.countryCode === "GB") ||
+          (reason === "REVERSE_CHARGE_EU") !== (bill.countryCode === "AT") ||
+          (reason === "SMALL_BUSINESS") !== (value.annual === null) ||
+          (sterling && (bill.countryCode !== "GB" || bill.payments.length !== 1)) ||
+          bill.payments.some((p) => !!p.conversion !== sterling || (p.rate === 0) !== !!reason ||
+            (!!reason && p.vat !== 0) || (p.vatDate === null) !== (reason === "SMALL_BUSINESS")))
+        throw new Error("Check expected currency, VAT and settlement for " + bill.invoice);
       numbers.add(bill.invoice);
-      sources.push(...bill.payments.map((p) => p.source));
+      for (const p of bill.payments) {
+        if (!p.grouped) {
+          sources.push(p.source);
+          continue;
+        }
+        const group = groups.get(p.source) ?? { paid: p.paid, invoices: new Set<string>() };
+        if (sterling || group.paid !== p.paid || group.invoices.has(bill.invoice))
+          throw new Error("Invalid grouped EUR payment " + p.source);
+        group.invoices.add(bill.invoice);
+        groups.set(p.source, group);
+      }
       if (bill.payments.some((p) => p.paid < bill.issued || !p.paid.startsWith(value.year + "-") ||
-          !p.vatDate.startsWith(value.year + "-"))) throw new Error("Invalid payment date for " + bill.invoice);
+          (p.vatDate && !p.vatDate.startsWith(value.year + "-")))) throw new Error("Invalid payment date for " + bill.invoice);
     }
   }
+  for (const [source, group] of groups) {
+    if (group.invoices.size < 2) throw new Error("Missing grouped invoice for " + source);
+    sources.push(source);
+  }
+  sources.push(...value.reviews.map((r) => r.source));
   if (new Set(sources).size !== sources.length) throw new Error("Duplicate journal source");
   return value;
 }
@@ -385,12 +443,18 @@ export function validatePair(
     throw new Error(filename + " — filename, profile and tax year must agree");
   if (reference.year !== expected.year || reference.revision !== expected.revision)
     throw new Error(filename + " — journal does not match the year reference " + reference.revision);
+  if ((expected.annual === null) !== (scenario.annualReview === null))
+    throw new Error(filename + " — VAT worksheet availability differs");
   const periods = periodsFor(scenario.business.vatFrequency);
   for (const { id } of periods) {
     if (!expected.periods[id]) throw new Error(filename + " — missing VAT period " + id);
   }
   if (Object.keys(expected.periods).length !== periods.length) throw new Error(filename + " — unexpected VAT periods");
   if (!!scenario.variants !== !!expected.variants) throw new Error(filename + " — missing variant data");
+
+  if (scenario.reviewPurchases.length !== expected.reviews.length ||
+      scenario.reviewPurchases.some((p) => !expected.reviews.some((r) => r.source === p.reference && r.category === p.category)))
+    throw new Error(filename + " — check review purchase references and categories");
 
   const rates = [0, ...Object.values(reference.rates)];
   const checkRate = (rate: number | undefined) => {
@@ -407,7 +471,7 @@ export function validatePair(
     }
   };
   for (const period of Object.values(expected.periods)) checkFields("advance", period.fields);
-  checkFields("annual", expected.annual.fields);
+  if (expected.annual) checkFields("annual", expected.annual.fields);
   if (expected.variants) {
     const { mixed, delayedPurchase, missingReceipt } = expected.variants;
     for (const period of [mixed.q1, delayedPurchase.Q1, delayedPurchase.Q2]) checkFields("advance", period.fields);

@@ -81,7 +81,7 @@ The statement option applies only when all items are eligible fees with no VAT c
 
 Switching a €46.41 gross purchase at 19% VAT to **Excluding VAT** displays €39.00 net and €7.41 VAT. Only editing the amount changes the purchase.
 
-The [instalment test](../tests/accounting.test.ts) uses a fictional €19.98 purchase at 19% VAT with full business use. The two payments are equal. Allocating the rounding difference across them keeps each payment and the final total exact.
+The [instalment test](../tests/unit/accounting.test.ts) uses a fictional €19.98 purchase at 19% VAT with full business use. The two payments are equal. Allocating the rounding difference across them keeps each payment and the final total exact.
 
 | Stage | Net expense | Input VAT allocated in EÜR | Sum |
 |---|---:|---:|---:|
@@ -226,7 +226,7 @@ The [release list](../src/lib/tax-rules.ts) is the source of supported periods. 
 
 The local write handler records the release on each confirmed expense, direct bank classification and invoice settlement, including a foreign-currency conversion. It derives the revision from the validated posting context. Reopening clears the active confirmation. The original entry and its source dates remain available in the existing edit history. A confirmation is a review decision, separate from a submitted return.
 
-Older direct and settlement confirmations omitted the revision. Their compatibility rule is fixed to DE-2026.2 for supported dates. Opening a backup does not stamp it with the newest release. DE-2026.1 expense records use the existing compatibility check for unchanged cases. Earlier split payments and line 42 postings stay out of totals until reviewed again. There is no independent historical DE-2026.1 filing calculator. See [the reference cases](../tests/tax-history.test.ts) and [the annual release checklist](#adding-a-tax-year).
+Older direct and settlement confirmations omitted the revision. Their compatibility rule is fixed to DE-2026.2 for supported dates. Opening a backup does not stamp it with the newest release. DE-2026.1 expense records use the existing compatibility check for unchanged cases. Earlier split payments and line 42 postings stay out of totals until reviewed again. There is no independent historical DE-2026.1 filing calculator. See [the reference cases](../tests/unit/tax-history.test.ts) and [the annual release checklist](#adding-a-tax-year).
 
 ## Period locks and corrections
 

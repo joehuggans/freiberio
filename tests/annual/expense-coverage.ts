@@ -16,14 +16,15 @@ export function practiceCoverage({ scenario, expected }: AnnualCase): PracticeCo
 
 export type ExpenseOutcome =
   | { verified: readonly Pick<Expense, "confirmed" | "items">[] }
-  | { review: Category };
+  | { review: Category | readonly Category[] };
 export type ExpenseTest = (name: string, check: (t: TestContext) => Promise<ExpenseOutcome>) => void;
 
 // Only called after the financial assertions for a replay or variant have passed.
 // Read actual ledger items to include generated fees. Retain only category IDs.
 export function recordExpenses(practice: PracticeCoverage, outcome: ExpenseOutcome) {
   if ("review" in outcome) {
-    practice.review.add(outcome.review);
+    const categories = typeof outcome.review === "string" ? [outcome.review] : outcome.review;
+    for (const category of categories) practice.review.add(category);
     return;
   }
   if (outcome.verified.some((expense) => !expense.confirmed))
@@ -76,7 +77,9 @@ export function expenseReport(practices: PracticeCoverage[], locale: Locale) {
     const size = selectableCategoryIds.length;
     const ratio = total.covered.size + "/" + size + " (" + percent.format(total.covered.size / size) + ")";
     const title = year + " · " + group[0].revision;
-    summary.push(text.title + " · " + title + " · " + ratio + " · " + text.gaps + " " + total.gaps.length);
+    summary.push(text.title + " · " + title + " · " + ratio +
+      " · " + text.verified + " " + total.verified + " · " + text.review + " " + total.review +
+      " · " + text.gaps + " " + total.gaps.length);
     const titles = group.map((p) => p.title[locale].replaceAll("|", "\\|").replace(/\s+/g, " "));
     const stats = (name: string, c: ReturnType<typeof counts>) =>
       [name, String(c.verified), String(c.review), String(c.covered.size), String(c.gaps.length)];

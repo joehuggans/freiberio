@@ -3,6 +3,6 @@
 year: 2026
 revision: DE-2026.2
 rates: { standard: 19, reduced: 7 }
-advance: { standard: 81, reduced: 86, outside: 45, input: 66 }
-annual: { standard: 177, reduced: 275, outside: 205, input: 320 }
-income: { fees: 112, collected: 140, outside: 103, conversionFees: 183, input: 185 }
+advance: { standard: 81, eu: 21, reduced: 86, outside: 45, input: 66 }
+annual: { standard: 177, eu: 721, reduced: 275, outside: 205, input: 320 }
+income: { fees: 112, small: 111, collected: 140, outside: 103, conversionFees: 183, input: 185 }

@@ -1,6 +1,7 @@
 import type { Activity, Scenario } from "./scenario";
 
 export function periodsFor(frequency: Scenario["business"]["vatFrequency"]) {
+  if (frequency === "yearly") return [];
   const size = frequency === "monthly" ? 1 : 3;
   return Array.from({ length: 12 / size }, (_, i) => ({
     id: size === 1 ? String(i + 1).padStart(2, "0") : "Q" + (i + 1),
