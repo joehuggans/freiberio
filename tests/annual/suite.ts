@@ -65,20 +65,23 @@ function loadCases() {
 export const annualCases = loadCases();
 
 export function selectCases<T extends { expected: Header }>(all: T[], args: string[], browser = false) {
-  const browserOptions = { headed: { type: "boolean" }, locale: { type: "string" } } as const;
+  const flag = { type: "boolean" } as const;
   const { values } = parseArgs({
     args,
     options: {
       year: { type: "string" }, profile: { type: "string" },
-      ...(browser && browserOptions),
+      locale: { type: "string" },
+      ...(browser ? { headed: flag } : { "expense-coverage": flag }),
     },
   });
-  const { year, profile, locale, headed } = values;
+  const { year, profile, locale } = values;
   if (locale !== undefined && locale !== "en" && locale !== "de") throw new Error("Use --locale=en or --locale=de");
   if (year !== undefined && !/^\d{4}$/.test(year)) throw new Error("Use a four-digit --year");
   const byYear = all.filter(({ expected }) => year === undefined || expected.year === Number(year));
   if (!byYear.length) throw new Error("Unsupported tax year " + year);
   const cases = byYear.filter(({ expected }) => profile === undefined || expected.profile === profile);
   if (!cases.length) throw new Error("Unknown profile " + profile);
-  return { cases, locale, headed: headed === true };
+  const headed = "headed" in values && values.headed === true;
+  const coverage = "expense-coverage" in values && values["expense-coverage"] === true;
+  return { cases, locale, headed, coverage } as const;
 }

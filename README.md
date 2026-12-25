@@ -65,7 +65,7 @@ npm run version:check
 npm test
 ```
 
-The suite includes [2026 practice simulations](docs/tax-year-testing.md#adding-a-practice) and [tax history checks](tests/tax-history.test.ts). Both test drivers check that every practice has a [calendar and independent results](tests/annual/) for [each enabled year](docs/tax-year-testing.md#reuse-across-years). Run one case with `npm run test:annual -- --year=2026 --profile=architect`. Run `npm run test:annual:watch` to repeat the financial checks as you edit. To watch invoice approvals and tax reviews in a browser, run `npm run test:annual:show -- --locale=en` on your host. See [testing](docs/testing.md#accounting-regression-coverage) for browser setup and coverage.
+The suite includes [2026 practice simulations](docs/tax-year-testing.md#adding-a-practice) and [tax history checks](tests/tax-history.test.ts). Both test drivers check that every practice has a [calendar and independent results](tests/annual/) for [each enabled year](docs/tax-year-testing.md#reuse-across-years). Run one case with `npm run test:annual -- --year=2026 --profile=architect`. Use `npm run test:annual:coverage` to see [expense categories covered by each practice](docs/tax-year-testing.md#expense-category-coverage). Run `npm run test:annual:watch` to repeat the financial checks as you edit. To watch invoice approvals and tax reviews in a browser, run `npm run test:annual:show -- --locale=en` on your host. See [testing](docs/testing.md#accounting-regression-coverage) for browser setup and coverage.
 
 ## Run the app locally
 

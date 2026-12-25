@@ -79,12 +79,13 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 
 **Current checks.** The [2026 reference books](../tests/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/accounting.test.ts), [receivables](../tests/receivables.test.ts), [invoice adjustments](../tests/invoice-adjustments.test.ts) and [currency conversion](../tests/sterling.test.ts) cover individual workflows.
 
-**Annual simulations.** Both drivers load the [architect, consulting engineer and web developer](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All four annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
+**Annual simulations.** Both drivers load the [architect, consulting engineer and web developer](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
 
 | Command | Purpose |
 | --- | --- |
 | `npm run test:annual` | Run the financial checks, including mixed expense categories, invoice grouping, tax payments, date changes, missing evidence and encrypted recovery. |
 | `npm run test:annual -- --year=2026 --profile=architect` | Run the framework checks and only the 2026 architect simulation and its variants. |
+| `npm run test:annual:coverage` | Print [expense category coverage](tax-year-testing.md#expense-category-coverage) for each profession and tax year. Add `-- --locale=de` for German. |
 | `npm run test:annual:watch` | Rerun those checks when source or test files change, including the calendar, journal and year reference. Stop with Ctrl+C. |
 | `npm run test:annual:browser` | Run every calendar in both languages headlessly, including PDF generation and invoice approval. |
 | `npm run test:annual:show -- --locale=en` | Watch all practices with slower clicks and a Berlin timeline. Use `--locale=de` for German or omit the locale to watch both languages. |

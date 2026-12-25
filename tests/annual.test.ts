@@ -1,16 +1,17 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import test from "node:test";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import test, { after, afterEach } from "node:test";
 import { parse, stringify } from "yaml";
 import { rulesForYear, supportedYears } from "../src/lib/tax-rules";
 import { yearChecks } from "./annual/checks";
+import { expenseReport, practiceCoverage, recordExpenses, type ExpenseTest } from "./annual/expense-coverage";
 import { sources } from "./annual/expected-sources";
 import { register2026 } from "./annual/regressions-2026";
 import { checkRollover, replay } from "./annual/replay";
 import { parseActivities, parseResults, parseYearReference, validatePair } from "./annual/scenario";
 import { annualCases, pairScenarios, selectCases, validateCoverage } from "./annual/suite";
 
-const { cases } = selectCases(annualCases, process.argv.slice(2));
+const { cases, coverage, locale = "en" } = selectCases(annualCases, process.argv.slice(2));
 
 test("each enabled release has a complete calendar and journal for every practice", () => {
   const profiles = new Set(annualCases.map(({ expected }) => expected.profile));
@@ -48,7 +49,10 @@ test("financial and browser filters select the same practice and year without fa
   const args = ["--profile=alpha", "--year=2097"];
   assert.deepEqual(selectCases(all, args).cases, [all[2]]);
   assert.deepEqual(selectCases(all, [...args, "--locale=de", "--headed"], true),
-    { cases: [all[2]], locale: "de", headed: true });
+    { cases: [all[2]], locale: "de", headed: true, coverage: false });
+  assert.deepEqual(selectCases(all, [...args, "--locale=de", "--expense-coverage"]),
+    { cases: [all[2]], locale: "de", headed: false, coverage: true });
+  assert.throws(() => selectCases(all, ["--expense-coverage"], true), /Unknown option/);
   assert.throws(() => selectCases(all, ["--year=2098"]), /Unsupported tax year 2098/);
   assert.throws(() => selectCases(all, ["--year=2096.0"]), /four-digit/);
   assert.throws(() => selectCases(all, ["--profile=unknown"]), /Unknown profile/);
@@ -135,15 +139,42 @@ test("discovery requires complete matching pairs with the right VAT periods", ()
   assert.throws(() => parseResults(stringify(journal)), /Journal date outside reporting year/);
 });
 
-for (const item of cases) {
+const practices = cases.map(practiceCoverage);
+let outstanding = 0;
+let failed = false;
+afterEach((t) => {
+  if ("passed" in t && t.passed === false) failed = true;
+});
+
+for (const [index, item] of cases.entries()) {
+  // A failed or skipped contributing test must never yield a partial report.
+  const expenseTest: ExpenseTest = (name, check) => {
+    outstanding++;
+    test(name, async (t) => {
+      recordExpenses(practices[index], await check(t));
+      outstanding--;
+    });
+  };
   const { profile, year, revision } = item.expected;
-  test([profile, year, revision, "full year, encrypted restore and January rollover"].join(" "), async (t) => {
+  expenseTest([profile, year, revision, "full year, encrypted restore and January rollover"].join(" "), async (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
     const original = await replay(t, item);
     const restored = await replay(t, item, true);
     const checks = yearChecks(item);
     assert.deepEqual(checks.checkYear(restored.data), checks.checkYear(original.data));
     await checkRollover(restored, item);
+    return { verified: restored.data.ledger!.expenses };
   });
-  register2026(item);
+  register2026(item, expenseTest);
 }
+
+after(() => {
+  if (failed || outstanding) return;
+  const report = expenseReport(practices, locale);
+  console.log(coverage ? report.markdown : report.summary);
+  if (cases.length !== annualCases.length) return;
+  mkdirSync("coverage", { recursive: true });
+  for (const language of ["en", "de"] as const) {
+    writeFileSync("coverage/annual-expenses." + language + ".md", expenseReport(practices, language).markdown);
+  }
+});

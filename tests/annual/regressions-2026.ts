@@ -13,10 +13,11 @@ import {
   type AnnualCase, type ScenarioInput,
 } from "./scenario";
 import { sources } from "./expected-sources";
+import type { ExpenseTest } from "./expense-coverage";
 import { checkPurchases, checkSettled, compareFields, compareSources, yearChecks } from "./checks";
 
 // These mutations depend on the exact dates, invoices and amounts in the 2026 examples.
-export function register2026(item: AnnualCase) {
+export function register2026(item: AnnualCase, expenseTest: ExpenseTest) {
   if (item.expected.year !== 2026) return;
   const { profile } = item.expected;
   const yaml = readFileSync(new URL("./" + profile + "-2026.yaml", import.meta.url), "utf8");
@@ -26,7 +27,7 @@ export function register2026(item: AnnualCase) {
     return parseActivities(stringify(input));
   }
   switch (profile) {
-    case "architect": return architectChecks(item, editedCalendar);
+    case "architect": return architectChecks(item, editedCalendar, expenseTest);
     case "consulting-engineer": return engineerChecks(item, editedCalendar);
     case "web-developer": return developerChecks(item, editedCalendar);
   }
@@ -142,7 +143,7 @@ function engineerChecks(engineer: AnnualCase, editedCalendar: Edit) {
   });
 }
 
-function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
+function architectChecks(architect: AnnualCase, editedCalendar: Edit, expenseTest: ExpenseTest) {
   const { scenario, expected } = architect;
   const { months, profile, periods: quarters, revision, year } = expected;
   const { delayedPurchase, earlyPayment, missingReceipt, mixed, januaryLines } = expected.variants!;
@@ -246,7 +247,7 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
     assert.equal(data.transactions!.find((r) => r.externalId === months[11].invoices[0].payments[0].source)!.account, "Second account");
   });
 
-  test("the mixed calendar preserves purchases, evidence and tax classifications across restore", async (t) => {
+  expenseTest("the mixed calendar preserves purchases, evidence and tax classifications across restore", async (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
     const calendar = withExtraTransactions(scenario);
     const { data } = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
@@ -266,9 +267,10 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
     });
     assert.deepEqual(report.annual!.totals, mixed.annual.totals);
     assert.deepEqual(report.income.totals, mixed.income.totals);
+    return { verified: data.ledger!.expenses };
   });
 
-  test("a purchase without a receipt stays in review and creates no attachment", async (t) => {
+  expenseTest("a purchase without a receipt stays in review and creates no attachment", async (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
     const { reference } = variants.earlyPayment;
     const changed = editedCalendar(({ activities }) => {
@@ -283,6 +285,7 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
     assert.ok(report.pending.some((p) => p.id === expense.id && p.reasons.includes("Missing evidence")));
     const withheld = expected.purchases.find((p) => p.source === reference)!.inputVat;
     assert.equal(report.period?.totals?.input, quarters.Q1.fields[66] - withheld);
+    return { review: expense.items[0].category };
   });
 
   test(label + " moving the March purchase changes only Q1 and Q2 VAT", async (t) => {
@@ -301,13 +304,17 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
     assert.throws(() => checkPeriod(data, "Q1"), (e: Error) => e.message.startsWith(diagnostic));
   });
 
-  test(label + " January 5 materials require year-end review", async (t) => {
+  expenseTest(label + " January 5 materials require year-end review", async (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
+    const purchase = scenario.activities.find((step) =>
+      step.action === "purchase" && step.reference === variants.earlyPayment.reference);
+    assert.ok(purchase?.action === "purchase");
     await assert.rejects(replay(t, { ...architect, scenario: movePurchase(scenario, variants.earlyPayment) }),
       (error: Error) => error.message.endsWith("confirm-expenses — " + earlyPayment.reason));
+    return { review: purchase.category };
   });
 
-  test(label + " removing December evidence excludes the bill until reconfirmed", async (t) => {
+  expenseTest(label + " removing December evidence excludes the bill until reconfirmed", async (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
     const { data } = await replay(t, architect);
     const ledger = data.ledger!;
@@ -335,5 +342,6 @@ function architectChecks(architect: AnnualCase, editedCalendar: Edit) {
     }).backup;
     checkMonth(corrected, 12);
     checkYear(corrected);
+    return { review: original.items[0].category };
   });
 }

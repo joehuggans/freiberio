@@ -42,6 +42,14 @@ jobs:
         run: npm run db:generate
       - name: Run unit tests and annual financial regressions
         run: npm test
+      - name: Show annual expense category coverage
+        run: |
+          {
+            cat coverage/annual-expenses.en.md
+            printf '\n<details><summary>Deutsch</summary>\n\n'
+            cat coverage/annual-expenses.de.md
+            printf '\n</details>\n'
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Replay all annual scenarios in English and German
         run: npm run test:annual:browser
         env:
