@@ -12,6 +12,7 @@
 - [x] Run the [2026 consulting engineer](tax-year-testing.md#consulting-engineer-in-2026) through the same drivers. Check monthly VAT, partial and late payments, private transfers and two accounts. Discover new calendar and journal pairs automatically.
 - [x] Check [each practice for every enabled year](tax-year-testing.md#reuse-across-years). Match the rule revision, use independent form fields and verify that a January credit survives encrypted restore without changing the prior year.
 - [x] Replay the [2026 web developer](tax-year-testing.md#web-developer-in-2026) with UK business clients. Enter conversion fees in GBP, reconcile a single EUR account and check the VAT valuation separately from the bank rate.
+- [x] Report [expense category coverage](tax-year-testing.md#expense-category-coverage) by profession and tax year. Distinguish verified postings, expected reviews and gaps.
 - [ ] Have a second person verify the arithmetic and a German tax professional review the assumptions. Record any differences and the review decision before accepting the baseline.
 - [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) to different VAT statuses, client locations, payment patterns, assets and year boundaries. Run all deterministic years with the normal tests after every change, including non-accounting changes. Require the result before merge.
 - [ ] Complete the [2027 source review](accounting.md#preparing-2027) in parallel. Until calculations are verified, allow recording and review for unsupported years without offering unverified totals.

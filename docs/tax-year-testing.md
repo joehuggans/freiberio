@@ -20,6 +20,25 @@ The [financial tests](../tests/annual.test.ts) use a controlled clock. The [prac
 | Every branch push and pull request | [CI](../.github/workflows/checks.yml) runs the financial suite and the [browser replay](testing.md#accounting-regression-coverage) in English and German. The same workflow covers version tags, releases and manual runs. |
 | Before release, still planned | Require a passing result on the exact commit before merge. Run longer full-app journeys with local email, disposable database and encrypted storage. Add recovery, concurrency, accessibility and performance checks. |
 
+## Expense category coverage
+
+Run `npm run test:annual:coverage` for the full [report](../tests/annual/expense-coverage.ts). To focus on one practice, use `npm run test:annual:coverage -- --year=2026 --profile=architect --locale=en`. The output shows each year's rule revision, a breakdown by practice and any gaps grouped by expense type.
+
+| Mark | Meaning |
+| --- | --- |
+| ✓ | The financial test checked the confirmed expenses against the expected results. This includes the mixed purchase variant and conversion fees created during settlement. |
+| R | A test confirmed an expected restriction or review, such as a missing receipt or a payment that triggers year-end review. |
+| ✓ R | Both outcomes were tested for that category. |
+| — | The practice has no annual check for this category. Categories missing from all selected practices appear together below the table. |
+
+The denominator comes from the [selectable categories](../src/lib/expense-categories.ts). New categories appear automatically. Historical stock is excluded. Either outcome counts towards coverage. Twelve purchases of the same kind count once. When two practices test the same category, each gets credit and the annual total counts it once. Gaps help plan future scenarios and do not fail the build. A covered category can still have untested combinations of VAT, business use, timing or evidence. Independent review remains open.
+
+Successful full financial runs, including `npm test`, write `coverage/annual-expenses.en.md` and `coverage/annual-expenses.de.md`. These local files are ignored by Git. The Checks workflow includes both languages in the job summary. A subset run prints its own results and leaves the full reports in place. If a contributing test fails or is skipped, any existing files still describe the last successful full run.
+
+Base years contribute their confirmed ledger items after the financial and restore checks. For an additional [variant](../tests/annual/regressions-2026.ts), use `expenseTest` and return the verified expenses or the category of the expected restriction after asserting the outcome. A calendar entry alone earns no coverage. The browser replays and ordinary unit tests do not add to these figures.
+
+**Ausgabenkategorien prüfen.** Mit `npm run test:annual:coverage -- --locale=de` erhältst du den Bericht auf Deutsch. ✓ steht für geprüfte Buchungen, R für eine erwartete Einschränkung oder einen Prüfbedarf. Beide Ergebnisse können bei derselben Kategorie auftreten. Die Jahresübersicht zählt jede Kategorie nur einmal und zeigt die Lücken nach Gruppen. Mit `--year=2026 --profile=architect` kannst du den Bericht auf das Architekturbüro eingrenzen.
+
 ## Adding a practice
 
 1. For each enabled year, place `<profile>-<year>.yaml` and `<profile>-<year>-expected.yaml` together in [tests/annual](../tests/annual/). The [loader](../tests/annual/suite.ts) discovers pairs automatically. Add the profile to `requiredProfiles` to guard against deletion of all its files. Both files need the same `profile` and `year`. Supply the English and German display titles in the calendar and the reviewed rule revision in the journal. The architect's `variants` are optional for other profiles.
