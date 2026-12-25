@@ -48,7 +48,14 @@ export function compareSources(
       else actual.push({ source, date, amount });
     }
     assert.ok(sources[field.field], label + " Kz " + field.field + " missing expected sources");
-    assert.deepEqual(actual.sort(sort), sources[field.field].filter((c) => include(c.date)).sort(sort),
+    const expected: Contribution[] = [];
+    for (const entry of sources[field.field].filter((c) => include(c.date))) {
+      const prior = expected.find((c) => c.source === entry.source && c.date === entry.date &&
+        Math.sign(c.amount) === Math.sign(entry.amount));
+      if (prior) prior.amount += entry.amount;
+      else expected.push({ ...entry });
+    }
+    assert.deepEqual(actual.sort(sort), expected.sort(sort),
       label + " Kz " + field.field + " sources, dates and amounts");
   }
 }
@@ -69,6 +76,8 @@ export function checkPurchases(data: WorkspaceBackup, calendar: Scenario, month 
     assert.equal(expense.items[0].category, category, reference);
     assert.equal(expense.items[0].vat, vatTreatment, reference);
     assert.equal(expense.items[0].business, Math.round(step.businessPercent * 100), reference);
+    assert.equal(expense.items[0].rentPeriod, step.rentPeriod, reference);
+    assert.equal(expense.items[0].rentDueDate, step.rentDueDate, reference);
     assert.equal(expense.documents.length, Number(receipt), reference);
     if (receipt) documents++;
     const row = data.transactions!.find((r) => r.externalId === reference);
@@ -157,6 +166,7 @@ export function yearChecks(item: AnnualCase) {
     const bills = months.slice(0, month).flatMap((m) => m.invoices);
     const outstanding = new Map<string, number>();
     const rows = new Map(data.transactions!.map((r) => [r.externalId, r]));
+    const credits = new Map<string, number>();
     let payments = 0;
     let conversionFees = 0;
     for (const bill of bills) {
@@ -181,6 +191,7 @@ export function yearChecks(item: AnnualCase) {
         assert.equal(seller.vatId, scenario.business.vatId, bill.invoice);
         assert.equal(buyer.vatId, scenario.clients.find((c) => c.name === buyer.name)?.vatId, bill.invoice);
       }
+      assert.equal(invoice.issued.seller.addressLine1, bill.sellerStreet ?? scenario.business.street, bill.invoice);
       assert.equal(invoice.issued.date, bill.issued);
       assert.equal(invoice.issued.from, bill.serviceFrom);
       assert.equal(invoice.issued.to, bill.serviceTo);
@@ -202,11 +213,11 @@ export function yearChecks(item: AnnualCase) {
         assert.ok(row, p.source);
         assert.equal(row.date, p.paid, label + " receipt date for " + p.source);
         assert.equal(row.currencyCode, "EUR", p.source);
-        assert.equal(row.amountMinor, p.conversion?.creditEur ?? gross, p.source);
+        credits.set(p.source, (credits.get(p.source) ?? 0) + (p.conversion?.creditEur ?? gross));
         if (p.account) assert.equal(row.account, p.account, p.source);
-        const match = ledger.matches.find((m) => m.bankId === row.id);
-        const allocation = ledger.allocations.find((a) => a.paymentId === match?.paymentId);
-        assert.ok(allocation?.target === invoice.id, p.source + " must pay " + bill.invoice);
+        const allocation: Ledger["allocations"][number] | undefined = ledger.allocations.find((a) => a.target === invoice.id &&
+          ledger.matches.some((m) => m.bankId === row.id && m.paymentId === a.paymentId));
+        assert.ok(allocation, p.source + " must pay " + bill.invoice);
         assert.equal(allocation.amount, gross, p.source);
         assert.equal(ledger.conversions.find((c) => c.paymentId === allocation.paymentId)?.vatDate, p.vatDate, p.source);
         if (p.conversion) {
@@ -220,7 +231,7 @@ export function yearChecks(item: AnnualCase) {
       const row = rows.get(entry.source);
       assert.ok(row, entry.source);
       assert.equal(row.date, entry.date, entry.source);
-      assert.equal(row.amountMinor, -entry.amount, entry.source);
+      assert.equal(row.amountMinor, entry.refund ? entry.amount : -entry.amount, entry.source);
     }
     for (const entry of transfers) {
       const row = rows.get(entry.source);
@@ -238,7 +249,8 @@ export function yearChecks(item: AnnualCase) {
     assert.equal(ledger.expenses.length, purchases.length + conversionFees);
     checkPurchases(data, scenario, month);
     assert.equal(ledger.classifications.length, taxes.length + transfers.length);
-    assert.equal(data.transactions!.length, payments + purchases.length + taxes.length + transfers.length);
+    for (const [source, amount] of credits) assert.equal(rows.get(source)?.amountMinor, amount, source);
+    assert.equal(data.transactions!.length, credits.size + purchases.length + taxes.length + transfers.length);
     checkSettled(data, revision, outstanding);
 
     const period = periods.find((p) => p.end >= month);
@@ -277,9 +289,9 @@ export function yearChecks(item: AnnualCase) {
     return report.totals;
   }
 
-  function checkYear(data: WorkspaceBackup) {
+  function checkYear(data: WorkspaceBackup, reviewingPurchases = false) {
     const report = taxOverview(finance(data), periods.at(-1)?.id ?? "", year);
-    assert.equal(report.incomplete, false);
+    assert.equal(report.incomplete, reviewingPurchases);
     compareFields(label + " EÜR", report.income.fields, income.fields);
     compareSources(label + " EÜR", data, report.income.fields, journal["EÜR"]);
     assert.deepEqual(report.income.totals, income.totals);
@@ -294,9 +306,15 @@ export function yearChecks(item: AnnualCase) {
     compareFields(label + " USt 2 A", report.annual.fields, annual.fields);
     compareSources(label + " USt 2 A", data, report.annual.fields, journal["USt 2 A"]);
     assert.deepEqual(report.annual.totals, annual.totals);
-    assert.deepEqual(annualBalance(report, String(scenario.annualReview.paymentsOnly / 100)), annual.usingPaymentsOnly);
-    assert.deepEqual(annualBalance(report, String(scenario.annualReview.declaredAdvances / 100)),
-      { declared: annual.declared, balance: annual.balance });
+    const usingPayments = annualBalance(report, String(scenario.annualReview.paymentsOnly / 100));
+    const usingDeclared = annualBalance(report, String(scenario.annualReview.declaredAdvances / 100));
+    if (reviewingPurchases) {
+      assert.equal(usingPayments.balance, null);
+      assert.equal(usingDeclared.balance, null);
+    } else {
+      assert.deepEqual(usingPayments, annual.usingPaymentsOnly);
+      assert.deepEqual(usingDeclared, { declared: annual.declared, balance: annual.balance });
+    }
     return { periods: periods.map(({ id }) => checkPeriod(data, id)),
       annual: report.annual.totals, income: report.income.totals };
   }

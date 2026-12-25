@@ -7,7 +7,7 @@ import { yearChecks } from "./checks";
 import { expenseReport, practiceCoverage, recordExpenses, type ExpenseTest } from "./expense-coverage";
 import { sources } from "./expected-sources";
 import { register2026 } from "./regressions-2026";
-import { checkRollover, replay } from "./replay";
+import { checkRollover, replay, replayReviews } from "./replay";
 import { parseActivities, parseResults, parseYearReference, validatePair } from "./scenario";
 import { annualCases, pairScenarios, selectCases, validateCoverage } from "./suite";
 
@@ -171,6 +171,12 @@ for (const [index, item] of cases.entries()) {
     await checkRollover(restored, item);
     return { verified: restored.data.ledger!.expenses };
   });
+  if (item.expected.reviews.length) {
+    expenseTest(profile + " " + year + " restricted purchases stay in review after restore", async (t) => {
+      t.mock.timers.enable({ apis: ["Date"] });
+      return replayReviews(t, item);
+    });
+  }
   register2026(item, expenseTest);
 }
 

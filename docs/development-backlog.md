@@ -4,7 +4,7 @@
 
 **Development only. Use fictional data.** The [README](../README.md#what-works-today) describes what can be tested now. The steps below describe what still needs to happen. Keep the warning until the release checks are complete. Record each result against a commit, with the environment, reviewer, evidence and unresolved exceptions. Keep private evidence outside the repository.
 
-**Freigabeplan.** Vor dem Einsatz mit echten Daten müssen wir die Buchungshistorie, die Steuerberechnungen und Rechnungen unabhängig prüfen lassen sowie Datenschutz, Datensicherung und Wiederherstellung testen. Jahrestests gibt es für Architektur, Ingenieurberatung, Webentwicklung, Übersetzung, Journalismus, freie Kunst und Dolmetschen. Weitere Berufsbilder, systematische [Grenzfälle und Lasttests](tax-year-testing.md#planned-edge-cases-and-stress-tests) und die gesonderte Prüfung der Steuerregeln für 2027 stehen noch aus. Die Steuervorschau bleibt auf 2026 beschränkt.
+**Freigabeplan.** Vor dem Einsatz mit echten Daten müssen wir die Buchungshistorie, die Steuerberechnungen und Rechnungen unabhängig prüfen lassen sowie Datenschutz, Datensicherung und Wiederherstellung testen. Die Jahrestests umfassen elf Berufsbilder und alle 84 auswählbaren Ausgabenkategorien. Weitere Varianten, systematische [Grenzfälle und Lasttests](tax-year-testing.md#planned-edge-cases-and-stress-tests) und die gesonderte Prüfung der Steuerregeln für 2027 stehen noch aus. Die Steuervorschau bleibt auf 2026 beschränkt.
 
 ### 1. Establish the financial baseline
 
@@ -14,10 +14,13 @@
 - [x] Replay the [2026 web developer](tax-year-testing.md#web-developer-in-2026) with UK business clients. Enter conversion fees in GBP, reconcile a single EUR account and check the VAT valuation separately from the bank rate.
 - [x] Run the [translator](tax-year-testing.md#translator-in-2026) with domestic, Austrian and UK clients and the [journalist](tax-year-testing.md#journalist-in-2026) with two VAT rates, late payments and mixed-use expenses.
 - [x] Check depreciation and a quarter without sales for the [artist](tax-year-testing.md#artist-in-2026). Check gross costs and the absence of VAT worksheets for the [domestic interpreter](tax-year-testing.md#interpreter-in-2026).
+- [x] Check [lawyer](tax-year-testing.md#lawyer-in-2026) instalments, shared credits and replacement invoices. Check delayed GBP settlements, missing valuations and VAT refunds for the [patent attorney](tax-year-testing.md#patent-attorney-in-2026).
+- [x] Reopen the [tax adviser's](tax-year-testing.md#tax-adviser-in-2026) June backup after moving office. Check rent, year-end receipts and the address on issued invoices.
+- [x] Replay the [physician's taxable expert reports](tax-year-testing.md#physician-in-2026). Verify that exempt and mixed payments and expenses with other exempt status remain unresolved.
 - [x] Report [expense category coverage](tax-year-testing.md#expense-category-coverage) by profession and tax year. Distinguish verified postings, expected reviews and gaps.
 - [ ] Have a second person verify the arithmetic and a German tax professional review the assumptions. Record any differences and the review decision before accepting the baseline.
-- [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) with the lawyer, patent attorney, tax adviser and outstanding variants. Keep the physician's exempt service deferred. Require every enabled year to pass before merge.
-- [ ] After the supported profession baselines, add [dedicated edge cases](tax-year-testing.md#planned-edge-cases-and-stress-tests) to the normal tests. Check changed and unaffected periods, source entries, exclusions and pending reviews on each push and pull request.
+- [ ] Extend the [profile matrix](tax-year-testing.md#profiles-to-cover) with changes of VAT status, external invoices, direct receipts and mixed-use assets. Keep calculation of exempt services deferred. Require every enabled year to pass before merge.
+- [ ] Add [dedicated edge cases](tax-year-testing.md#planned-edge-cases-and-stress-tests) to the normal tests. Check changed and unaffected periods, source entries, exclusions and pending reviews on each push and pull request.
 - [ ] Complete the [2027 source review](accounting.md#preparing-2027) in parallel. Until calculations are verified, allow recording and review for unsupported years without offering unverified totals.
 
 **Done when** a deliberately misplaced payment or altered cent fails the correct period and field, and a clean run reproduces every reviewed historical result.

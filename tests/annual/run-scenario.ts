@@ -49,7 +49,7 @@ async function prepareBill(book: Practice, purchase: Purchase): Promise<Bill> {
   return { purchase, file: await book.receipt(reference + ".xml", xml) };
 }
 
-function recordPurchase(book: Practice, { purchase, file }: Bill) {
+function recordPurchase(book: Practice, { purchase, file }: Bill, review: boolean) {
   const { reference, supplier, net, vat, category, vatTreatment, asset, rentPeriod, rentDueDate } = purchase;
   const date = day(purchase.at);
   const amount = net + vat;
@@ -78,7 +78,7 @@ function recordPurchase(book: Practice, { purchase, file }: Bill) {
   book.save("bank", {
     action: "expense", expense, bankId, documents: file ? [file] : [],
     assets: asset ? [{ ...asset, id: crypto.randomUUID(), itemId: item.id, date }] : [],
-    confirm: file || receiptOptional(expense, row) ? "confirm" : "review",
+    confirm: !review && (file || receiptOptional(expense, row)) ? "confirm" : "review",
     payments: [{
       id: paymentId, amount, date, currency: "EUR", method: "bank",
       links: [{ id: crypto.randomUUID(), paymentId, bankId, amount, bankAmount: amount, rate: "1" }],
@@ -103,7 +103,7 @@ type StatementEntry = {
 class Month {
   pending: StatementEntry[] = [];
   imported: StatementEntry[] = [];
-  invoicesByCredit = new Map<string, string>();
+  invoicesByCredit = new Map<string, { invoiceId: string; amount: number }[]>();
   clientId = "";
   draft?: DraftInvoice;
   lastIssuedId?: string;
@@ -122,13 +122,16 @@ function classify(book: Practice, item: NonNullable<StatementEntry["classificati
   });
 }
 
-function conversionFor(book: Practice, ref: string) {
+function conversionsFor(book: Practice, ref: string) {
   const ledger = book.data.ledger!;
   const bankId = transaction(book, ref).id;
-  const match = ledger.matches.find((m) => m.bankId === bankId);
-  const conversion = ledger.conversions.find((c) => c.paymentId === match?.paymentId);
-  requireStep(conversion, "Missing conversion for " + ref);
-  return conversion;
+  const matches = ledger.matches.filter((m) => m.bankId === bankId);
+  requireStep(matches.length, "Missing allocation for " + ref);
+  return matches.map((match) => {
+    const conversion = ledger.conversions.find((c) => c.paymentId === match.paymentId);
+    requireStep(conversion, "Missing conversion for " + ref);
+    return conversion;
+  });
 }
 
 // Both drivers execute this same validated calendar. This module has no access to the expected results.
@@ -160,6 +163,14 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         case "open-practice":
           setup(book, scenario);
           break;
+        case "change-address": {
+          const { legalName, tradingName, email, phone, addressLine2, postalCode, city, countryCode } = book.data.businessProfile!;
+          book.save("business-profile", {
+            section: "details", effectiveFrom: step.effectiveFrom,
+            fields: { legalName, tradingName, email, phone, addressLine1: step.street, addressLine2, postalCode, city, countryCode },
+          });
+          break;
+        }
         case "purchase":
           month.pending.push({
             account: step.account ?? business.bankAccount, bill: await prepareBill(book, step),
@@ -169,10 +180,10 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         case "pay-tax":
           month.pending.push({
             account: step.account ?? business.bankAccount,
-            csv: statementRow(date, step.description ?? "Finanzamt", -step.amount, step.reference),
+            csv: statementRow(date, step.description ?? "Finanzamt", step.type === "vat-refund" ? step.amount : -step.amount, step.reference),
             classification: {
-              bankRef: step.reference, kind: step.type === "vat" ? "tax" : "personalTax",
-              reference: step.type === "vat" ? "UStVA " + step.period : step.reference,
+              bankRef: step.reference, kind: step.type !== "personal" ? "tax" : "personalTax",
+              reference: step.type !== "personal" ? "UStVA " + step.period : step.reference,
             },
           });
           break;
@@ -210,13 +221,18 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
           month.durations = [];
           break;
         case "receive-payment": {
-          const invoice = book.data.invoices.find((i) =>
-            step.invoice ? i.issued?.number === step.invoice : i.id === month.lastIssuedId);
-          requireStep(invoice?.issued, "Payment does not match the issued invoice");
-          month.invoicesByCredit.set(step.reference, invoice.id);
+          const numbers: string[] = [];
+          const parts = (step.parts ?? [{ invoice: step.invoice, amount: step.amount }]).map((part) => {
+            const invoice = book.data.invoices.find((i) =>
+              part.invoice ? i.issued?.number === part.invoice : i.id === month.lastIssuedId);
+            requireStep(invoice?.issued, "Payment does not match the issued invoice");
+            numbers.push(invoice.issued.number);
+            return { invoiceId: invoice.id, amount: part.amount };
+          });
+          month.invoicesByCredit.set(step.reference, parts);
           month.pending.push({
             account: step.account ?? business.bankAccount, credit: step.reference,
-            csv: statementRow(date, step.description ?? invoice.issued.number, step.amount, step.reference),
+            csv: statementRow(date, step.description ?? numbers.join(" "), step.amount, step.reference),
           });
           break;
         }
@@ -234,7 +250,8 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         }
         case "confirm-expenses":
           for (const entry of month.imported) if (entry.bill) {
-            recordPurchase(book, entry.bill);
+            const { purchase } = entry.bill;
+            recordPurchase(book, entry.bill, scenario.reviewPurchases.some((p) => p.reference === purchase.reference));
             delete entry.bill;
           }
           break;
@@ -252,8 +269,9 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         case "match-payment": {
           const ref = step.reference ?? [...month.invoicesByCredit.keys()][0];
           const row = transaction(book, ref);
-          const invoiceId = month.invoicesByCredit.get(ref);
+          const parts = month.invoicesByCredit.get(ref)!;
           if (step.feeGbp !== undefined) {
+            const { invoiceId } = parts[0];
             const invoice = book.data.invoices.find((i) => i.id === invoiceId);
             requireStep(invoice?.totalMinor && invoice.currencyCode === "GBP" && row.currencyCode === "EUR",
               ref + " requires a GBP invoice and one EUR credit");
@@ -270,16 +288,17 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
             });
           } else {
             book.save("bank", {
-              action: "allocate", bankId: row.id, date: row.date, parts: [{ invoiceId, amount: row.amountMinor }],
+              action: "allocate", bankId: row.id, date: row.date, parts,
             });
           }
           break;
         }
         case "confirm-sale": {
           const ref = step.reference ?? [...month.invoicesByCredit.keys()][0];
-          const conversion = conversionFor(book, ref);
+          const conversions = conversionsFor(book, ref);
           const valuations = [];
           if (business.billingCurrency === "GBP") {
+            const [conversion] = conversions;
             requireStep(step.vatDate, "Missing VAT date for " + ref);
             const month = step.vatDate.slice(0, 7);
             const quote = scenario.vatGbpPerEur[month];
@@ -294,7 +313,7 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
               direction: "unitsPerEur", source: "Fictional monthly VAT quote " + month,
             });
           }
-          book.save("bank", {
+          for (const conversion of conversions) book.save("bank", {
             action: "reviewSale", id: conversion.id, confirmed: true, vatDate: step.vatDate, valuations,
             ...(business.billingCurrency === "GBP" && { fxReviewed: true }),
           });
@@ -302,7 +321,7 @@ export async function runScenario(scenario: Scenario, driver: Driver, restore = 
         }
         case "confirm-fee": {
           const ledger = book.data.ledger!;
-          const { feeExpense } = conversionFor(book, step.reference);
+          const [{ feeExpense }] = conversionsFor(book, step.reference);
           const expense = ledger.expenses.find((e) => e.id === feeExpense);
           requireStep(expense && !expense.confirmed, "Missing fee review for " + step.reference);
           book.save("bank", {

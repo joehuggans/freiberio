@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import test from "node:test";
+import test, { type TestContext } from "node:test";
 import { parse, stringify } from "yaml";
 import { finance } from "../../src/lib/ledger-validation";
-import { draftOf } from "../../src/lib/ledger";
+import { bankBalances, draftOf, invoiceBalances } from "../../src/lib/ledger";
+import type { DraftInvoice } from "../../src/lib/invoices";
+import { initialReview, prepareDocument } from "../../src/lib/invoice-issue";
+import { prepareAdjustment } from "../../src/lib/invoice-adjustment";
+import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
+import { profileOn } from "../../src/lib/profile-history";
+import { rulesForYear } from "../../src/lib/tax-rules";
 import { writeData } from "../../src/lib/vault/data";
 import { annualBalance, taxOverview } from "../../src/lib/tax-overview";
 import { replay } from "./replay";
@@ -34,10 +40,240 @@ export function register2026(item: AnnualCase, expenseTest: ExpenseTest) {
     case "journalist": return journalistChecks(item, editedCalendar);
     case "artist": return artistChecks(item, editedCalendar);
     case "interpreter": return interpreterChecks(editedCalendar);
+    case "lawyer": return lawyerChecks(item, editedCalendar);
+    case "patent-attorney": return patentChecks(item, editedCalendar);
+    case "tax-adviser": return adviserChecks(item, editedCalendar);
+    case "physician": return physicianChecks(item, expenseTest);
   }
 }
 
 type Edit = (edit: (input: ScenarioInput) => void) => AnnualCase["scenario"];
+
+// Continue from the restored December books before advancing into January.
+async function decemberBooks(t: TestContext, item: AnnualCase) {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const calendar = { ...item.scenario, activities: item.scenario.activities.slice(0, -1) };
+  const book = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
+  yearChecks(item).checkYear(book.data);
+  return book;
+}
+
+function lawyerChecks(item: AnnualCase, editedCalendar: Edit) {
+  test("grouped credits require distinct invoices, a balanced split and matching journal entries", () => {
+    assert.throws(() => editedCalendar(({ activities }) => {
+      const first = activities.filter((a) => a.action === "receive-payment").find((a) => a.parts)!;
+      first.parts![0].amount = 3427.21;
+    }), /Split the EUR credit exactly/);
+    assert.throws(() => editedCalendar(({ activities }) => {
+      const first = activities.filter((a) => a.action === "receive-payment").find((a) => a.parts)!;
+      first.parts![1].invoice = first.parts![0].invoice;
+    }), /distinct invoices/);
+    const journal = parse(readFileSync(new URL("./professions/lawyer-2026-expected.yaml", import.meta.url), "utf8"));
+    delete journal.months[2].invoices[1].payments[0].grouped;
+    assert.throws(() => parseResults(stringify(journal)), /Missing grouped invoice for combined-3/);
+  });
+
+  test("a grouped credit cannot move a cent onto a fully covered invoice", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const calendar = editedCalendar(({ activities }) => {
+      const parts = activities.filter((a) => a.action === "receive-payment").find((a) => a.reference === "combined-3")!.parts!;
+      parts[0].amount = 3427.21;
+      parts[1].amount = 856.79;
+    });
+    await assert.rejects(runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) }),
+      /match-payment .*Check payment amounts/);
+  });
+
+  test("reversing one lawyer allocation preserves the other invoice and its tax contributions", async (t) => {
+    const book = await decemberBooks(t, item);
+    const bankId = book.data.transactions!.find((r) => r.externalId === "combined-3")!.id;
+    const invoice = book.data.invoices.find((i) => i.issued?.number === "INV-2026-0004")!;
+    const paymentId = book.data.ledger!.allocations.find((a) => a.target === invoice.id)!.paymentId;
+    book.save("bank", { action: "reverse", bankId, paymentId });
+    await book.restore();
+    const ledger = book.data.ledger!;
+    assert.equal(bankBalances(ledger).get(bankId), 342720);
+    assert.equal(invoiceBalances(ledger).balance(invoice.id, 85680).outstanding, 85680);
+    const report = taxOverview(finance(book.data), "Q1", 2026);
+    assert.equal(report.period?.totals?.net, item.expected.periods.Q1.net - 13680);
+    assert.equal(report.income.totals?.income, item.expected.income.totals.income - 85680);
+    assert.ok(report.incomplete);
+    yearChecks(item).checkPeriod(book.data, "Q2");
+  });
+
+  test("cancelling and replacing a paid lawyer invoice retains the credit and withholds the balance", async (t) => {
+    const book = await decemberBooks(t, item);
+    const original = book.data.invoices.find((i) => i.issued?.number === "INV-2026-0016")!;
+    const document = prepareAdjustment(original, book.data.businessProfile!.numbering!, [], {
+      id: crypto.randomUUID(), kind: "replace", reason: "Correct scope of opinion", address: "",
+    });
+    book.save("invoices", { action: "adjust", id: original.id, document, confirmed: true, received: 149940, reuse: true, format: "pdf" });
+    const draft = book.data.invoices.find((i) => i.replacementOf === original.id) as DraftInvoice;
+    await book.issue(draft);
+    await book.restore();
+    const { balance } = invoiceBalances(book.data.ledger!);
+    assert.equal(balance(original.id, 149940).credit, 149940);
+    assert.equal(balance(draft.id, 149940).outstanding, 149940);
+    assert.deepEqual(book.data.invoices.find((i) => i.id === original.id)?.issued, original.issued);
+    const report = taxOverview(finance(book.data), "Q4", 2026);
+    assert.deepEqual(report.income.totals, item.expected.income.totals);
+    assert.equal(annualBalance(report, "0").balance, null);
+  });
+}
+
+function patentChecks(item: AnnualCase, editedCalendar: Edit) {
+  test("unmatched review purchases and refunds without a VAT period fail before replay", () => {
+    const { scenario, expected, reference } = item;
+    const changed = structuredClone(expected);
+    changed.reviews[0].category = "software";
+    assert.throws(() => validatePair("patent-attorney-2026.yaml", scenario, changed, reference),
+      /review purchase references and categories/);
+    assert.throws(() => editedCalendar(({ activities }) => {
+      delete activities.find((a) => a.action === "pay-tax")!.period;
+    }), /Specify the VAT period/);
+  });
+
+  test("the patent attorney cannot substitute February's VAT quote for January's missing quote", () => {
+    assert.throws(() => editedCalendar(({ vatGbpPerEur }) => {
+      delete vatGbpPerEur!["2026-01"];
+    }), /VAT quote for 2026-01/);
+  });
+
+  test("the patent attorney's bank rate cannot replace the earlier service valuation", async (t) => {
+    const book = await decemberBooks(t, item);
+    const first = book.data.ledger!.conversions.find((c) => c.vatDate === "2026-01-14")!;
+    const request = { action: "reviewSale", id: first.id, vatDate: first.vatDate,
+      valuations: first.valuations.filter((v) => v.purpose !== "vat") };
+    assert.throws(() => book.save("bank", { ...request, confirmed: true, fxReviewed: true }), /Check payment amounts/);
+    book.save("bank", { ...request, confirmed: false });
+    await book.restore();
+    const report = taxOverview(finance(book.data), "Q1", 2026);
+    assert.equal(report.pending.length, 1);
+    assert.match(report.pending[0].reasons.join(" "), /VAT rate and source/);
+    assert.equal(annualBalance(report, "0").balance, null);
+    assert.equal(report.income.totals?.income, item.expected.income.totals.income - 224640);
+    assert.equal(report.period?.fields.find((f) => f.field === 45)?.amount, 338824);
+  });
+}
+
+function adviserChecks(item: AnnualCase, editedCalendar: Edit) {
+  test("reopening the tax adviser's June backup in January preserves both addresses and the first six months", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const copies: Array<() => Promise<WorkspaceBackup>> = [];
+    const book = await runScenario(item.scenario, {
+      advance: (utc) => t.mock.timers.setTime(utc),
+      keepBackup: (reopen) => copies.push(reopen),
+    });
+    assert.equal(copies.length, 2);
+    const earlier = await copies[0]();
+    assert.equal(profileOn(earlier.businessProfile!, "2026-06-30").addressLine1, "Musterweg 14");
+    assert.equal(profileOn(earlier.businessProfile!, "2026-07-01").addressLine1, "Testallee 28");
+    const checks = yearChecks(item);
+    checks.checkMonth(earlier, 6);
+    checks.checkPeriod(earlier, "Q1");
+    checks.checkYear(book.data);
+  });
+
+  test("the tax adviser's January rent needs evidence of the year-end allocation", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const calendar = editedCalendar(({ activities }) => {
+      const rent = activities.filter((a) => a.action === "purchase").find((a) => a.reference === "homeRent-1")!;
+      delete rent.rentDueDate;
+    });
+    await assert.rejects(runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) }),
+      /Enter the rent period and due date/);
+  });
+
+  test("the tax adviser's December invoice paid in January stays outside December receipts", async (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const calendar = editedCalendar(({ activities }) => {
+      const keep = activities.filter((a) => !("reference" in a && a.reference === "credit-12"));
+      activities.splice(0, activities.length, ...keep);
+    });
+    const book = await runScenario(calendar, { advance: (utc) => t.mock.timers.setTime(utc) });
+    const invoice = book.data.invoices.find((i) => i.issued?.number === "INV-2026-0012")!;
+    assert.equal(invoiceBalances(book.data.ledger).balance(invoice.id, 499800).outstanding, 499800);
+    const csv = "Date;Description;Amount;Currency;Transaction ID\n2027-01-11;December advice;4998.00;EUR;late";
+    book.importCsv(csv, calendar.business.bankAccount, 0);
+    const bankId = book.data.transactions!.find((r) => r.externalId === "late")!.id;
+    book.save("bank", { action: "allocate", bankId, date: "2027-01-11", parts: [{ invoiceId: invoice.id, amount: 499800 }] });
+    await book.restore();
+    const report = taxOverview(finance(book.data), "Q4", 2026);
+    assert.equal(report.income.totals?.income, item.expected.income.totals.income - 499800);
+    assert.equal(report.period?.totals?.net, item.expected.periods.Q4.net - 79800);
+    assert.equal(report.pending.length, 1);
+    assert.equal(annualBalance(report, "0").balance, null);
+    if (!rulesForYear(2027)) {
+      const next = taxOverview(finance(book.data), "Q1", 2027);
+      assert.equal(next.income.totals, null);
+      assert.equal(next.annual, null);
+      assert.throws(() => book.save("bank", {
+        action: "reviewSale", id: book.data.ledger!.conversions.at(-1)!.id,
+        confirmed: true, vatDate: "2027-01-11", valuations: [],
+      }), /No verified rules/);
+    }
+  });
+}
+
+function physicianChecks(item: AnnualCase, expenseTest: ExpenseTest) {
+  expenseTest("changing the physician's chamber bill to other exempt status withdraws its deduction", async (t) => {
+    const book = await decemberBooks(t, item);
+    const ledger = book.data.ledger!;
+    const expense = ledger.expenses.find((e) => e.reference === "chamber-1")!;
+    const update = {
+      action: "expense", ...draftOf(ledger, expense), documents: [],
+      expense: { ...expense, status: "OTHER_EXEMPT" },
+    };
+    assert.throws(() => book.save("bank", { ...update, confirm: "confirm" }), /Check your VAT status/);
+    book.save("bank", { ...update, confirm: "review" });
+    await book.restore();
+    assert.throws(() => book.save("bank", { action: "confirm", ids: [expense.id] }), /Check your VAT status/);
+    const report = taxOverview(finance(book.data), "Q1", 2026);
+    assert.deepEqual(report.pending.map((p) => p.reasons), [["Check your VAT status."]]);
+    assert.equal(report.income.totals?.profit, item.expected.income.totals.profit + 48000);
+    assert.equal(annualBalance(report, "0").balance, null);
+    return { review: expense.items[0].category };
+  });
+
+  test("the physician's exempt and mixed invoices stay wholly outside the tax preview", async (t) => {
+    const book = await decemberBooks(t, item);
+    const client = book.data.clients[0];
+    const exempt = {
+      description: "Fictional exempt medical service", quantity: "1", unit: "ITEM", unitRate: "100",
+      entries: [], vatRate: "0", vatReason: "EXEMPT", vatReasonText: "§ 4 Nr. 14 UStG",
+    };
+    const taxable = {
+      description: "Separate expert opinion", quantity: "1", unit: "ITEM", unitRate: "200", entries: [], vatRate: "19",
+    };
+    for (const [index, lines] of [[exempt], [exempt, taxable]].entries()) {
+      book.save("invoices", { action: "save", clientId: client.id, currencyCode: "EUR", lines });
+      const draft = book.data.invoices.find((i) => !i.issued) as DraftInvoice;
+      const profile = book.data.businessProfile!;
+      const date = "2026-12-31";
+      const review = { ...initialReview(draft, profile, "de"), from: date, to: date };
+      book.save("invoices", {
+        action: "issue", id: draft.id, version: draft.version, review, confirmed: true,
+        document: prepareDocument(draft, { profile, customer: client }, review),
+      });
+      const amount = index ? 33800 : 10000;
+      const csv = "Date;Description;Amount;Currency;Transaction ID\n" +
+        date + ";Payment;" + amount / 100 + ";EUR;example-" + index;
+      book.importCsv(csv, item.scenario.business.bankAccount, 0);
+      const bankId = book.data.transactions!.find((r) => r.externalId === "example-" + index)!.id;
+      book.save("bank", { action: "allocate", bankId, date, parts: [{ invoiceId: draft.id, amount }] });
+      const id = book.data.ledger!.conversions.at(-1)!.id;
+      assert.throws(() => book.save("bank", { action: "reviewSale", id, confirmed: true, vatDate: date, valuations: [] }),
+        /Check payment amounts/);
+    }
+    await book.restore();
+    const report = taxOverview(finance(book.data), "Q4", 2026);
+    assert.deepEqual(report.pending.map((p) => p.reasons), [["Check the tax treatment."], ["Check the tax treatment."]]);
+    assert.deepEqual(report.income.totals, item.expected.income.totals);
+    assert.deepEqual(report.annual?.totals, item.expected.annual!.totals);
+    assert.equal(annualBalance(report, "0").balance, null);
+    yearChecks(item).checkPeriod(book.data, "Q4");
+  });
+}
 
 function translatorChecks(editedCalendar: Edit) {
   test("the translator needs both VAT IDs and distinct treatment for Austrian and UK clients", () => {

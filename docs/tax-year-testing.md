@@ -1,6 +1,6 @@
 # Full-year tax regression tests
 
-Seven fictional practices cover `DE-2026.2`. Each has a dated calendar and a separate journal of expected amounts. Independent review of the arithmetic and professional review of the assumptions remain open. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
+Eleven fictional practices cover `DE-2026.2`. Each has a dated calendar and a separate journal of expected amounts. Independent review of the arithmetic and professional review of the assumptions remain open. See the [release plan](development-backlog.md#release-plan) and [tax-year checklist](accounting.md#adding-a-tax-year).
 
 | 2026 practice | Inputs | Expected results | VAT periods |
 | --- | --- | --- | --- |
@@ -11,8 +11,12 @@ Seven fictional practices cover `DE-2026.2`. Each has a dated calendar and a sep
 | [Journalist](#journalist-in-2026) | [Calendar](../tests/annual/professions/journalist-2026.yaml) | [Journal](../tests/annual/professions/journalist-2026-expected.yaml) | Four quarters |
 | [Independent artist](#artist-in-2026) | [Calendar](../tests/annual/professions/artist-2026.yaml) | [Journal](../tests/annual/professions/artist-2026-expected.yaml) | Four quarters |
 | [Interpreter](#interpreter-in-2026) | [Calendar](../tests/annual/professions/interpreter-2026.yaml) | [Journal](../tests/annual/professions/interpreter-2026-expected.yaml) | No VAT worksheets |
+| [Lawyer](#lawyer-in-2026) | [Calendar](../tests/annual/professions/lawyer-2026.yaml) | [Journal](../tests/annual/professions/lawyer-2026-expected.yaml) | Four quarters |
+| [Patent attorney](#patent-attorney-in-2026) | [Calendar](../tests/annual/professions/patent-attorney-2026.yaml) | [Journal](../tests/annual/professions/patent-attorney-2026-expected.yaml) | Four quarters |
+| [Tax adviser](#tax-adviser-in-2026) | [Calendar](../tests/annual/professions/tax-adviser-2026.yaml) | [Journal](../tests/annual/professions/tax-adviser-2026-expected.yaml) | Four quarters |
+| [Physician · expert reports](#physician-in-2026) | [Calendar](../tests/annual/professions/physician-2026.yaml) | [Journal](../tests/annual/professions/physician-2026-expected.yaml) | Four quarters |
 
-**Jahrestests 2026.** Die Tests begleiten sieben fiktive Fälle aus Architektur, Ingenieurberatung, Webentwicklung, Übersetzung, Journalismus, freier Kunst und Dolmetschen von Dezember 2025 bis Januar 2027. Sie prüfen die Anlage EÜR und, soweit vorgesehen, die monatlichen oder vierteljährlichen Umsatzsteuer-Voranmeldungen und die Umsatzsteuer-Jahreserklärung. Mit `npm run test:annual:show -- --profile=consulting-engineer --locale=de` lassen sich die Rechnungsfreigabe und die Steuerübersicht im Browser verfolgen. Die übrigen Vorgänge laufen im Hintergrund. Die unabhängige fachliche Prüfung der Annahmen steht noch aus. Für 2027 gibt es weiterhin keine Steuerberechnung.
+**Jahrestests 2026.** Die Tests begleiten elf fiktive Berufsfälle von Dezember 2025 bis Januar 2027. Sie prüfen die Anlage EÜR und, soweit vorgesehen, die monatlichen oder vierteljährlichen Umsatzsteuer-Voranmeldungen und die Umsatzsteuer-Jahreserklärung. Mit `npm run test:annual:show -- --profile=consulting-engineer --locale=de` lassen sich die Rechnungsfreigabe und die Steuerübersicht im Browser verfolgen. Die übrigen Vorgänge laufen im Hintergrund. Die unabhängige fachliche Prüfung der Annahmen steht noch aus. Für 2027 gibt es weiterhin keine Steuerberechnung.
 
 ## Run after every change
 
@@ -35,11 +39,13 @@ Run `npm run test:annual:coverage` for the full [report](../tests/annual/expense
 | ✓ R | Both outcomes were tested for that category. |
 | — | The practice has no annual check for this category. Categories missing from all selected practices appear together below the table. |
 
+All 84 selectable categories appear in the 2026 suite. The journals verify postings for 68. Another 16 are covered only by tests that verify the app requires review. Project materials and chamber fees have both outcomes. A complete category count says nothing about untested combinations or the accuracy of the assumptions.
+
 The denominator comes from the [selectable categories](../src/lib/expense-categories.ts). New categories appear automatically. Historical stock is excluded. Either outcome counts towards coverage. Twelve purchases of the same kind count once. When two practices test the same category, each gets credit and the annual total counts it once. Gaps help plan future scenarios and do not fail the build. A covered category can still have untested combinations of VAT, business use, timing or evidence. Independent review remains open.
 
 Successful full financial runs, including `npm test`, write `coverage/annual-expenses.en.md` and `coverage/annual-expenses.de.md`. These local files are ignored by Git. The Checks workflow includes both languages in the job summary. A subset run prints its own results and leaves the full reports in place. If a contributing test fails or is skipped, any existing files still describe the last successful full run.
 
-Base years contribute their confirmed ledger items after the financial and restore checks. For an additional [variant](../tests/annual/regressions-2026.ts), use `expenseTest` and return the verified expenses or the category of the expected restriction after asserting the outcome. A calendar entry alone earns no coverage. The browser replays and ordinary unit tests do not add to these figures.
+Base years contribute their confirmed ledger items after the financial and restore checks. For additional bills expected to stay unresolved, use `reviewPurchases` in the calendar and `reviews` in the journal. Match each reference to an expected category and rejection reason. The [separate financial replay](../tests/annual/replay.ts) imports those extra debits, attaches receipts, saves them for review, restores the books and attempts confirmation. It checks every reason, unchanged tax fields and sources, and the withheld annual balance. For an additional [variant](../tests/annual/regressions-2026.ts), use `expenseTest` and return the verified expenses or the category of the expected restriction after asserting the outcome. A calendar entry alone earns no coverage. The browser replays and ordinary unit tests do not add to these figures.
 
 **Ausgabenkategorien prüfen.** Mit `npm run test:annual:coverage -- --locale=de` erhältst du den Bericht auf Deutsch. ✓ steht für geprüfte Buchungen, R für eine erwartete Einschränkung oder einen Prüfbedarf. Beide Ergebnisse können bei derselben Kategorie auftreten. Die Jahresübersicht zählt jede Kategorie nur einmal und zeigt die Lücken nach Gruppen. Mit `--year=2026 --profile=architect` kannst du den Bericht auf das Architekturbüro eingrenzen.
 
@@ -52,7 +58,7 @@ Base years contribute their confirmed ledger items after the financial and resto
 
 For a mixed client list, set `vatReason` on each applicable `draft-invoice`. The [translator](#translator-in-2026) supplies both `business.vatId` and the Austrian client's `vatId`. For one treatment across the practice, set `business.invoiceVatReason` as in the [GBP case](#web-developer-in-2026). The [domestic interpreter](#interpreter-in-2026) uses `small_business`, yearly settings, `SMALL_BUSINESS`, `annualReview: null` and `vatDate: null`. The journal records `periods: {}` and `annual: null` to distinguish an unavailable worksheet from a zero balance.
 
-The drivers support EUR and a specific GBP settlement. Each client has one project and each bank credit pays one invoice. Each invoice must be settled by year end. The calendar can vary the number of clients, invoices, instalments, accounts and transfers. Split receipts are available for EUR invoices. The GBP case requires one full settlement, conversion on receipt and a known GBP fee. Other foreign settlements and tax status changes need further handlers and checks.
+The drivers support EUR and a specific GBP settlement. Each client has one project. One plain EUR credit can cover several invoices. Each invoice in the baseline must be settled by year end. The calendar can vary the number of clients, invoices, instalments, accounts and transfers. Split receipts are available for EUR invoices. The GBP case requires one full settlement, conversion on receipt and a known GBP fee. Other foreign settlements and tax status changes need further handlers and checks.
 
 **Weitere Fälle anlegen.** Lege unter `tests/annual/professions` für jedes freigeschaltete Steuerjahr je eine Datei für den Ablauf und die Sollwerte ab. Beide Testläufe erkennen die Dateipaare automatisch. Die Rechnungen stehen im Ausstellungsmonat, ihre Zahlungen jeweils mit eigenem Belegverweis, Zahlungsdatum und Umsatzsteuerdatum unter `payments`. Verwende für monatliche Voranmeldungen die Schlüssel `"01"` bis `"12"`.
 
@@ -78,8 +84,9 @@ Keep actions in time order in UTC. The visible replay shows Berlin time. Use a u
 | `purchase` | Choose a [selectable category](../src/lib/expense-categories.ts) such as `materials`, `software` or `reading`. Historical `stock` is excluded. Enter the supplier, net price and **VAT amount in euros**. The bank debit is their sum. Set `businessPercent` for mixed use, defaulting to 100. `vatTreatment` defaults to `standard`. Use `reduced` for 7% or `exempt`, `small` or `private` for zero VAT. |
 | `work` | Set a project from the client list and a duration in `hours`. The timer records the visit. An optional `description` overrides the practice's default service. |
 | `draft-invoice` | Group visits by `project` (default) or set `groupBy: entry` for separate lines. Optional `client` must match the project. Set `notes` or override the invoice rate with `vatPercent`. The worked example assumes 19% on all sales. |
-| `receive-payment` | Enter the fictional bank credit as `amount`, independently of the invoice calculation. Supply `invoice` for an earlier invoice or when there are several. Repeat for each instalment. Use the same `reference` in `match-payment` and `confirm-sale` if the month has multiple credits. |
-| `pay-tax` | Set `type: vat` with a `period` such as `Q1` or `"01"`, or `type: personal` without a period. Enter the amount paid. |
+| `change-address` | Record a new `street` and `effectiveFrom` date. Check each invoice against its journal’s `sellerStreet`. |
+| `receive-payment` | Enter the fictional bank credit as `amount`, independently of the invoice calculation. Supply `invoice` for an earlier invoice or when there are several. Repeat for each instalment. For a grouped EUR credit use `parts` with one `invoice` and `amount` per allocation. Their sum must equal the credit. Set `grouped: true` and the same `source` on the corresponding journal payments. Use the same `reference` in `match-payment` and `confirm-sale` if the month has multiple credits. |
+| `pay-tax` | Use `type: vat` for a payment or `type: vat-refund` for a credit, with a `period` such as `Q1` or `"01"`. Enter positive amounts and mark refunded `taxPayments` in the journal with `refund: true`. Use `type: personal` without a period. |
 | `transfer` | Set `from`, `to` and a positive `amount`. Use `private` for an owner contribution or withdrawal. A transfer between business accounts creates `-out` and `-in` references. Import both accounts and use `classify-transfers`. |
 | `import-statement` | Set the same `account` on a transaction and its statement. Both default to the practice's bank account. Set `includePreviousPayment: true` to repeat the previous invoice credit on the same account. Each bank action can supply a statement `description`. |
 
@@ -205,18 +212,44 @@ Assume this domestic practice qualifies under [§ 19 UStG](https://www.gesetze-i
 
 **Weitere Fälle 2026.** Die Übersetzung trennt deutsche, österreichische und britische Aufträge trotz gleicher Rechnungswährung. Im Journalismus zählen zwei Steuersätze, verspätete Zahlungen und private Nutzungsanteile. In der freien Kunst prüfen wir die zeitanteilige Abschreibung und ein Quartal ohne Umsätze. Beim Dolmetschen gilt im Beispiel die Kleinunternehmerregelung. Die Bruttokosten mindern den Gewinn, ein Vorsteuerabzug entfällt. Alle Annahmen und Sollwerte müssen noch unabhängig geprüft werden.
 
+## Lawyer in 2026
+
+Sixteen domestic invoices cover 219 hours × €180 = €39,420. Assume 19% VAT and authorised cash-basis VAT. In February, May, August and November the client pays a €595 instalment and settles the remainder separately. In the last month of each quarter one bank credit covers two invoices for the same client. March's €4,284 comprises €3,427.20 and €856.80. Moving a cent from the second invoice onto the first must fail. Undoing just the second allocation reopens €856.80 and removes €136.80 from Q1 VAT.
+
+- Quarterly VAT balances are €1,793.60, €1,564.70, €1,924.60 and €1,740.40. Annual VAT is €7,489.80 − €466.50 input VAT = **€7,023.30**.
+- EÜR profit is €46,909.80 − €3,485 costs − €466.50 input VAT − €5,282.90 paid advances = **€37,675.40**. Costs include a €460 handset and €620 desk chair, both assumed eligible for immediate deduction.
+- Replacing the paid December opinion leaves the original credit of €1,499.40 and a separate unpaid replacement. The annual balance stays unavailable pending review. Payroll, client hospitality, gifts and sponsorship each have independent review checks.
+
+## Patent attorney in 2026
+
+Eight UK business services use the [same place-of-supply assumption as the web developer](#web-developer-in-2026). The clients pay 136 hours × £160 = £21,760, each in the month following issue. In January, £1,920 ÷ 0.82 GBP per EUR gives a €2,341.46 VAT base. In February the bank exchanges £1,912 after the £8 fee at €1.17 per pound. The net credit is €2,237.04, gross EÜR income €2,246.40 and fee €9.36. Removing the service-month quote must leave the sale unresolved. All rates are fictional.
+
+- The four Kz 45 amounts add to **€25,772.70** in annual Kz 205. Assume full input VAT entitlement on the documented domestic taxable purchases. The four refunds of €281.20, €95.95, €19.95 and €152 give **−€549.10** annual VAT. Only the first three refunds have reached the bank. Entering those alone leaves a €152 estimated refund. Entering the declared total gives €0.
+- EÜR profit is €25,417.60 before fees + €397.10 refunds − €2,965 costs − €76.25 fees − €549.10 input VAT = **€22,224.35**. The project costs include patent drawings and a platform commission for procuring those drawings. Interest on a separate equipment loan follows [EÜR line 56](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2026). Overdraft interest, travel meals and an unidentified outlay stay in review.
+
+## Tax adviser in 2026
+
+The adviser bills 247 hours × €140 = €34,580. Assume a qualifying [home office at the centre of the practice](https://www.gesetze-im-internet.de/estg/__4.html). Six full rent debits of €1,200 and six of €1,400 give a 15% business share of **€2,340** in EÜR field 172. July shelving costs €1,300 and has an assumed 13-year life, giving a first-year deduction of €50. A June address update takes effect on July 1. Reopening June's encrypted backup the next January must recover both dated addresses and just the first six months of activity.
+
+- Quarterly VAT balances are €1,318.60, €1,613.10, €1,305.30 and €1,723.30. Annual VAT is €6,570.20 − €609.90 = **€5,960.30**.
+- EÜR profit is €41,150.20 − €5,002 costs − €609.90 input VAT − €4,237 paid advances = **€31,301.30**. Other home office costs and archive repairs remain in review.
+- Removing the January rent due date blocks confirmation. In a separate variant the €4,998 December invoice is paid on January 11, 2027. The unconfirmed receipt contributes nothing to December, the prior year remains incomplete and the unsupported year has no calculated totals.
+
+## Physician in 2026
+
+Assume nine domestic expert reports solely for liability decisions. The principal purpose of the reports is legal assessment. See [CJEU case C-307/01](https://eur-lex.europa.eu/legal-content/EN/ALL/?uri=CELEX%3A62001CJ0307) for this distinction. Only these fictional reports use the [standard rate](https://www.gesetze-im-internet.de/ustg_1980/__12.html). The calendar uses separate invoice lines for each work session and contains no patient details.
+
+- At 140 hours × €200 the fees are €28,000. Quarterly VAT balances are €1,149.50, €1,401.40, €1,319.80 and €1,172.40. Annual VAT is €5,320 − €276.90 = **€5,043.10**.
+- EÜR profit is €33,320 − €2,485 costs − €276.90 input VAT − €3,870.70 paid advances = **€26,687.40**. Seven vehicle categories stay in review.
+- Separate [exclusion checks](accounting.md#vat-exempt-professional-services) issue and match a €100 exempt invoice and a €338 mixed invoice. Both payments must stay out of the preview in full. Changing the €480 chamber bill to other exempt status withdraws its deduction and blocks both individual and bulk confirmation. Calculation of exempt professional services remains deferred.
+
+**Weitere Jahrestests.** Die Rechtsanwaltskanzlei ordnet Sammelzahlungen mehreren Rechnungen zu. Die Patentanwaltskanzlei rechnet in GBP ab und erhält später Eurogutschriften und Umsatzsteuererstattungen. In der Steuerberatung ändern sich Mietkosten und Anschrift zum Juli. Bei den ärztlichen Gutachten geht es ausschließlich um steuerpflichtige Gutachten zur Klärung von Haftungsfragen. Die gesonderten Tests zu § 4 UStG prüfen, dass steuerfreie und gemischte Rechnungen offen bleiben.
+
 ## Profiles to cover
 
 Each case assumes an eligible professional activity under [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) in Germany using EÜR. A job title alone cannot establish professional or VAT status. Vary filing frequency, volume, clients and working patterns independently of profession.
 
-The seven cases above run now. Additional variants are planned for the interpreter (foreign software and a change of status), journalist (external invoices and direct receipts) and artist (mixed use of an asset). Four professions remain on the roadmap.
-
-| Planned practice | Events to replay | What the case must catch |
-| --- | --- | --- |
-| Lawyer | Instalments, grouped EUR credits, overpayment, cancellation and replacement | Rounding drift, unintended unlinking, missing credit or refund follow-up |
-| Patent attorney | GBP invoice paid in EUR, bank fees, dated tax valuations, delayed or unavailable rate | Wrong rate direction, silent fallback and duplicated fee or receipt |
-| Tax adviser | Dated profile changes, recurring rent, December service paid in January and an older encrypted backup | Year-end allocation, lost source dates, changed prior-year totals |
-| Physician with a specifically exempt service | § 4 invoice, mixed taxable and exempt lines and an expense with other exemption status | Explicit exclusions and unresolved review. Keep [exempt services deferred](accounting.md#vat-exempt-professional-services). |
+All eleven professions have a 2026 baseline. Additional variants are planned for the interpreter (foreign software and a change of status), journalist (external invoices and direct receipts) and artist (mixed use of an asset). The physician's exemption tests cover the existing restrictions only.
 
 For the same practice, run variants with a quiet quarter, a midyear start, opening receivables or assets from the prior year and a payment after year end. Where applicable, compare VAT recognition on invoiced and received amounts (Soll- and Istversteuerung) using individually reviewed dates. Flag scenarios the app cannot represent. Do not infer the VAT recognition method from EÜR or the filing frequency.
 
@@ -226,7 +259,7 @@ Include negative cases alongside successful years. Test incomplete evidence, uns
 
 Some [focused regressions](../tests/annual/regressions-2026.ts) already change individual facts. Two larger suites are planned after the profession simulations. Keep each runnable independently so failures are easy to reproduce.
 
-1. **Edge cases after the supported profession baselines.** Reuse a calendar, change one fact and record separate expected differences. Start with a December invoice paid in January, a cent split across instalments, an overlapping import after restore, a cancellation with a replacement and a missing conversion rate. Check the affected period and source, unchanged neighbours, totals and any review or rejection. Add the short deterministic checks to every push and pull request. Keep deferred features out of the baseline until they have reviewed rules.
+1. **Edge cases after the supported profession baselines.** Reuse a calendar, change one fact and record separate expected differences. Extend the December payment, replacement and missing-rate checks across professions. Add cent rounding across instalments, overlapping imports after restore and carry-forwards across enabled years. Check the affected period and source, unchanged neighbours, totals and any review or rejection. Add the short deterministic checks to every push and pull request. Keep deferred features out of the baseline until they have reviewed rules.
 2. **Stress tests before release.** Generate reproducible fictional books with a recorded seed and several years of activity. Start with 10,000 bank rows, 5,000 expenses and 2,000 invoices. Run separately on a schedule and before release. Measure time and peak memory for import, unlock, save, report generation, export and restore. Compare counts, invoice numbers, receipt contents and independently calculated totals before and after restore. Check that failed saves leave the last revision usable. Establish performance budgets on representative devices and report only aggregate metrics. Years without enabled rules must still withhold calculations.
 
 **Geplant.** Nach den Berufssimulationen folgen gezielte Grenzfälle für jeden Push und Pull Request. Die umfangreichen Lasttests mit reproduzierbaren, fiktiven Daten sollen separat nach Zeitplan und vor der Freigabe laufen. Dabei prüfen wir auch, ob Belege und Ergebnisse nach der Wiederherstellung vollständig erhalten bleiben.

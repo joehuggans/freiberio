@@ -94,7 +94,7 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 
 **Current checks.** The [2026 reference books](../tests/unit/tax-history.test.ts) assert exact fields and amounts, preserve earlier confirmations and prevent unsupported years from inheriting 2026 totals. [Accounting](../tests/unit/accounting.test.ts), [receivables](../tests/unit/receivables.test.ts), [invoice adjustments](../tests/unit/invoice-adjustments.test.ts) and [currency conversion](../tests/unit/sterling.test.ts) cover individual workflows.
 
-**Annual simulations.** Both drivers load [seven fictional practices](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
+**Annual simulations.** Both drivers load [eleven fictional practices](tax-year-testing.md) from paired YAML files. See [adding a practice](tax-year-testing.md#adding-a-practice) for the calendar and expected results format. The [workflow](../.github/workflows/checks.yml) runs both tests on every branch push and pull request. The commands below use fictional records in memory. All annual commands accept `--year` and `--profile`, separately or together. The [coverage check](tax-year-testing.md#reuse-across-years) validates all pairs before selecting a subset. Only 2026 has an enabled tax release.
 
 | Command | Purpose |
 | --- | --- |
@@ -105,10 +105,11 @@ The last command writes PNGs and CSS pixel measurements to the ignored `docs/loc
 | `npm run test:annual:browser` | Run every calendar in both languages headlessly, including PDF generation and invoice approval. |
 | `npm run test:annual:show -- --locale=en` | Watch all practices with slower clicks and a Berlin timeline. Use `--locale=de` for German or omit the locale to watch both languages. |
 | `npm run test:annual:show -- --year=2026 --profile=consulting-engineer --locale=de` | Watch the engineer’s 2026 simulation in German. |
+| `npm run test:annual:show -- --profile=patent-attorney --locale=de` | Follow delayed GBP receipts and compare the estimated VAT refund with the balance after declared advances. |
 | `npm run test:annual:show -- --profile=translator --locale=en` | Compare the translator’s German, Austrian and UK invoices. |
 | `npm run test:annual:show -- --profile=web-developer --locale=en` | Watch the web developer enter fees in GBP against net EUR credits. |
 
-The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
+The additional [review-only purchases](tax-year-testing.md#expense-category-coverage) and deliberate changes to a calendar run in the financial tests. The browser replays the baseline. The financial tests also run with `ddev npm run test:annual`. Run the browser commands on the host. They use Brave at `/usr/bin/brave-browser` by default. Set `ANNUAL_TEST_BROWSER` to another Chromium executable if needed. Visible mode requires a desktop session. The test opens a temporary window and closes it when finished. No local server, database, mailbox or sign-in is needed.
 
 The [browser steps](../tests/annual/annual-browser.ts) operate the real invoice review, conversion fee and tax components. Setup, timers, drafts, bank imports, expense entry, matching and backup operations run through local functions in the browser. The timeline describes these steps while the test runs. Navigation and encrypted storage are isolated substitutes. Use the separate integration and full-app checks for routing, authentication and persistence.
 

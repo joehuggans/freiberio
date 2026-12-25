@@ -92,14 +92,20 @@ async function installSteps(page: Page, locale: Locale, { scenario, expected }: 
     if (month < 12) return;
     await worksheet("Prepare EÜR", income.fields);
     await worksheet("Prepare annual VAT return", annual.fields);
-    await figure("Annual VAT before advances", annual.totals.net);
+    await figure(annual.totals.net < 0 ? "Annual refund before advances" : "Annual VAT before advances",
+      Math.abs(annual.totals.net));
     await figure("Outstanding balance", null);
     await button("Enter total").click();
     const declared = field("Declared or assessed advances (EUR)");
     assert.equal(await declared.inputValue(), "");
     assert.ok(scenario.annualReview);
-    await declared.fill(String(scenario.annualReview.declaredAdvances / 100));
-    await figure("Outstanding balance", annual.balance);
+    const checkAdvances = async (cents: number, balance: number) => {
+      const amount = (cents / 100).toFixed(2);
+      await declared.fill(locale === "de" ? amount.replace(".", ",") : amount);
+      await figure(balance < 0 ? "Estimated refund" : "Outstanding balance", Math.abs(balance));
+    };
+    await checkAdvances(scenario.annualReview.paymentsOnly, annual.usingPaymentsOnly.balance);
+    await checkAdvances(scenario.annualReview.declaredAdvances, annual.balance);
     const first = periods[0].id;
     await period.selectOption(first);
     assert.equal(await year.inputValue(), String(scenario.year));

@@ -26,7 +26,8 @@ export function pairScenarios(files: string[]) {
 
 // Keep a minimum set even if both files for a practice disappear.
 const requiredProfiles = [
-  "architect", "artist", "consulting-engineer", "interpreter", "journalist", "translator", "web-developer",
+  "architect", "artist", "consulting-engineer", "interpreter", "journalist", "lawyer",
+  "patent-attorney", "physician", "tax-adviser", "translator", "web-developer",
 ];
 type Header = Pick<Expected, "profile" | "year" | "revision">;
 

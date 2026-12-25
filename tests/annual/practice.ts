@@ -16,6 +16,7 @@ export type Driver = {
   enterFee?: (row: BankTransaction, invoiceGbp: number, feeGbp: number) => Promise<{ fee: number; rate: string }>;
   issue?: (data: WorkspaceBackup, draft: DraftInvoice, key: CryptoKey,
     encrypted: Awaited<ReturnType<typeof encryptWorkspace>>) => Promise<WorkspaceBackup>;
+  keepBackup?: (reopen: () => Promise<WorkspaceBackup>) => void;
   closeMonth?: (data: WorkspaceBackup, month: number) => void | Promise<void>;
 };
 
@@ -95,7 +96,9 @@ export class Practice {
   async restore() {
     const key = await this.key;
     const sealed = await encryptWorkspace(key, this.data, this.meta);
-    const restored = await unpack(JSON.stringify(bundle(sealed, this.files)), key);
+    const snapshot = JSON.stringify(bundle(sealed, this.files));
+    const restored = await unpack(snapshot, key);
+    this.driver.keepBackup?.(async () => (await unpack(snapshot, key)).backup);
     // Compare privately. A failed assertion must never dump documents or a workspace.
     requireStep(JSON.stringify(restored.backup) === JSON.stringify(this.data), "Workspace changed on restore");
     requireStep(JSON.stringify(restored.objects) === JSON.stringify(this.originals), "Receipt bytes changed on restore");

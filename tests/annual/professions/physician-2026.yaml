@@ -1,0 +1,189 @@
+# Fictional practice, UTC. Purchases and bank entries are always in EUR.
+# Only taxable, non-therapeutic expert reports for civil disputes. No treatment, patient data or exempt services.
+profile: physician
+year: 2026
+title: { en: Physician · expert reports, de: Ärztliche Gutachten }
+start: 2025-12-31 12:00
+business:
+  name: Dr. Kim Muster
+  street: Musterweg 14
+  city: Berlin
+  postalCode: "10115"
+  taxNumber: 123/456/78901
+  bankAccount: Geschäftskonto
+  hourlyRate: 200
+  service: Expert opinion for liability dispute
+  vatStatus: regular
+  vatFrequency: quarterly
+  invoiceVatPercent: 19
+
+clients:
+  - { name: Beispielversicherung, street: Beispielweg 1, project: Liability opinions }
+  - { name: Muster Assekuranz, street: Beispielweg 2, project: Damages assessment }
+
+annualReview: { declaredAdvances: 5043.10, paymentsOnly: 3870.70 }
+
+activities:
+  # January
+  - { at: 2026-01-02 07:00, action: open-practice }
+  - { at: 2026-01-11 07:00, action: purchase, reference: chamber-1, category: chamber, supplier: Ärztekammer, net: 480, vat: 0, vatTreatment: exempt }
+  - { at: 2026-01-12 08:00, action: work, project: Liability opinions, hours: 5 }
+  - { at: 2026-01-13 08:00, action: work, project: Liability opinions, hours: 4 }
+  - { at: 2026-01-14 08:00, action: work, project: Liability opinions, hours: 4 }
+  - { at: 2026-01-15 07:00, action: draft-invoice, client: Beispielversicherung, groupBy: entry }
+  - { at: 2026-01-15 07:15, action: issue-invoice }
+  - { at: 2026-01-20 15:00, action: receive-payment, reference: credit-1, amount: 3094, invoice: INV-2026-0001 }
+  - { at: 2026-01-21 08:00, action: import-statement }
+  - { at: 2026-01-21 08:15, action: confirm-expenses }
+  - { at: 2026-01-21 09:00, action: match-payment, reference: credit-1 }
+  - { at: 2026-01-21 09:15, action: confirm-sale, reference: credit-1, vatDate: 2026-01-20 }
+  - { at: 2026-01-31 12:00, action: close-month }
+
+  # February
+  - { at: 2026-02-11 07:00, action: purchase, reference: permit-2, category: permit, supplier: Genehmigungsstelle, net: 85, vat: 0, vatTreatment: exempt, description: Access permit for evidence archive }
+  - { at: 2026-02-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-02-21 08:15, action: confirm-expenses }
+  - { at: 2026-02-28 12:00, action: close-month }
+
+  # March
+  - { at: 2026-03-11 07:00, action: purchase, reference: otherSupplies-3, category: otherSupplies, supplier: Sicherheitsbedarf, net: 150, vat: 28.50, description: Tamper evident seals and evidence bags }
+  - { at: 2026-03-12 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-03-13 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-03-14 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-03-15 07:00, action: draft-invoice, client: Muster Assekuranz, groupBy: entry }
+  - { at: 2026-03-15 07:15, action: issue-invoice }
+  - { at: 2026-03-20 15:00, action: receive-payment, reference: credit-3, amount: 4284, invoice: INV-2026-0002 }
+  - { at: 2026-03-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-03-21 08:15, action: confirm-expenses }
+  - { at: 2026-03-21 09:00, action: match-payment, reference: credit-3 }
+  - { at: 2026-03-21 09:15, action: confirm-sale, reference: credit-3, vatDate: 2026-03-20 }
+  - { at: 2026-03-31 12:00, action: close-month }
+
+  # April
+  - { at: 2026-04-09 07:10, action: pay-tax, type: vat, period: Q1, reference: vat-q1, amount: 1149.50 }
+  - { at: 2026-04-11 07:00, action: purchase, reference: waste-4, category: waste, supplier: Datenschutzservice, net: 180, vat: 34.20, description: Secure document disposal }
+  - { at: 2026-04-13 08:00, action: work, project: Liability opinions, hours: 5 }
+  - { at: 2026-04-14 08:00, action: work, project: Liability opinions, hours: 5 }
+  - { at: 2026-04-15 07:00, action: draft-invoice, client: Beispielversicherung, groupBy: entry }
+  - { at: 2026-04-15 07:15, action: issue-invoice }
+  - { at: 2026-04-20 15:00, action: receive-payment, reference: credit-4, amount: 2380, invoice: INV-2026-0003 }
+  - { at: 2026-04-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-04-21 08:15, action: confirm-expenses }
+  - { at: 2026-04-21 08:30, action: classify-taxes }
+  - { at: 2026-04-21 09:00, action: match-payment, reference: credit-4 }
+  - { at: 2026-04-21 09:15, action: confirm-sale, reference: credit-4, vatDate: 2026-04-20 }
+  - { at: 2026-04-30 12:00, action: close-month }
+
+  # May
+  - { at: 2026-05-11 07:00, action: purchase, reference: rental-5, category: rental, supplier: Geräteverleih, net: 400, vat: 76 }
+  - { at: 2026-05-12 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-05-13 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-05-14 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-05-15 07:00, action: draft-invoice, client: Muster Assekuranz, groupBy: entry }
+  - { at: 2026-05-15 07:15, action: issue-invoice }
+  - { at: 2026-05-20 15:00, action: receive-payment, reference: credit-5, amount: 4284, invoice: INV-2026-0004 }
+  - { at: 2026-05-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-05-21 08:15, action: confirm-expenses }
+  - { at: 2026-05-21 09:00, action: match-payment, reference: credit-5 }
+  - { at: 2026-05-21 09:15, action: confirm-sale, reference: credit-5, vatDate: 2026-05-20 }
+  - { at: 2026-05-31 12:00, action: close-month }
+
+  # June
+  - { at: 2026-06-11 07:00, action: purchase, reference: rail-6, category: rail, supplier: Bahnfahrt, net: 120, vat: 8.40, vatTreatment: reduced }
+  - { at: 2026-06-13 08:00, action: work, project: Liability opinions, hours: 6 }
+  - { at: 2026-06-14 08:00, action: work, project: Liability opinions, hours: 6 }
+  - { at: 2026-06-15 07:00, action: draft-invoice, client: Beispielversicherung, groupBy: entry }
+  - { at: 2026-06-15 07:15, action: issue-invoice }
+  - { at: 2026-06-20 15:00, action: receive-payment, reference: credit-6, amount: 2856, invoice: INV-2026-0005 }
+  - { at: 2026-06-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-06-21 08:15, action: confirm-expenses }
+  - { at: 2026-06-21 09:00, action: match-payment, reference: credit-6 }
+  - { at: 2026-06-21 09:15, action: confirm-sale, reference: credit-6, vatDate: 2026-06-20 }
+  - { at: 2026-06-30 11:00, action: restore-backup }
+  - { at: 2026-06-30 12:00, action: close-month }
+
+  # July
+  - { at: 2026-07-09 07:10, action: pay-tax, type: vat, period: Q2, reference: vat-q2, amount: 1401.40 }
+  - { at: 2026-07-11 07:00, action: purchase, reference: course-7, category: course, supplier: Gutachtenkurs, net: 320, vat: 60.80 }
+  - { at: 2026-07-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-07-21 08:15, action: confirm-expenses }
+  - { at: 2026-07-21 08:30, action: classify-taxes }
+  - { at: 2026-07-31 12:00, action: close-month }
+
+  # August
+  - { at: 2026-08-11 07:00, action: purchase, reference: lodging-8, category: lodging, supplier: Tagungshotel, net: 200, vat: 14, vatTreatment: reduced }
+  - { at: 2026-08-11 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-08-12 08:00, action: work, project: Damages assessment, hours: 6 }
+  - { at: 2026-08-13 08:00, action: work, project: Damages assessment, hours: 5 }
+  - { at: 2026-08-14 08:00, action: work, project: Damages assessment, hours: 5 }
+  - { at: 2026-08-15 07:00, action: draft-invoice, client: Muster Assekuranz, groupBy: entry }
+  - { at: 2026-08-15 07:15, action: issue-invoice }
+  - { at: 2026-08-20 15:00, action: receive-payment, reference: credit-8, amount: 5236, invoice: INV-2026-0006 }
+  - { at: 2026-08-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-08-21 08:15, action: confirm-expenses }
+  - { at: 2026-08-21 09:00, action: match-payment, reference: credit-8 }
+  - { at: 2026-08-21 09:15, action: confirm-sale, reference: credit-8, vatDate: 2026-08-20 }
+  - { at: 2026-08-31 12:00, action: close-month }
+
+  # September
+  - { at: 2026-09-11 07:00, action: purchase, reference: admin-9, category: admin, supplier: Diktatservice, net: 260, vat: 49.40 }
+  - { at: 2026-09-12 08:00, action: work, project: Liability opinions, hours: 6 }
+  - { at: 2026-09-13 08:00, action: work, project: Liability opinions, hours: 5 }
+  - { at: 2026-09-14 08:00, action: work, project: Liability opinions, hours: 5 }
+  - { at: 2026-09-15 07:00, action: draft-invoice, client: Beispielversicherung, groupBy: entry }
+  - { at: 2026-09-15 07:15, action: issue-invoice }
+  - { at: 2026-09-20 15:00, action: receive-payment, reference: credit-9, amount: 3808, invoice: INV-2026-0007 }
+  - { at: 2026-09-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-09-21 08:15, action: confirm-expenses }
+  - { at: 2026-09-21 09:00, action: match-payment, reference: credit-9 }
+  - { at: 2026-09-21 09:15, action: confirm-sale, reference: credit-9, vatDate: 2026-09-20 }
+  - { at: 2026-09-30 12:00, action: close-month }
+
+  # October
+  - { at: 2026-10-09 07:10, action: pay-tax, type: vat, period: Q3, reference: vat-q3, amount: 1319.80 }
+  - { at: 2026-10-11 07:00, action: purchase, reference: insurance-10, category: insurance, supplier: Büroversicherung, net: 150, vat: 0, vatTreatment: exempt }
+  - { at: 2026-10-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-10-21 08:15, action: confirm-expenses }
+  - { at: 2026-10-21 08:30, action: classify-taxes }
+  - { at: 2026-10-31 12:00, action: close-month }
+
+  # November
+  - { at: 2026-11-11 07:00, action: purchase, reference: reading-11, category: reading, supplier: Medizinverlag, net: 80, vat: 5.60, vatTreatment: reduced }
+  - { at: 2026-11-11 08:00, action: work, project: Damages assessment, hours: 5 }
+  - { at: 2026-11-12 08:00, action: work, project: Damages assessment, hours: 5 }
+  - { at: 2026-11-13 08:00, action: work, project: Damages assessment, hours: 5 }
+  - { at: 2026-11-14 08:00, action: work, project: Damages assessment, hours: 4 }
+  - { at: 2026-11-15 07:00, action: draft-invoice, client: Muster Assekuranz, groupBy: entry }
+  - { at: 2026-11-15 07:15, action: issue-invoice }
+  - { at: 2026-11-20 15:00, action: receive-payment, reference: credit-11, amount: 4522, invoice: INV-2026-0008 }
+  - { at: 2026-11-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-11-21 08:15, action: confirm-expenses }
+  - { at: 2026-11-21 09:00, action: match-payment, reference: credit-11 }
+  - { at: 2026-11-21 09:15, action: confirm-sale, reference: credit-11, vatDate: 2026-11-20 }
+  - { at: 2026-11-30 12:00, action: close-month }
+
+  # December
+  - { at: 2026-12-11 07:00, action: purchase, reference: post-12, category: post, supplier: Briefdienst, net: 60, vat: 0, vatTreatment: exempt }
+  - { at: 2026-12-13 08:00, action: work, project: Liability opinions, hours: 6 }
+  - { at: 2026-12-14 08:00, action: work, project: Liability opinions, hours: 6 }
+  - { at: 2026-12-15 07:00, action: draft-invoice, client: Beispielversicherung, groupBy: entry }
+  - { at: 2026-12-15 07:15, action: issue-invoice }
+  - { at: 2026-12-20 15:00, action: receive-payment, reference: credit-12, amount: 2856, invoice: INV-2026-0009 }
+  - { at: 2026-12-21 08:00, action: import-statement, includePreviousPayment: true }
+  - { at: 2026-12-21 08:15, action: confirm-expenses }
+  - { at: 2026-12-21 09:00, action: match-payment, reference: credit-12 }
+  - { at: 2026-12-21 09:15, action: confirm-sale, reference: credit-12, vatDate: 2026-12-20 }
+  - { at: 2026-12-31 11:00, action: restore-backup }
+  - { at: 2026-12-31 12:00, action: close-month }
+
+  - { at: 2027-01-12 12:00, action: review-year }
+
+# Separate financial replay. Save these additional bills for review with receipts.
+reviewPurchases:
+  - { at: 2026-01-12 07:30, action: purchase, reference: lease-1, category: lease, supplier: Fahrzeugleasing, net: 370, vat: 70.30, description: Car lease instalment }
+  - { at: 2026-03-12 07:30, action: purchase, reference: fuel-3, category: fuel, supplier: Ladesäule, net: 50, vat: 9.50, description: Charging for site visits }
+  - { at: 2026-05-12 07:30, action: purchase, reference: carRepair-5, category: carRepair, supplier: Werkstatt, net: 240, vat: 45.60, description: Vehicle repairs }
+  - { at: 2026-06-12 07:30, action: purchase, reference: carInsurance-6, category: carInsurance, supplier: Fahrzeugversicherung, net: 480, vat: 0, vatTreatment: exempt, description: Vehicle insurance }
+  - { at: 2026-07-12 07:30, action: purchase, reference: carTax-7, category: carTax, supplier: Zollstelle, net: 160, vat: 0, vatTreatment: exempt, description: Vehicle tax }
+  - { at: 2026-08-12 07:30, action: purchase, reference: parking-8, category: parking, supplier: Parkhaus, net: 20, vat: 3.80, description: Parking for expert hearing }
+  - { at: 2026-11-12 07:30, action: purchase, reference: toll-11, category: toll, supplier: Tunnelbetrieb, net: 10, vat: 1.90, description: Domestic tunnel toll }

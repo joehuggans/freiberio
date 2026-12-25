@@ -49,6 +49,24 @@ test("expense coverage rejects unconfirmed postings and excludes historical stoc
   for (const id of selectableCategoryIds) assert.ok(markdown.includes("(`" + id + "`)"), id);
 });
 
+test("a full report separates verified, review-only and overlapping categories in both languages", () => {
+  const example = practice("all", 2096);
+  const [first, ...others] = selectableCategoryIds;
+  recordExpenses(example, { verified: [expense(first)] });
+  recordExpenses(example, { review: [...others, first, first] });
+  const result = counts([example]);
+  assert.equal(result.verified, 1);
+  assert.equal(result.review, selectableCategoryIds.length);
+  assert.equal(result.gaps.length, 0);
+  for (const locale of ["en", "de"] as const) {
+    const { markdown, summary } = expenseReport([example], locale);
+    assert.ok(summary.includes(selectableCategoryIds.length + "/" + selectableCategoryIds.length));
+    assert.ok(summary.includes(locale === "de" ? "Geprüft 1" : "Verified 1"));
+    assert.doesNotMatch(markdown, /No annual test in the selected practices|Kein Jahrestest in den ausgewählten/);
+    assert.ok(markdown.includes("(`" + first + "`) | ✓ R |"));
+  }
+});
+
 test("expense reports isolate years and distinguish verified, review-only and overlapping outcomes in both languages", () => {
   const first = practice("alpha", 2096);
   const second = practice("beta", 2096);
