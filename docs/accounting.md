@@ -2,6 +2,8 @@
 
 **Development preview exclusively for Freiberufler in Germany using EÜR.** The figures cover selected confirmed records. They cannot establish a complete tax return or submit one. Check the facts, evidence, dates and tax treatment with a qualified tax professional before relying on them.
 
+The [business rules index](business-rules.md) pairs each calculation with examples, implementation files and regression tests. Follow the [worksheet walkthrough](CODEBASE_READING_GUIDE.md#5-trace-a-2026-eür-worksheet) to trace an amount to a form field.
+
 ## Scope of the preview
 
 The workspace covers a professional activity within [§ 18(1) no. 1 EStG](https://www.gesetze-im-internet.de/estg/__18.html) using [EÜR](https://www.gesetze-im-internet.de/estg/__4.html). The registration confirmation describes intended use. It does not determine the activity’s tax classification or select a VAT status. The [small-business VAT scheme](https://www.gesetze-im-internet.de/ustg_1980/__19.html) is a separate choice.
@@ -53,6 +55,8 @@ The filing frequency effective on each VAT date controls how the editor groups d
 For ordinary input VAT the suggestion uses the later of supply and invoice receipt. Reverse charge uses the same timing rules as the tax preview. Lines requiring different months have no single suggestion. Matched sales start from the service date and other income from the transaction date. Review the suggestion against the supporting documents and accounting method. The question mark beside the field explains the basis. A suggested period does not confirm a record or file a return.
 
 The ledger and backups still store ISO dates. An existing date takes priority on opening. A selection reuses a matching original or source day where available, otherwise the first day of the selected period represents the choice. This marker is not a new supply, receipt or payment date. Month-specific checks and currency valuations still apply within quarters and years. No submission status is inferred and late entries never roll forward automatically.
+
+For regular taxable EUR sales the calculator accepts a manually chosen VAT date within the supported year even when it precedes both service and payment. The GBP path restricts the month. See the [period review example](codebase-review.md#financial-decisions) before relying on a manual choice.
 
 ## Recording an expense
 
@@ -185,7 +189,9 @@ Only the receiving account is needed to match a single converted payment. Use **
 
 For a linked conversion fee paid from 22 December to 10 January, check **This fee was charged only for this conversion** if the provider charged it per exchange. The expense uses the conversion payment year. This decision is independent of the client's payment schedule. Leave the box unchecked for a recurring charge such as a monthly account fee or if the basis is unclear. Check the due date and the year it relates to under [§ 11 EStG](https://www.gesetze-im-internet.de/estg/__11.html) and the [BFH decision on recurring payments](https://www.bundesfinanzhof.de/de/entscheidung/entscheidungen-online/detail/STRE202210085/). Statement evidence and tax confirmation are still separate checks.
 
-These assignments are a scoped preview under [§ 4(3) and (4) EStG](https://www.gesetze-im-internet.de/estg/__4.html) and the form instructions below. They are product interpretations for review, without a provider-specific ruling. Leave unclear cases for separate calculation. In particular, do so for pooled balances, private holdings, multiple or partial conversions, different fee valuations, spreads without a separately stated fee, advances, cross-year settlements, mixed VAT treatments on a GBP invoice, small-business GBP sales, special exemptions or an alternative reporting month. Other foreign purchases and other foreign receipt currencies stay available for recording and reconciliation only. A later source-account import requires a deliberate transfer link. Equal amounts alone cannot identify the same transaction.
+These assignments are a scoped preview under [§ 4(3) and (4) EStG](https://www.gesetze-im-internet.de/estg/__4.html) and the form instructions below. They are product interpretations for review, without a provider-specific ruling. Leave unclear cases for separate calculation. In particular, do so for pooled balances, private holdings, multiple or partial conversions, different fee valuations, spreads without a separately stated fee, advances, cross-year settlements, mixed VAT treatments on a GBP invoice, small-business GBP sales, special exemptions or an alternative reporting month. A later source-account import requires a deliberate transfer link. Equal amounts alone cannot identify the same transaction.
+
+The [invoice calculator](../src/lib/accounting-2026.ts) selects this path by payment currency. Foreign invoice payments outside GBP settled into EUR and other foreign purchases outside qualifying GBP fees stay in review. An EUR invoice credited to a foreign bank balance can still pass the ordinary EUR checks. The [foreign credit example](codebase-review.md#financial-decisions) shows the limit of that calculation.
 
 ## Form definitions and assumptions
 

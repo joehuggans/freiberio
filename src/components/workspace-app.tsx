@@ -83,6 +83,9 @@ import { WorkspaceBackups, BackupReminder } from "./workspace-backups";
 import { effectiveRate } from "@/lib/billing";
 import { projectColorCss } from "@/lib/project-colors";
 type Tab = WorkspaceSection;
+// An open dialog retains the item it started with across list refreshes.
+// In particular, ClientForm can submit older fields after the vault has
+// advanced. See docs/codebase-review.md#confirmed-lost-edit-in-two-tabs.
 type Modal =
   | { kind: "client"; item?: Client }
   | { kind: "project"; item?: Project }
@@ -205,6 +208,9 @@ export function WorkspaceApp({
       for (const [k, v] of Object.entries(filters)) {
         if (v) {
           if (k === "from" || k === "to") {
+            // The picker includes the last local day. Advance to the next
+            // local midnight for workspaceRead's exclusive upper bound.
+            // A fixed 24 hours would shift it at a daylight saving change.
             const d = new Date(v + "T00:00:00");
             if (k === "to") d.setDate(d.getDate() + 1);
             if (Number.isFinite(d.getTime())) p.set(k, d.toISOString());
@@ -220,6 +226,8 @@ export function WorkspaceApp({
     return p.toString();
   }, [filters, page, tab, financePage]);
   const refresh = useCallback(async () => {
+    // A focus or storage event can supersede an earlier filter request.
+    // Only the latest response may replace this view or dismiss its loader.
     const requestId = ++latestFetch.current;
     try {
       const response = await workspaceRequest("/api/workspace?" + query, {

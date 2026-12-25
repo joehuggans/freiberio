@@ -46,6 +46,8 @@ The [release plan](docs/development-backlog.md#release-plan) lists the work and 
 
 ## How to contribute
 
+Start with the [codebase reading guide](docs/CODEBASE_READING_GUIDE.md) for ten reading sessions and six worked examples. The [architecture diagrams](docs/architecture.md), [business rules and tests](docs/business-rules.md) and [review priorities](docs/codebase-review.md) are references for individual changes.
+
 - **Found a problem?** [Open an issue](https://github.com/joehuggans/freiberio/issues) with the steps, expected result and actual result. For a display problem, include your language, browser and screen size.
 - **Know English or German?** Review a message in the [translation catalogue](src/lib/messages/de.json). Tell us which screen was confusing and suggest clearer wording. The [translation guide](docs/translations.md) explains how to change it.
 - **Like working with numbers?** Check a [fictional year](docs/tax-year-testing.md#profiles-to-cover) or add a focused [accounting](tests/unit/accounting.test.ts) or [bank import](tests/unit/bank.test.ts) example. Include the assumptions and independent arithmetic.
@@ -53,7 +55,7 @@ The [release plan](docs/development-backlog.md#release-plan) lists the work and 
 
 Use invented examples in issues, screenshots, fixtures and pull requests. Keep real records, credentials, recovery keys and backups private. Please report security vulnerabilities privately.
 
-For a pull request, keep the change focused, explain who it helps and list the checks you ran. Include both languages for user-facing changes, including accessible labels, validation messages and exports. The [development guide](docs/development.md) maps features to source files and explains the browser encryption boundary.
+For a pull request, keep the change focused, explain who it helps and list the checks you ran. Include both languages for user-facing changes, including accessible labels, validation messages and exports. The [development guide](docs/development.md) covers setup, routes and release work.
 
 ## Run the unit tests
 

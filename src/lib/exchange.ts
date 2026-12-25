@@ -14,6 +14,8 @@ export const valuationSchema = z.strictObject({
   direction: z.enum(["eurPerUnit", "unitsPerEur"]),
 });
 export type Valuation = z.infer<typeof valuationSchema>;
+// Work on magnitudes. Adding half the divisor gives half-up rounding for
+// nonnegative values and BigInt keeps the intermediate product exact.
 export function ratio(amount: number, n: number | bigint, d: number | bigint) {
   const a = BigInt(amount) * BigInt(n),
     b = BigInt(d);
@@ -34,6 +36,8 @@ export function convert(
   const [whole, fraction = ""] = rate.split(".");
   const a = BigInt(whole + fraction),
     b = 10n ** BigInt(fraction.length);
+  // The quote is per major unit, while both amounts use minor units.
+  // Apply both currency scales before rounding once in the target currency.
   return ratio(
     amount,
     (inverse ? b : a) * 10n ** BigInt(currencyDigits(to)),
@@ -86,6 +90,9 @@ export function settlement(
   )
     throw new Error("Check the amount and rate.");
   const before = convert(gross, source, target, rate);
+  // A source fee reduces the principal before rounding. Derive its value
+  // in the bank currency by subtraction so the three amounts reconcile
+  // even when a separate conversion of the fee would differ by a cent.
   const net =
     feeCurrency === source
       ? convert(gross - fee, source, target, rate)

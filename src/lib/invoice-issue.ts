@@ -131,6 +131,9 @@ const eu =
   "AT BE BG HR CY CZ DK EE FI FR GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(
     " ",
   );
+// Also called when opening older workspaces. Recompute amounts from the
+// frozen lines and parties, independent of today's rates and profile.
+// Tightening these checks can make an already issued document unreadable.
 export function checkDocument(i: DocumentLines, doc: Issued) {
   const { seller: s, buyer: b, date, from, to, due } = doc;
   if (from.startsWith("0000") || from > to || to > date || due < date)
@@ -238,6 +241,8 @@ export function prepareDocument(
   if (!s) throw new Error("Complete your business profile before issuing.");
   if (!draft && !reviewSchema.safeParse(review).success)
     throw new Error("Enter the service period and due date.");
+  // The seller on the document comes from the issue date. A scheduled
+  // move may already occupy the profile's flat address fields.
   s = profileOn(s, review.date || berlinDay());
   const t = translator(review.language);
   const numbering = s.numbering ?? defaultNumbering;
@@ -273,6 +278,8 @@ export function prepareDocument(
       logo: s.logo,
     },
     buyer: address(b, b.billingName || b.name),
+    // Freeze generated wording with the document so a later catalogue
+    // update or language switch cannot rewrite the issued PDF labels.
     labels: Object.fromEntries(
       Object.entries(labels).map(([k, v]) => [k, t(v)]),
     ) as Issued["labels"],

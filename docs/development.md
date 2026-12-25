@@ -38,22 +38,9 @@ See the [testing guide](testing.md) for unit, build, database and browser checks
 
 ## Code map
 
-| Area | Primary files |
-| --- | --- |
-| Auth and workspace isolation | `src/lib/auth.ts`, `src/lib/workspace.ts`, `src/lib/db.ts` |
-| Schema and local migrations | `prisma/schema.prisma` (tracked), `prisma/migrations/` (SQL ignored) |
-| Tracker, reports, clients and projects | `src/components/workspace-app.tsx`, `src/lib/vault/workspace.ts` |
-| Signed-in homepage and estimates | `src/components/home-dashboard.tsx`, `src/lib/vault/data.ts`, `src/lib/dashboard.ts`, `src/lib/tax-reminders.ts` |
-| Timer/manual input | `src/components/time-entry-bar.tsx`, `src/lib/manual-time.ts`, `src/lib/validation.ts` |
-| Business and client billing | `src/components/business-profile.tsx`, `src/components/billing-fields.tsx`, `src/lib/billing.ts`, `src/lib/billing-validation.ts` |
-| Invoice workflow | `src/components/invoices.tsx`, `src/lib/vault/invoices.ts`, `src/lib/invoice-issue.ts`, `src/lib/invoice-adjustment.ts`, `src/lib/invoice-pdf.ts` |
-| Bank and expenses | `src/lib/vault/bank.ts`, `src/lib/ledger.ts`, `src/lib/ledger-validation.ts` |
-| Year selection and tax preview | `src/lib/tax-rules.ts`, `src/lib/accounting.ts`, `src/lib/tax-overview.ts`, `src/components/taxes.tsx` |
-| Encrypted saves and files | `src/lib/vault/client.ts`, `src/lib/vault/receipts.ts`, `src/app/api/vault/` |
-| VAT choices and validation | `src/components/invoice-vat-fields.tsx`, `src/lib/vat.ts` |
-| Shared selectors and dialogs | `src/components/select-field.tsx`, `src/components/dialog.tsx` |
-| Account sign-in | `src/components/sign-in.tsx`, `src/app/signin/page.tsx` |
-| Brand and device icons | `src/components/brand.tsx`, `scripts/generate-icons.mjs`, `public/icons/`, app icon/manifest files |
+Use the [reading guide](CODEBASE_READING_GUIDE.md) for a first pass. The [architecture and module index](architecture.md#module-index) links screens to business logic and tests. Check [business rules](business-rules.md) for calculations and [review priorities](codebase-review.md) for unresolved cases.
+
+For shared controls, start with [selectors](../src/components/select-field.tsx), [dialogs](../src/components/dialog.tsx), [billing fields](../src/components/billing-fields.tsx), [billing validation](../src/lib/billing-validation.ts) and [VAT choices](../src/components/invoice-vat-fields.tsx). See [icons and sign-in](#icons-and-sign-in-page) for branding.
 
 ## Account authentication
 
@@ -63,7 +50,7 @@ Keep account access separate from mandatory [workspace initialization](encryptio
 
 ## Routing
 
-Workspace pages use real Next.js routes under the `(workspace)` route group:
+[The root page](../src/app/page.tsx) handles `/`. The other workspace pages use the `(workspace)` route group.
 
 | URL                 | View                                        |
 | ------------------- | ------------------------------------------- |
@@ -105,7 +92,7 @@ See [issuing and PDF export](invoicing-roadmap.md#issuing-and-pdf-export). The b
 - Project colours use 12 distinct named presets plus custom hex colours. `src/lib/project-colors.ts` supplies light/dark shades for labels, icons, stripes and report bars. Custom values are stored exactly (normalised to lowercase); only their displayed shades adjust for readability. Creation allocates an unused preset within the workspace (including archived projects), then the least-used preset after exhaustion. Browser operations are serialized locally; encrypted whole-workspace revision checks arbitrate competing devices. Editing offers the presets and a custom colour picker with a theme-aware preview; Browser validation accepts only six-digit hex colours. Omitting colour on edit preserves it.
 - Hourly-rate precedence is project → client → business default, using only matching currencies. Blank means inherit; zero is an explicit zero rate. Currency changes never convert a saved rate silently.
 - Completed **Billable** time can be added to one draft, individually or grouped by project/rate. Running timers appear in the tracker bar and enter the time-entry list only after Stop. Tracker/manual mode remembers the last selection. The timer start label opens a date/time editor before starting or while running. New timers default to the time Start is pressed unless explicitly backdated. Applying a running start change saves only its timestamp; future or invalid local times are rejected. The editor uses device-local time and preserves seconds when an existing start is left unchanged.
-- Manual and edited time entries may end in the future after an inline warning. Saving counts the entire duration immediately in totals and makes Billable time available for drafts. Starts must be at or before the current time, and the 31-day limit still applies.
+- Manual and edited time entries may end in the future after an inline warning. Reports counts the full duration immediately and the draft picker includes eligible Billable time. Home and invoice issuing require the end to have passed. Starts must be at or before the current time. Manual and edited intervals are limited to 31 days. Stopping a running timer uses elapsed time without that limit.
 - There is no separate draft title and no required invoice From/To range. The optional Billable time period filter is only a selection filter; changing it does not dirty the draft. Existing historical period values remain stored.
 - Drafts snapshot descriptions, source durations, quantities, unit rates and VAT. Each draft has one currency. Preserve exact seconds until the billable quantity is edited. Calculate money in integer minor units with half-up line rounding; calculate VAT from the rounded net line amount.
 - Linked time remains Billable but is reserved by the encrypted snapshot’s `invoiceLineId`. It cannot be edited, deleted or reassigned while linked. Removing a line/deleting a draft releases it. Browser graph validation, draft versions and ciphertext revision checks protect against duplicate linking and stale edits.

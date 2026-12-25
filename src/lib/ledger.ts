@@ -292,6 +292,8 @@ export function invoiceBalances(ledger: Ledger | undefined) {
   );
   const totals = new Map<string, number>(),
     offsets = new Map<string, number>();
+  // invoicePreview needs the amount already paid immediately before each
+  // instalment to reproduce its share of the frozen line totals and VAT.
   for (const a of ledger?.allocations ?? []) {
     if (a.kind !== "invoice") continue;
     const before = totals.get(a.target) ?? 0;
@@ -303,6 +305,8 @@ export function invoiceBalances(ledger: Ledger | undefined) {
     balance: (id: string, total: number) => {
       const received = totals.get(id) ?? 0;
       const cancelled = reversals.has(id);
+      // Cancellation ends the receivable. Cash already received is still
+      // a credit until separately resolved. No refund is implied here.
       const outstanding = cancelled ? 0 : total - received;
       return {
         received,
@@ -344,7 +348,9 @@ export type Draft = {
   assets: Asset[];
   payments: ExpensePayment[];
 };
-// Keep the editor’s status and the save-time confirmation check in sync.
+// Compare the facts that determine amounts and timing in both the editor
+// and writer. Evidence and bank links can change independently, so callers
+// still have to check eligibility before preserving a confirmed review.
 export function taxFacts(d: Draft) {
   const { notes, documents, external, feeStatementKept, confirmed, rule, ...facts } = d.expense;
   return JSON.stringify({
@@ -453,6 +459,8 @@ export function evidence(e: Expense, statement?: BankTransaction) {
 }
 export function progress(payments: ExpensePayment[], total: number) {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
+  // "open" is the paid amount still awaiting a statement match, in bill
+  // currency. "remaining" below is the amount still owed to the supplier.
   const open = payments.reduce(
     (sum, p) =>
       p.method === "bank"
@@ -470,6 +478,8 @@ export function progress(payments: ExpensePayment[], total: number) {
         : "Fully matched";
   return { paid, open, remaining: total - paid, status, matching } as const;
 }
+// Return the positive amount already consumed on each statement row.
+// A foreign payment's amount is in the wrong currency for this limit.
 export function bankBalances(b: Ledger) {
   const used = new Map<string, number>();
   for (const m of b.matches)

@@ -206,6 +206,8 @@ export function previewImport(
   const references = new Map<string, StatementRow | BankTransaction>();
   for (const row of existing)
     if (row.externalId) references.set(bankReference(row), row);
+  // Reserve exact IDs across the entire file first. Otherwise a similar
+  // row near the top could consume the saved match for a later exact ID.
   const reserved = new Set<string>();
   const incoming: number[] = [];
   rows.forEach((row, index) => {
@@ -228,6 +230,8 @@ export function previewImport(
   const pairs = pairRows(existing, incoming, rows, reserved);
   const freshIndices: number[] = [];
   const possibleDuplicates: PossibleDuplicate[] = [];
+  // At this point only an identical pair with no IDs is safe to skip
+  // silently. A missing ID on one side leaves the decision to the user.
   for (const index of incoming) {
     const saved = pairs.get(index);
     const row = rows[index];

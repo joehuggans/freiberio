@@ -234,6 +234,8 @@ function recordFee(
   fee.items[0].category = "conversion";
   fee.items[0].vat = "exempt";
   b.expenses.push(fee);
+  // The net credit already reflects this charge. A bank match here would
+  // consume the fee a second time if the source statement arrives later.
   addPayment(b, fee.id, "expense", {
     id: uuid(), method: "conversion", date, amount: fee.total, currency: fee.currency, links: [],
   });
@@ -246,6 +248,8 @@ function addPayment(
   { links, ...payment }: ExpensePayment,
   allocationId: string = uuid(),
 ) {
+  // The allocation answers which bill or invoice was paid. The links
+  // answer which bank rows prove it. A recorded payment may have none.
   b.payments.push(payment);
   b.allocations.push({
     id: allocationId,
@@ -311,6 +315,11 @@ const inverses = new WeakMap<
     prior: Omit<Ledger, "revision" | "history" | "documents">;
   }
 >();
+/**
+ * Build a validated candidate snapshot and the UI result for one command.
+ * The caller still has to commit the encrypted save. Keep the returned
+ * ledger instance intact because a single-use Undo is tied to its identity.
+ */
 export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   const req = schema.parse(input);
   const before = snapshot.ledger ?? emptyLedger();
@@ -370,6 +379,9 @@ export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   result.undo = { action: "undo", token, revision: b.revision };
   return { backup, result };
 }
+// Mutate only bankWrite's private copy. One command can change several
+// records under one ledger revision. parseWorkspaceBackup checks the
+// complete graph afterwards, so no branch has to roll back partial edits.
 function applyChange(
   data: WorkspaceBackup,
   req: Exclude<z.infer<typeof schema>, { action: "undo" }>,
@@ -383,6 +395,8 @@ function applyChange(
   if (data.version < 6) data.version = 6;
   const accounts = (data.bankAccounts ??= []);
   b.revision++;
+  // Release just the personal share the editor opened. Otherwise the new
+  // allocation and the old share would both consume the same bank amount.
   if (
     (req.action === "expense" ||
       req.action === "receipt" ||
@@ -454,6 +468,8 @@ function applyChange(
       invalid("This transaction changed. Reopen it and try again.", 409);
     const preview = previewUndo(batch, rows, b);
     if (preview.blocked) invalid("Remove links and classifications first.");
+    // Overlapping statements may contain the same transactions. Only the
+    // batch that inserted a row owns its ID, even after subsequent imports.
     const ids = new Set(batch.rowIds);
     data.transactions = rows.filter((row) => !ids.has(row.id));
     batch.undoneAt = new Date().toISOString();
@@ -496,6 +512,8 @@ function applyChange(
         row.accountId = names.get(key)!;
       }
     }
+    // Recheck after resolving account IDs. Comparing just the count would
+    // miss a different occurrence of a repeated purchase being selected.
     const freshIndices = resolvedImport(
       previewImport(rows, req.rows),
       req.decisions,
@@ -585,6 +603,8 @@ function applyChange(
       (c) => c.bankId !== req.bankId,
     );
     if (req.entry) b.classifications.push(req.entry);
+    // A transfer can be the only evidence for a fee on another record.
+    // Reassess it against the new links before retaining its confirmation.
     if (old?.conversionId && old.conversionId !== req.entry?.conversionId) {
       const feeId = b.conversions.find((c) => c.id === old.conversionId)?.feeExpense;
       const fee = b.expenses.find((e) => e.id === feeId);
@@ -632,6 +652,8 @@ function applyChange(
       invalid("This transaction changed. Reopen it and try again.", 409);
     const draft = draftOf(b, expense);
     const payment = draft.payments.find((p) => p.id === link.paymentId)!;
+    // Undo depends on what the match originally created. A pre-existing
+    // payment can remain paid even when its bank evidence was incorrect.
     const plan = expenseMatchUndo(draft, payment, link);
     if (req.payment === "deleteExpense" && !plan.deleteExpense)
       invalid("This transaction changed. Reopen it and try again.", 409);
@@ -707,6 +729,8 @@ function applyChange(
           "Unlink the other bank transactions before removing this payment.",
         );
       archive(b, e.id, "edited", old);
+      // The form sends a complete replacement. Keep the old index for
+      // allocation IDs and remove obsolete links and assets before rebuilding.
       detach(b, new Set(old.payments.map((p) => p.id)));
       const items = new Set(old.expense.items.map((i) => i.id));
       b.assets = b.assets.filter((a) => !items.has(a.itemId));
@@ -734,6 +758,8 @@ function applyChange(
       }
       addPayment(b, e.id, "expense", p, index.targets.get(p.id)?.id);
     }
+    // A match may change the available evidence without changing taxFacts.
+    // Carry a review forward only if the new draft still qualifies.
     e.confirmed = false;
     e.rule = null;
     if (req.confirm === "confirm") confirm(req, feeValue, statement);
@@ -741,7 +767,6 @@ function applyChange(
       old && currentConfirmation(old) && taxFacts(old) === taxFacts(req) &&
       !expensePreview(req, feeValue, statement).reasons.length
     ) {
-      // Editing a note or an evidence link is not a new tax decision.
       e.confirmed = true;
       e.rule = old.expense.rule;
     }
@@ -805,6 +830,8 @@ function applyChange(
         bankAmount: amount,
         rate: "1",
       };
+      // Matching a saved payment adds evidence. Creating a payment changes
+      // the cash date or paid amount used by the expense preview.
       if (share.paymentId) b.matches.push(link);
       else {
         addPayment(b, e.id, "expense", {
@@ -837,6 +864,8 @@ function applyChange(
         amount > remaining
       )
         invalid("Check payment amounts, document links and classifications.");
+      // balance() describes the ledger before this loop. Disallow a second
+      // part for the same invoice from spending that opening balance again.
       invoices.delete(invoiceId);
       remaining -= amount;
       const paymentId = uuid();
@@ -857,6 +886,8 @@ function applyChange(
           },
         ],
       });
+      // Even a plain EUR share needs a conversion record. It holds the
+      // independent tax confirmation and, when applicable, the VAT date.
       b.conversions.push({
         id: uuid(),
         paymentId,
@@ -887,6 +918,8 @@ function applyChange(
         invalid("This invoice number is already recorded. Check the original payment or match the existing invoice.");
       b.documents.push(...req.documents);
     } else if (req.documents.length) invalid("Invalid request.");
+    // An external sale is reconstructed from this conversion by finance().
+    // Its identity must survive reload without using the local issue counter.
     const invoice = external
       ? externalSale(conversionId, external)
       : f.invoices.find((i) => !i.external && i.id === req.invoiceId);
@@ -898,6 +931,8 @@ function applyChange(
         invoice.total
     )
       invalid("Choose an outstanding issued invoice.");
+    // An unknown fee uses a provisional net rate. Use zero only for this
+    // equality check and preserve null below so tax confirmation stays blocked.
     const result = settlement(
       invoice.total,
       invoice.currency,
@@ -994,6 +1029,8 @@ function applyChange(
     c.valuations = req.valuations;
   }
   if (req.action === "reverse") {
+    // One bank credit may cover several invoices. Reverse exactly one
+    // payment and its dependent fee and transfers, keeping the bank rows.
     const links = b.matches.filter(
       (m) =>
         m.bankId === req.bankId &&

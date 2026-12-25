@@ -36,6 +36,8 @@ export function prepareAdjustment(
   const doc = invoice.issued!;
   const t = translator(doc.language);
   const date = berlinDay();
+  // Corrections form a chain against the unchanged original. Each street
+  // change supersedes the last one. A cancellation or replacement ends it.
   const previous = history.at(-1)?.address ?? doc.buyer.addressLine1;
   if (
     doc.date > date ||

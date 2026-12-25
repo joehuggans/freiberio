@@ -62,6 +62,8 @@ export function summarizeWork(
     const seconds = group._sum.durationSeconds ?? 0;
     summary.trackedSeconds += seconds;
     summary.entryCount += group._count;
+    // Earnings estimate work performed at today's rates. Billed and
+    // reserved time still count here. Ready-to-invoice has its own filter.
     if (group.status === "NON_BILLABLE") continue;
     summary.billableSeconds += seconds;
     secondsByProject.set(

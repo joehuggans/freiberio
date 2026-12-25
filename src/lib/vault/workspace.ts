@@ -113,6 +113,8 @@ export function workspaceRead(
   const status = s.get("status")
     ? statusSchema.parse(s.get("status"))
     : undefined;
+  // Assign the whole duration to the start instant in [from, to). Filter
+  // once so totals and CSV cover the full selection before pagination.
   const entries = data.entries
     .filter((e) => {
       const project = data.projects.find((p) => p.id === e.projectId)!;
@@ -426,6 +428,9 @@ export function workspaceWrite(data: Snapshot, input: unknown) {
       const itemId = id(),
         entry = data.entries.find((e) => e.id === itemId && !e.endedAt);
       if (!entry) invalid("This timer has already been stopped.");
+      // The persisted start survives a locked tab. Use elapsed wall time
+      // and ensure even an immediate stop reopens as a one-second entry.
+      // The 31-day limit on manual edits does not apply when stopping.
       entry.endedAt = new Date(
         Math.max(Date.now(), Date.parse(entry.startedAt) + 1000),
       ).toISOString();

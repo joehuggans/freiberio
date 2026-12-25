@@ -263,6 +263,8 @@ function historyLeg(
   );
   if (amount === null || amount <= 0) return { error: "Amount" as const };
   let gross = amount;
+  // An "after fees" source column reports only the principal exchanged.
+  // Reconstruct the full balance debit only when the fee is in that unit.
   if (
     !credit &&
     /after fees|nach gebühren/i.test(headers[m.sourceAmount]) &&
@@ -344,6 +346,8 @@ export function mapStatement(
     const leg = mapping.balance
       ? historyLeg(cell, mapping, statement.headers)
       : undefined;
+    // null excludes a history row from this balance. undefined means an
+    // ordinary statement, whose amount already belongs to this account.
     if (leg === null) continue;
     if (leg?.error) return { invalid: index + 2, field: leg.error };
     const code = currencySchema.safeParse(

@@ -35,6 +35,12 @@ export type TaxReview = TaxSource & {
   years: number[];
   reasons: Message[];
 };
+/**
+ * Group confirmed contributions by form and field for one tax year.
+ * The period (e.g. "02" or "Q1") narrows UStVA alone. The pending and
+ * unclassified lists span years so the review screen can also show records
+ * for which no worksheet exists.
+ */
 export function summary(data: Finance, period: string, year: number = reportingRules.year) {
   const worksheet = calculatorFor(year);
   // The cross-year review queue still needs eligibility checks when no
@@ -75,6 +81,8 @@ export function summary(data: Finance, period: string, year: number = reportingR
       // The calculator has already assigned EÜR rent to its recognition
       // year, which may differ from the actual bank date on the contribution.
       if (e.form !== "EÜR" && !inVatPeriod(e.date, e.form === "UStVA" ? period : "", year)) continue;
+      // Field numbers are local to each form. A single bank row can also
+      // contribute several times, for example once per invoice line.
       const k = e.form + e.field;
       const field = fields.get(k) ?? { ...e, amount: 0, contributions: [] };
       field.amount += e.amount;
@@ -121,6 +129,8 @@ export function summary(data: Finance, period: string, year: number = reportingR
   }
   const rows = new Map(data.rows.map((r) => [r.id, r]));
   const used = bankBalances(b);
+  // A split row can appear here for its unallocated remainder and in
+  // pending for a saved share. Counting either list alone loses work.
   const toClassify = data.rows.filter(
     (row) => (used.get(row.id) ?? 0) < Math.abs(row.amountMinor),
   );
@@ -144,6 +154,9 @@ export function summary(data: Finance, period: string, year: number = reportingR
   const invoices = new Map(data.invoices.map((i) => [i.id, i]));
   const conversions = new Map(b.conversions.map((c) => [c.paymentId, c]));
   const payments = new Map(b.payments.map((p) => [p.id, p]));
+  // validateLedger guarantees one conversion and one statement link per
+  // sale payment. Iterate allocations because a single credit can settle
+  // several invoices with different tax treatments.
   for (const a of b.allocations.filter((a) => a.kind === "invoice")) {
     const invoice = invoices.get(a.target)!;
     const conversion = conversions.get(a.paymentId)!;

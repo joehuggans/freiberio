@@ -43,6 +43,9 @@ export function conversionTerms(
   const unit = feeChoice === "known" ? draft.currency ?? invoice.currency : row.currencyCode;
   const fee = feeChoice === "known" && !draft.invalidFee ? draft.fees[unit] ?? 0 : 0;
   const feeKnown = feeChoice === "none" || (feeChoice === "known" && fee > 0);
+  // An unknown fee can reconcile a credit provisionally. The ratio absorbs
+  // any charge, so even a supplied statement rate must stay out of this
+  // calculation until the fee is resolved.
   const method = unknown ? "net" : draft.manual ? "manual" : row.rate ? "statement" : "calculated";
   const rate = unknown
     ? rateFromAmounts(invoice.total, invoice.currency, row.amountMinor, row.currencyCode, 0, unit)

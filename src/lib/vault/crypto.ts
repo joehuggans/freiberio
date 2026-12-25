@@ -47,6 +47,9 @@ export async function importRecoveryKey(secret: string) {
     bytes.fill(0);
   }
 }
+// These exact bytes are used as HKDF info and AES-GCM additional data.
+// Changing the field order or encoding breaks existing envelopes. The
+// revision binds this save to its metadata, while refresh checks freshness.
 function context(
   envelope: Pick<VaultEnvelope, "workspaceId" | "keyId" | "revision">,
 ) {
@@ -122,6 +125,8 @@ export async function decryptWorkspace(
       ),
     );
     try {
+      // Authentication covers the bytes. A restore or an older app may
+      // still have produced a graph this reader cannot safely use.
       return readWorkspaceBackup(decoder.decode(plaintext));
     } finally {
       plaintext.fill(0);
@@ -156,6 +161,8 @@ async function passphraseKey(
     ["encrypt", "decrypt"],
   );
 }
+// The passphrase protects a local copy of the recovery key. Rewrapping
+// that copy leaves the workspace and receipt encryption keys unchanged.
 export async function wrapRecoveryKey(
   secret: string,
   passphrase: string,

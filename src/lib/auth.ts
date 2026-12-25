@@ -94,6 +94,9 @@ export const auth = betterAuth({
           !confirmedRegistration(ctx.body.name, ctx.body.metadata))
         throw new APIError("BAD_REQUEST", { message: confirmationRequired });
       if (ctx.path === "/change-password") {
+        // A session refresh can extend expiry without a new sign-in.
+        // Measure freshness from creation and enforce revocation here
+        // regardless of the options submitted by the account form.
         const session = await getSessionFromCtx(ctx);
         if (!session || Date.now() - new Date(session.session.createdAt).getTime() >= 600_000)
           throw new APIError("UNAUTHORIZED", {message: "Sign in again before changing your account password."});
@@ -171,6 +174,8 @@ export const auth = betterAuth({
           if (process.env.ALLOW_SIGNUP === "true") return { data: user };
           if ((await db.user.count()) > 0)
             throw new APIError("FORBIDDEN", { message: "Registration is closed. Sign in with your existing account." });
+          // Two verified links can both observe an empty installation.
+          // The unique User.ownerSlot constraint decides which insert wins.
           return { data: { ...user, ownerSlot: "initial-owner" } };
         },
       },
