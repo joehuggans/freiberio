@@ -21,7 +21,7 @@ import { FileCheck2, FileUp, Wallet } from "lucide-react";
 import { type BankTransaction } from "@/lib/bank";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
-import { ExpenseEditor } from "./expense-editor";
+import { ExpenseEditor } from "./expenses/expense-editor";
 import { ExpenseUnlink, ReverseSale } from "./bank-links";
 import { Dialog, DrawerActions } from "./dialog";
 import { allocationIndex, SplitSummary } from "./bank-split";

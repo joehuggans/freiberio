@@ -9,11 +9,11 @@ import { useState } from "react";
 import { Paperclip } from "lucide-react";
 import type { BankTransaction } from "@/lib/bank";
 import { evidence, type Expense, type Receipt } from "@/lib/ledger";
-import type { expenseReview } from "@/lib/expense-review";
+import type { ExpenseReviewResult } from "@/lib/expense-review";
 import { inspect } from "@/lib/vault/receipts";
-import { ReceiptFile } from "./receipt-file";
-import { TermHelp } from "./term-help";
-import { useLanguage } from "./language-provider";
+import { ReceiptFile } from "../receipt-file";
+import { TermHelp } from "../term-help";
+import { useLanguage } from "../language-provider";
 
 type Patch = (update: Partial<Expense>) => void;
 
@@ -86,7 +86,7 @@ export function ExpenseEvidence({
   originals: ReturnType<typeof useExpenseFiles>;
   statement?: BankTransaction;
   feeValue?: number;
-  review: ReturnType<typeof expenseReview>;
+  review: ExpenseReviewResult;
   formId: string;
   patch: Patch;
 }) {

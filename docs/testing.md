@@ -49,6 +49,8 @@ Read [bank-workflow.test.ts](../tests/unit/bank-workflow.test.ts) and [expense-d
 | Edit the date of an instalment | Preview its share using the proposed payment order. Keep the saved ledger untouched. |
 | Queued expense evidence, invalid payment allocation or a file check in progress | Count a queued original for preview only. Block submission during checks or while allocations are invalid. |
 | Confirmed expense with new notes or a proposed bank link | Keep confirmation if eligibility and tax facts still agree. A proposed link still needs saving. A changed tax amount requires review. |
+| Split a €119 bill with a €90 net line at 19% VAT | Start the second line at €11.90 gross. Removing it also removes its asset and restores the €107.10 total. |
+| One standard line and one foreign VAT line | Keep the shared dates while the standard line has deductible input VAT. Hide them when neither line needs a period. Keep the entered foreign rate when switching treatments. |
 | A debit with an original foreign amount is partly used | Never infer a foreign remainder from the original amount. Preserve independently edited payment shares when changing the bill total. |
 
 For the local adapter, [vault-client.test.ts](../tests/unit/vault-client.test.ts) checks queued copies, cancelled reads, the CSV response, encrypted writes, file reuse and error statuses. [Issue and restore tests](../tests/unit/invoice-issue.test.ts) exercise [JSON comparisons](architecture.md#comparing-saved-records).
@@ -135,6 +137,8 @@ Use `BANK_TEST_SPLITS=1` with the full matrix to capture the split drawers in `d
 ## Reviewing the drawer and workspace
 
 The [motion checks](../tests/browser/drawer-browser.ts) verify that the slide and backdrop fade both finish while the native dialog is open. They cover the close button, Cancel, Escape, desktop backdrop clicks, keeping or discarding edits, a failed save and a successful retry. Each viewport runs in both themes with normal and reduced motion.
+
+For [expense editor](architecture.md#expense-editor) changes run `node --import tsx tests/unit/expense-draft.test.ts` and the `BANK_TEST_DRAWERS` matrix above. [checkMixedPurchase](../tests/browser/drawer-browser.ts) adds a second line, hides and restores its foreign rate and manual depreciation fields, then removes it. Check the original line and VAT period. The [full workflow](../tests/browser/bank-browser.ts) also switches a €0.03 gross line to net and back, queues two originals and saves a mixed bill.
 
 The [layout checks](../tests/browser/ux-browser.ts) capture a fictional paid paper purchase with an encrypted attachment, a possible bill match, the Bank menu, the expense list and the remaining workspace pages. They exercise final-field focus, background scroll lock, hidden validation, dirty drafts and backup history. The tests compare the decrypted fixture with its initial state after the walkthrough.
 
