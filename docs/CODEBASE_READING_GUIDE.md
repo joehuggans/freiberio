@@ -124,10 +124,12 @@ Use the fictional `match` and `review` helpers in [sterling.test.ts](../tests/un
 
 1. Start at [Expenses](../src/components/expenses.tsx) → `newExpense` in [ledger.ts](../src/lib/ledger.ts) → [ExpenseEditor](../src/components/expense-editor.tsx). Inspect the `Draft` containing an expense, assets and payments with proposed bank links. Compare `expenseAllocations` with `progress`. Payment status and bank matching answer different questions.
 2. Use the €19.98 gross office purchase in [accounting.test.ts](../tests/unit/accounting.test.ts). Inspect `impact` and `expensePreview` with regular VAT status, full business use, reviewed invoice, evidence and valid dates. Two €9.99 payments split into €8.40 cost plus €1.59 input VAT, then €8.39 plus €1.60. The VAT worksheet gets €3.19 once in the eligible period.
-3. The form submits `expense` with the ledger revision, confirmation choice and any files. The client handles files before the ledger edit. The writer replaces the previous payment links and assets on its clone. In [reviewExpenseEdit](../src/lib/vault/bank-tax-review.ts), compare `taxFacts` with the eligibility check. Removing evidence can change eligibility even if the amounts stayed the same.
+3. The form submits `expense` with the ledger revision, confirmation choice and any files. The client handles files before the ledger edit. In [saveExpense](../src/lib/vault/bank-expenses.ts), follow the old draft through `detachForEdit` and `saveExpensePayments`. Moving a payment to another bank row preserves its allocation ID but drops the old match’s right to delete the bill. In [reviewExpenseEdit](../src/lib/vault/bank-tax-review.ts), compare `taxFacts` with the eligibility check. Removing evidence can change eligibility even if the amounts stayed the same.
 4. After the encrypted save, `indexLedger` reconstructs the draft. Follow `confirmExpenses` through a failed batch in [accounting.test.ts](../tests/unit/accounting.test.ts). No selected change is published. Compare `reopenReview` with the historical cases in [tax-history.test.ts](../tests/unit/tax-history.test.ts).
 
-**Check** the [split browser scenario](../tests/browser/split-browser.ts) alongside [receipt tests](../tests/unit/receipts.test.ts). Unlinking a statement, deleting a payment and deleting a bill have different effects.
+5. Trace `linkBills` through the [two-bill test](../tests/unit/bill-pairs.test.ts). The €95.20 debit matches an existing €71.40 payment and creates a €23.80 payment. Compare what `unlinkExpensePayment` can undo for each share using [expenseMatchUndo](../src/lib/ledger.ts). Follow `deleteExpense` for a deliberate deletion.
+
+**Check** the [split browser scenario](../tests/browser/split-browser.ts) alongside [receipt tests](../tests/unit/receipts.test.ts). Identify which original files survive deletion and immediate Undo.
 
 ### 5. Trace a 2026 EÜR worksheet
 

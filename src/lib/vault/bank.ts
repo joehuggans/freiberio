@@ -1,22 +1,15 @@
-import { isSelectableCategory } from "../expense-categories";
-import { billPairs } from "../bill-pairs";
 import {
-  expenseMatchUndo,
   undoConflict,
   emptyLedger,
   bankBalances,
   invoiceBalances,
   draftOf,
-  indexLedger,
-  feeStatementIndex,
-  type Draft,
   type BankSaveResult,
   type Ledger,
 } from "../ledger";
 import { settlement } from "../exchange";
 import { externalSale } from "../external-invoice";
 import { finance } from "../ledger-validation";
-import { conversionFees } from "../accounting";
 import { taxSettingsOn } from "../profile-history";
 import {
   parseWorkspaceBackup,
@@ -27,6 +20,12 @@ import {
   releasePersonalShare,
 } from "./bank-classifications";
 import { bankCommandSchema, type BankCommand } from "./bank-commands";
+import {
+  deleteExpense,
+  linkBills,
+  saveExpense,
+  unlinkExpensePayment,
+} from "./bank-expenses";
 import {
   deleteImportProfile,
   importStatement,
@@ -41,27 +40,10 @@ import {
   reconcileInstalments,
   recordFee,
 } from "./bank-payments";
-import {
-  confirmExpenses,
-  lostExpenseEvidence,
-  reopenReview,
-  reviewExpenseEdit,
-  reviewSale,
-} from "./bank-tax-review";
+import { confirmExpenses, reopenReview, reviewSale } from "./bank-tax-review";
 import { invalid } from "./workspace";
 
 const uuid = () => crypto.randomUUID();
-
-function deleteExpense(b: Ledger, draft: Draft) {
-  const { expense, payments, assets } = draft;
-  if (b.conversions.some((c) => c.feeExpense === expense.id))
-    invalid("Reverse the bank conversion to change this fee or its payment.");
-  archive(b, expense.id, "deleteExpense", draft);
-  detachPayments(b, new Set(payments.map((p) => p.id)));
-  const ids = new Set(assets.map((asset) => asset.id));
-  b.assets = b.assets.filter((asset) => !ids.has(asset.id));
-  b.expenses = b.expenses.filter((e) => e.id !== expense.id);
-}
 
 // A single inverse belongs to the exact validated snapshot installed after a
 // successful save. Never accept ledger data from an Undo button or carry a
@@ -165,188 +147,11 @@ function applyChange(
   )
     releasePersonalShare(b, req);
 
-  if (req.action === "deleteExpense") {
-    const expense = b.expenses.find((e) => e.id === req.id);
-    if (!expense) invalid("This transaction changed. Reopen it and try again.", 409);
-    deleteExpense(b, draftOf(b, expense));
-    return { ok: true, notice: "Expense deleted." };
-  }
-  if (req.action === "unlink") {
-    const link = b.matches.find(
-      (m) => m.id === req.matchId && m.bankId === req.bankId,
-    );
-    const target = b.allocations.find(
-      (a) => a.paymentId === link?.paymentId && a.kind === "expense",
-    );
-    const expense = b.expenses.find((e) => e.id === target?.target);
-    if (!link || !expense)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    const draft = draftOf(b, expense);
-    const payment = draft.payments.find((p) => p.id === link.paymentId)!;
-    // Undo depends on what the match originally created. A pre-existing
-    // payment can remain paid even when its bank evidence was incorrect.
-    const plan = expenseMatchUndo(draft, payment, link);
-    if (req.payment === "deleteExpense" && !plan.deleteExpense)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    if (req.payment === "deleteExpense") {
-      deleteExpense(b, draft);
-      return { ok: true, releasedBank: req.bankId, notice: "Classification undone and expense deleted." };
-    }
-    archive(b, expense.id, "unlink", draft);
-    if (req.payment === "remove" || (req.payment === "undoMatch" && plan.removePayment)) {
-      if (payment.links.length > 1)
-        invalid(
-          "Unlink the other bank transactions before removing this payment.",
-        );
-      detachPayments(b, new Set([payment.id]));
-      expense.confirmed = false;
-      expense.rule = null;
-      return {
-        ok: true,
-        releasedBank: req.bankId,
-        notice: "Payment removed. Review the expense again.",
-      };
-    }
-    b.matches = b.matches.filter((m) => m.id !== link.id);
-    if (lostExpenseEvidence(data, expense)) {
-      expense.confirmed = false;
-      expense.rule = null;
-      return { ok: true, releasedBank: req.bankId, notice: "Bank link removed. Check the fee evidence again." };
-    }
-    return {
-      ok: true,
-      releasedBank: req.bankId,
-      notice: req.payment === "undoMatch" ? "Match undone. Expense kept." : "Bank link removed. Payment retained.",
-    };
-  }
-  if (req.action === "expense") {
-    const e = req.expense,
-      previous = b.expenses.find((x) => x.id === e.id);
-    const index = indexLedger(b);
-    const books = finance(data);
-    const feeValue = conversionFees(books).get(e.id);
-    const statement = feeStatementIndex(books)(req);
-    const old = previous ? index.draft(previous) : null;
-    // A retired category can stay on its original line, never on a new one.
-    for (const item of e.items) {
-      if (!isSelectableCategory(item.category) &&
-          !previous?.items.some((prior) => prior.id === item.id && prior.category === item.category))
-        invalid("This category is no longer available. Choose another expense category.");
-    }
-    if (old) {
-      if (
-        old.payments.some(
-          (p) =>
-            p.links.length > 1 &&
-            !req.payments.some((next) => next.id === p.id),
-        )
-      )
-        invalid(
-          "Unlink the other bank transactions before removing this payment.",
-        );
-      archive(b, e.id, "edited", old);
-      // The form sends a complete replacement. Keep the old index for
-      // allocation IDs and remove obsolete links and assets before rebuilding.
-      detachPayments(b, new Set(old.payments.map((p) => p.id)));
-      const items = new Set(old.expense.items.map((i) => i.id));
-      b.assets = b.assets.filter((a) => !items.has(a.itemId));
-      b.expenses = b.expenses.filter((x) => x.id !== e.id);
-    }
-    if (
-      !req.assets.every((a) => e.items.some((i) => i.id === a.itemId)) ||
-      !req.documents.every((d) => e.documents.includes(d.id))
-    )
-      invalid("Invalid request.");
-    b.documents.push(...req.documents);
-    b.assets.push(...req.assets);
-    const savedPayments = new Map(old?.payments.map((p) => [p.id, p]));
-    for (const p of req.payments) {
-      const prior = savedPayments.get(p.id);
-      const priorLinks = new Map(prior?.links.map((link) => [link.id, link]));
-      for (const link of p.links) {
-        const previousLink = priorLinks.get(link.id);
-        // Derive origin in the ledger. Editor submissions cannot promote a match.
-        delete link.created;
-        if (previousLink?.bankId === link.bankId && previousLink.created)
-          link.created = previousLink.created;
-        else if (!prior && req.bankId === link.bankId)
-          link.created = old ? "payment" : "expense";
-      }
-      addPayment(b, e.id, "expense", p, index.targets.get(p.id)?.id);
-    }
-    reviewExpenseEdit(b, req, old, feeValue, statement);
-    b.expenses.push(e);
-    const linked = new Set(
-      req.payments.flatMap((p) => p.links.map((m) => m.bankId)),
-    );
-    if (req.bankId) {
-      const current = rows.find((r) => r.id === req.bankId);
-      if (
-        current &&
-        (bankBalances(b).get(current.id) ?? 0) < -current.amountMinor
-      )
-        return { ok: true, continueBank: current.id };
-      return { ok: true };
-    }
-    if (linked.size) {
-      const balances = bankBalances(b);
-      const split = rows.find(
-        (r) => linked.has(r.id) && (balances.get(r.id) ?? 0) < -r.amountMinor,
-      );
-      if (split)
-        return { ok: true, continueBank: split.id, revision: b.revision };
-    }
-  }
-  if (req.action === "bills") {
-    const row = rows.find((r) => r.id === req.bankId);
-    if (!row || row.amountMinor >= 0) invalid("Invalid request.");
-    const index = indexLedger(b);
-    const available = {
-      ...row,
-      amountMinor: row.amountMinor + (bankBalances(b).get(row.id) ?? 0),
-    };
-    const pair = billPairs(b.expenses.map(index.draft), available).find(
-      (pair) =>
-        pair.every(
-          (s, k) =>
-            s.expenseId === req.parts[k].expenseId &&
-            s.paymentId === req.parts[k].paymentId &&
-            s.amount === req.parts[k].amount,
-        ),
-    );
-    if (!pair)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    for (const share of pair) {
-      const e = b.expenses.find((e) => e.id === share.expenseId)!;
-      archive(b, e.id, "linkBills", index.draft(e));
-      const paymentId = share.paymentId ?? uuid(),
-        amount = share.amount;
-      const link = {
-        id: uuid(),
-        paymentId,
-        bankId: row.id,
-        amount,
-        bankAmount: amount,
-        rate: "1",
-      };
-      // Matching a saved payment adds evidence. Creating a payment changes
-      // the cash date or paid amount used by the expense preview.
-      if (share.paymentId) b.matches.push(link);
-      else {
-        addPayment(b, e.id, "expense", {
-          id: paymentId,
-          method: "bank",
-          currency: e.currency,
-          amount,
-          date: row.date,
-          links: [{ ...link, created: "payment" }],
-        });
-        e.confirmed = false;
-        e.rule = null;
-      }
-    }
-    return { ok: true };
-  }
+  if (req.action === "expense") return saveExpense(data, req);
+  if (req.action === "deleteExpense") return deleteExpense(b, req.id);
+  if (req.action === "unlink") return unlinkExpensePayment(data, req);
+  if (req.action === "bills") return linkBills(data, req);
+
   if (req.action === "allocate") {
     const row = rows.find((r) => r.id === req.bankId);
     if (!row || row.currencyCode !== "EUR" || row.fee?.amount || row.original)

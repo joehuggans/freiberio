@@ -49,9 +49,23 @@ test("pair review is local, reuses recorded payments and supports atomic undo", 
     bankId: row.id,
     parts: pairs[0],
   };
+  // The same total does not authorize replacing an existing payment.
+  assert.throws(
+    () => writeData(data, "/api/bank", {
+      ...req,
+      parts: [{ ...pairs[0][0], paymentId: null }, pairs[0][1]],
+    }),
+    { status: 409 },
+  );
+  assert.deepEqual(b.matches, []);
+  assert.equal(b.payments.length, 1);
   const { backup, result } = writeData(data, "/api/bank", req);
   assert.equal(bankBalances(backup.ledger!).get(row.id), 9520);
   assert.equal(backup.ledger!.payments.length, 2);
+  assert.deepEqual(backup.ledger!.allocations[0], b.allocations[0]);
+  assert.equal(backup.ledger!.matches[0].paymentId, id);
+  assert.equal(backup.ledger!.matches[0].created, undefined);
+  assert.equal(backup.ledger!.matches[1].created, "payment");
   assert.deepEqual(backup.ledger!.expenses, bills);
   assert.throws(() => writeData(backup, "/api/bank", req));
   const undone = writeData(
