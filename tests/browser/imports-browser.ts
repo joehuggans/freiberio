@@ -1,3 +1,8 @@
+/**
+ * @file Drive the CSV and import profile controls in the bank suite. Include a failed
+ * write to check that a retry still uses the reviewed revision.
+ */
+
 import type { Page } from "playwright-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

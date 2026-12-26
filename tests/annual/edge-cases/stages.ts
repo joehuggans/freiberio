@@ -1,3 +1,8 @@
+/**
+ * @file Separate schemas for the actions consumed by actions.ts and the expected
+ * adjustments consumed by verify.ts. A stage can change previous reporting periods.
+ */
+
 import { z } from "zod";
 import { rateSchema } from "../../../src/lib/exchange";
 import { selectableCategoryIds } from "../../../src/lib/expense-categories";
@@ -44,6 +49,7 @@ const action = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("settings"), from: date, status, frequency }),
 ]);
 export const stage = z.strictObject({ at, check: reference, actions: z.array(action).min(1) });
+
 export type Action = z.infer<typeof action>;
 
 // Each checkpoint describes the complete difference from the independent calendar journal.
@@ -76,4 +82,5 @@ export const outcome = z.strictObject({
   asset: z.strictObject({ reference, date, cost: amount, schedule: z.array(
     z.strictObject({ year: z.int(), amount, remaining: cents })).min(1) }).optional(),
 });
+
 export type Outcome = z.infer<typeof outcome>;

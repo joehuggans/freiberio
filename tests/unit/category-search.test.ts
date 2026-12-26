@@ -1,3 +1,8 @@
+/**
+ * @file Check both language catalogues and workspace-local suggestions. Ranking a
+ * category must leave the final choice to the user.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

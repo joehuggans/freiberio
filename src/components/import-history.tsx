@@ -1,4 +1,10 @@
+/**
+ * @file Inspect saved batches and request undo through vault/bank-imports.ts. This
+ * history survives a reload, unlike the last-command Undo token.
+ */
+
 "use client";
+
 import { useState } from "react";
 import type { Finance } from "@/lib/ledger";
 import { previewUndo } from "@/lib/import-history";
@@ -7,6 +13,10 @@ import { Dialog } from "./dialog";
 import { useLanguage } from "./language-provider";
 import type { BankActions } from "./bank";
 
+/**
+ * Preview the remaining rows of the selected batch and any links that block removal.
+ * Retain the selection revision so a refresh cannot silently widen the undo.
+ */
 export default function ImportHistory({
   actions,
   data,

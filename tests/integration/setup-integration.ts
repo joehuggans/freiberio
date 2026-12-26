@@ -1,3 +1,9 @@
+/**
+ * @file Exercise the real local setup command in a temporary project and disposable
+ * DDEV database. Check empty installation, repeated setup and refusal of a remote
+ * target.
+ */
+
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -11,6 +17,7 @@ if (process.env.IS_DDEV_PROJECT !== "true") throw new Error("Local DDEV only");
 const cwd = mkdtempSync(join(tmpdir(), "freiberio-setup-"));
 const name = "freiberio" + randomBytes(12).toString("hex");
 const env = { ...process.env, DATABASE_URL: "mysql://db:db@db:3306/" + name };
+
 const admin = (query: string) => execFileSync("mysql", [
   "--no-defaults", "--host=db", "--user=root", "--batch", "--skip-column-names", "--execute", query,
 ], { env: { ...process.env, MYSQL_PWD: "root" }, encoding: "utf8" }).trim();

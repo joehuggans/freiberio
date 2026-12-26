@@ -1,3 +1,9 @@
+/**
+ * @file Manage original documents separately from the encrypted workspace. Logical
+ * document IDs survive restore, while storage IDs and ciphertext are replaced. See
+ * docs/backups.md and the vault objects route.
+ */
+
 import { z } from "zod";
 import { dataKey, encode, decode, decryptWorkspace } from "./crypto";
 import { envelopeSchema, type VaultEnvelope } from "./format";
@@ -5,12 +11,24 @@ import { readWorkspaceBackup, type WorkspaceBackup } from "../workspace-backup";
 import { documentSchema, type Receipt } from "../ledger";
 
 type Context = Pick<VaultEnvelope, "workspaceId" | "keyId">;
+
+/**
+ * Base64url content keyed by storage object ID. The surrounding bundle determines
+ * whether these bytes are encrypted.
+ */
 export type Objects = Record<string, string>;
+
 const url = "/api/vault/objects";
 const unavailable = "Private file storage is unavailable.";
 const corrupt = "The backup or attachment is missing or damaged.";
 const invalid = "Use a PDF, JPEG, PNG or XML file up to 10 MB.";
 export const bundleLimit = 240 * 1024 * 1024;
+
+/**
+ * Validate the filename, size and supported signatures and compute the digest used
+ * for duplicate detection. XML parsing depends on DOMParser availability. These
+ * checks do not guarantee safe content.
+ */
 export async function inspect(name: string, bytes: Uint8Array<ArrayBuffer>) {
   if (
     !bytes.length ||
@@ -54,8 +72,11 @@ export async function inspect(name: string, bytes: Uint8Array<ArrayBuffer>) {
     ),
   };
 }
-// An original survives many workspace revisions. Bind it to the object
-// ID instead of the save number so an unrelated edit can reuse its bytes.
+
+/**
+ * An original survives many workspace revisions. Bind it to the object ID instead of
+ * the save number so an unrelated edit can reuse its bytes.
+ */
 function context(meta: Context, id: string) {
   return new TextEncoder().encode(
     JSON.stringify([
@@ -67,6 +88,11 @@ function context(meta: Context, id: string) {
     ]),
   );
 }
+
+/**
+ * Encrypt one original for a reserved storage ID. The returned salt and IV belong in
+ * the private document metadata.
+ */
 export async function sealFile(
   key: CryptoKey,
   meta: Context,
@@ -85,6 +111,11 @@ export async function sealFile(
   );
   return { iv: encode(iv), salt: encode(salt), body };
 }
+
+/**
+ * Reject missing or substituted content by checking the original type, size and
+ * digest against the document record.
+ */
 async function verified(file: Receipt, bytes: Uint8Array<ArrayBuffer>) {
   const info = await inspect(file.filename, bytes);
   if (
@@ -95,6 +126,11 @@ async function verified(file: Receipt, bytes: Uint8Array<ArrayBuffer>) {
     throw new Error(corrupt);
   return bytes;
 }
+
+/**
+ * Authenticate the storage object in its workspace context, then check the recovered
+ * original against its document record.
+ */
 export async function openFile(
   key: CryptoKey,
   meta: Context,
@@ -109,6 +145,11 @@ export async function openFile(
   );
   return verified(file, new Uint8Array(bytes));
 }
+
+/**
+ * Fetch ciphertext by storage ID. Call openFile before exposing any original to a
+ * user.
+ */
 export async function readObject(id: string, signal?: AbortSignal) {
   const res = await fetch(url + "?id=" + z.uuid().parse(id), {
     cache: "no-store",
@@ -117,6 +158,11 @@ export async function readObject(id: string, signal?: AbortSignal) {
   if (!res.ok) throw new Error(unavailable);
   return new Uint8Array(await res.arrayBuffer());
 }
+
+/**
+ * Reserve an ID, upload ciphertext and verify a read-back. The returned document
+ * remains pending until client.ts commits its object ID with the next snapshot.
+ */
 export async function upload(
   key: CryptoKey,
   meta: Context,
@@ -155,6 +201,12 @@ export async function upload(
   await openFile(key, meta, file, await readObject(objectId, signal));
   return file;
 }
+
+/**
+ * Read and verify every retained original, including unlinked files.
+ * @param plain - Export encoded plaintext when true. Otherwise retain the
+ *   authenticated ciphertext.
+ */
 export async function exportObjects(
   key: CryptoKey,
   meta: Context,
@@ -170,6 +222,11 @@ export async function exportObjects(
   }
   return objects;
 }
+
+/**
+ * Package a snapshot with its objects. Preserve the standalone snapshot format when
+ * no files are present.
+ */
 export function bundle<T>(snapshot: T, objects: Objects, plain = false) {
   return Object.keys(objects).length
     ? {
@@ -180,6 +237,11 @@ export function bundle<T>(snapshot: T, objects: Objects, plain = false) {
       }
     : snapshot;
 }
+
+/**
+ * Collect a ciphertext-only backup without an unlocked key. Reject inventory from
+ * another revision. File authentication must wait until unlock.
+ */
 export async function lockedBundle(meta: VaultEnvelope) {
   const res = await fetch(url, { cache: "no-store" });
   if (!res.ok) throw new Error(unavailable);
@@ -192,6 +254,13 @@ export async function lockedBundle(meta: VaultEnvelope) {
     objects[id] = encode(await readObject(id));
   return bundle(meta, objects);
 }
+
+/**
+ * Validate a standalone export or a complete bundle in memory. An encrypted export
+ * requires the original recovery key.
+ * @returns A parsed backup and base64url-encoded plaintext originals for the restore
+ * step.
+ */
 export async function unpack(text: string, key?: CryptoKey) {
   const value = JSON.parse(text);
   const wrapped = [
@@ -225,6 +294,12 @@ export async function unpack(text: string, key?: CryptoKey) {
   }
   return { backup, objects };
 }
+
+/**
+ * Re-encrypt originals for the destination workspace and update the candidate
+ * document metadata in place. Discard the candidate on failure.
+ * @returns Pending storage IDs to commit with the replacement envelope.
+ */
 export async function restoreObjects(
   backup: WorkspaceBackup,
   objects: Objects,

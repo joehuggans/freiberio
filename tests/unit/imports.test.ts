@@ -1,3 +1,9 @@
+/**
+ * @file Follow Wise balance selection, saved mappings and reversible statement
+ * batches through local bank writes. Compare bank.test.ts for individual cell and
+ * duplicate rules.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -29,10 +35,12 @@ import { exampleBackup } from "../fixtures/workspace-backup";
 
 const fixture = (name: string) =>
   readStatement(readFileSync("tests/fixtures/" + name + ".csv", "utf8"));
+
 const history = fixture("wise-history");
 const balance = fixture("wise-balance");
 const map = { ...suggestMapping(history), balance: "EUR" as const };
 const settings = profileFromMapping(history.headers, map, "history", "Travel");
+
 function firstImport() {
   return bankWrite(exampleBackup(), {
     action: "import",
@@ -45,6 +53,7 @@ function firstImport() {
     excluded: 2,
   }).backup;
 }
+
 test("history needs a balance and EUR selects only the target credit of a conversion", () => {
   assert.equal(detectFormat(history.headers), "history");
   assert.equal(detectFormat(balance.headers), "balance");
@@ -265,6 +274,7 @@ function later(first: WorkspaceBackup, expectedIndices = [1]) {
     expectedIndices,
   }).backup;
 }
+
 test("a preview with the right count but the wrong row cannot replace a saved occurrence", () => {
   const before = firstImport();
   const original = structuredClone(before);

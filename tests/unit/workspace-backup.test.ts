@@ -1,3 +1,8 @@
+/**
+ * @file Exercise portable workspace validation across historical formats, including
+ * relationship integrity, invoice snapshots and running timer constraints.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import {

@@ -1,3 +1,9 @@
+/**
+ * @file Browser shell beneath EncryptionGate. Coordinates route selection, tracker
+ * filters, dialogs and refreshes. workspaceRequest dispatches business operations
+ * locally in vault/client.ts even though its arguments look like HTTP.
+ */
+
 "use client";
 
 import {
@@ -82,10 +88,14 @@ import { HomeDashboard } from "./home-dashboard";
 import { WorkspaceBackups, BackupReminder } from "./workspace-backups";
 import { effectiveRate } from "@/lib/billing";
 import { projectColorCss } from "@/lib/project-colors";
+
 type Tab = WorkspaceSection;
-// An open dialog retains the item it started with across list refreshes.
-// In particular, ClientForm can submit older fields after the vault has
-// advanced. See docs/codebase-review.md#confirmed-lost-edit-in-two-tabs.
+
+/**
+ * An open dialog retains the item it started with across list refreshes. In
+ * particular, ClientForm can submit older fields after the vault has advanced. See
+ * docs/codebase-review.md#confirmed-lost-edit-in-two-tabs.
+ */
 type Modal =
   | { kind: "client"; item?: Client }
   | { kind: "project"; item?: Project }
@@ -97,6 +107,7 @@ type Modal =
     }
   | { kind: "delete"; item: Entry };
 type NavGroup = { label: Message; Icon: LucideIcon; pages: [Tab, ...Tab[]] };
+
 const primaryGroups: NavGroup[] = [
   { label: "Home", Icon: House, pages: ["home"] },
   { label: "Time", Icon: Clock3, pages: ["tracker", "reports"] },
@@ -128,6 +139,11 @@ const emptyFilters = {
   to: "",
 };
 const entryModeStorageKey = "freiberio-entry-mode";
+
+/**
+ * Connect the selected section to the unlocked workspace. Periodic, focus and storage
+ * refreshes can replace list data while a modal still holds its original selection.
+ */
 export function WorkspaceApp({
   user,
   section: tab,
@@ -294,6 +310,12 @@ export function WorkspaceApp({
       setError("");
     }
   };
+
+  /**
+   * Submit a tracker or directory command, refresh this view and signal other tabs.
+   * Return false on failure or a busy editor so the caller can keep its unsaved
+   * values.
+   */
   async function mutate(body: Record<string, unknown>): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
@@ -394,6 +416,11 @@ export function WorkspaceApp({
     setPage(1);
     setSelected([]);
   }
+
+  /**
+   * Set the report interval using local calendar dates. The query converts the
+   * inclusive last date to the exclusive end expected by the reader.
+   */
   function quickRange(range: "week" | "month" | "all") {
     const end = new Date(),
       start = new Date();
@@ -1954,9 +1981,11 @@ export function WorkspaceApp({
     </div>
   );
 }
+
 function LayersIcon() {
   return <FolderKanban size={25} />;
 }
+
 function Empty({
   icon,
   title,
@@ -1977,6 +2006,7 @@ function Empty({
     </div>
   );
 }
+
 function Metric({
   label,
   value,

@@ -1,3 +1,9 @@
+/**
+ * @file Cross-record checks for the decrypted workspace and each proposed save. This
+ * boundary must also accept supported historical snapshots that never passed through
+ * the current forms. See workspace-backup.ts and docs/business-rules.md.
+ */
+
 import { profileOn } from "./profile-history";
 import { bankTotals } from "./bank";
 import { externalSale } from "./external-invoice";
@@ -25,8 +31,10 @@ import { expenseValidationRules, reportingRules, savedReviewRules } from "./tax-
 import { convert, rateFromAmounts, settlement, euros } from "./exchange";
 import type { CurrencyCode } from "./billing";
 
-// Rebuild the sales view from frozen issue data and external payment facts.
-// A later edit to a client, rate or tax setting must leave old sales intact.
+/**
+ * Rebuild the sales view from frozen issue data and external payment facts. A later
+ * edit to a client, rate or tax setting must leave old sales intact.
+ */
 export function finance(data: WorkspaceBackup): Finance {
   const current = data.businessProfile && profileOn(data.businessProfile);
   const versions = current?.history?.tax;
@@ -66,17 +74,30 @@ export function finance(data: WorkspaceBackup): Finance {
     )),
   };
 }
+
 function requireValid(value: unknown): asserts value {
   if (!value)
     throw new Error(
       "Check payment amounts, document links and classifications.",
     );
 }
+
+/**
+ * Index a collection while rejecting collisions. A silent last-write-wins map would
+ * hide duplicate financial identities during restore.
+ */
 function byId<T extends { id: string }>(arr: T[]) {
   const m = new Map(arr.map((e) => [e.id, e]));
   requireValid(arr.length === m.size);
   return m;
 }
+
+/**
+ * Check imports, references, payment coverage, statement limits, conversion evidence
+ * and saved reviews as a single graph. Requires schema-checked records from
+ * parseWorkspaceBackup.
+ * @throws Error on an inconsistent graph. Discard the whole candidate on failure.
+ */
 export function validateLedger(data: Finance) {
   const { ledger: b, rows } = data;
   const index = indexLedger(b);
@@ -143,6 +164,8 @@ export function validateLedger(data: Finance) {
       new Set(b.documents.map((a) => a.digest)).size === b.documents.length,
   );
   const balances = invoiceBalances(b);
+  // Track allocation in payment currency separately from statement coverage. An
+  // unmatched payment is valid, but an unassigned payment is not.
   const assigned = new Map<string, number>(),
     linked = new Map<string, number>(),
     salePayments = new Set<string>();
@@ -247,6 +270,8 @@ export function validateLedger(data: Finance) {
         new Set(c.valuations.map((v) => v.purpose)).size ===
           c.valuations.length,
     );
+    // A conversion charge has its own expense for reporting. Sharing that expense
+    // across settlements would make reversal remove another payment's evidence.
     if (c.fee) {
       requireValid(c.feeExpense && !fees.has(c.feeExpense));
       fees.add(c.feeExpense);

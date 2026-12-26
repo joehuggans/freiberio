@@ -1,3 +1,8 @@
+/**
+ * @file Summarise the categories exercised by successful annual cases. Count verified
+ * postings separately from purchases intentionally left for review.
+ */
+
 import type { TestContext } from "node:test";
 import { expenseCategories, selectableCategoryIds, type Category } from "../../src/lib/expense-categories";
 import { intlLocale, translator, type Locale } from "../../src/lib/i18n";
@@ -19,8 +24,10 @@ export type ExpenseOutcome =
   | { review: Category | readonly Category[] };
 export type ExpenseTest = (name: string, check: (t: TestContext) => Promise<ExpenseOutcome>) => void;
 
-// Only called after the financial assertions for a replay or variant have passed.
-// Read actual ledger items to include generated fees. Retain only category IDs.
+/**
+ * Only called after the financial assertions for a replay or variant have passed.
+ * Read actual ledger items to include generated fees. Retain only category IDs.
+ */
 export function recordExpenses(practice: PracticeCoverage, outcome: ExpenseOutcome) {
   if ("review" in outcome) {
     const categories = typeof outcome.review === "string" ? [outcome.review] : outcome.review;
@@ -64,6 +71,10 @@ function table(headers: string[], rows: string[][]) {
   return [line(headers), line(headers.map(() => "---")), ...rows.map(line)].join("\n");
 }
 
+/**
+ * Produce a localised coverage summary. Keep years separate so a tested category in
+ * one release cannot mask a gap in another.
+ */
 export function expenseReport(practices: PracticeCoverage[], locale: Locale) {
   const text = labels[locale];
   const t = translator(locale);

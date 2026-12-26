@@ -1,4 +1,11 @@
+/**
+ * @file Client, project and time-entry dialogs hosted by WorkspaceApp. Submit local
+ * commands via onSave. The vault validates the submitted values against the current
+ * workspace.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 import { useState } from "react";
 import { ProjectColorPicker } from "./project-color-picker";
@@ -8,8 +15,11 @@ import { SelectField } from "./select-field";
 import { FutureEndWarning } from "./future-end-warning";
 import { AddressFields } from "./billing-fields";
 import { rateInput, effectiveRate, type CurrencyCode } from "@/lib/billing";
+
 type Save = (body: Record<string, unknown>) => Promise<boolean>;
+
 const value = (f: FormData, key: string) => String(f.get(key) || "");
+
 function Footer({
   busy,
   onClose,
@@ -31,6 +41,12 @@ function Footer({
     </footer>
   );
 }
+
+/**
+ * Submit the complete set of client fields from the open form. A background refresh
+ * does not rebase these values. See
+ * docs/codebase-review.md#confirmed-lost-edit-in-two-tabs.
+ */
 export function ClientForm({
   client,
   defaultHourlyRateMinor,
@@ -207,6 +223,11 @@ export function ClientForm({
     </form>
   );
 }
+
+/**
+ * Show the inherited rate for the chosen currency and submit a project override only
+ * as entered. Clearing the amount allows inheritance.
+ */
 export function ProjectForm({
   project,
   defaultClient,
@@ -242,6 +263,11 @@ export function ProjectForm({
       : undefined,
     business: { amount: defaultHourlyRateMinor, currency: defaultCurrencyCode },
   });
+
+  /**
+   * Clear the typed override so the same number is never silently reinterpreted in a
+   * different currency.
+   */
   function changeCurrency(next: CurrencyCode) {
     if (next === currency) return;
     setCurrency(next);
@@ -375,6 +401,11 @@ export function ProjectForm({
     </form>
   );
 }
+
+/**
+ * Convert local input back to timestamps while preserving unchanged instants. Editing
+ * a running entry leaves its end open.
+ */
 export function EntryForm({
   entry,
   projects,

@@ -1,3 +1,9 @@
+/**
+ * @file Browser half of annual-browser.ts. Mount production components with fictional
+ * workspace state and coordinate simulated time, invoice approvals, fees and tax
+ * inspections with the driver.
+ */
+
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { ConversionFields, conversionDraft, conversionTerms } from "../../src/components/payment-conversion";

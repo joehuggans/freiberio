@@ -1,3 +1,10 @@
+/**
+ * @file DE-2026.2 preview engine for purchases, direct bank classifications and
+ * invoice payments. Outputs dated contributions, never filings. For BMF and ELSTER
+ * sources and unverified assumptions see
+ * docs/accounting.md#form-definitions-and-assumptions.
+ */
+
 import { covers } from "./tax-rules";
 import { category2026, rules2026 as rules, vatLines } from "./rules-2026";
 import { ratio, euros, settlement, valuationSchema } from "./exchange";
@@ -22,14 +29,30 @@ import type { BankTransaction } from "./bank";
 
 export const revision = rules.id;
 export const collectedVatLine = 17;
+
 const supported = (date: string) => covers(rules, date);
+
+/**
+ * Group self-assessed VAT choices for the form and preview. Membership alone does not
+ * establish a supported posting.
+ */
 export function isReverse(v: Item["vat"]) {
   return v === "eu" || v === "outside" || v === "domestic";
 }
+
+/**
+ * Decide whether the item needs the input entitlement field under the expense’s saved
+ * VAT status.
+ */
 export function inputVatApplies(item: Item, status: Expense["status"]) {
   return status === "REGULAR" &&
     (isReverse(item.vat) || item.vat === "standard" || item.vat === "reduced");
 }
+
+/**
+ * Calculate one line’s gross, business share, recoverable input and cost in minor
+ * units. This arithmetic can run on a draft that is still ineligible to post.
+ */
 export function impact(i: Item, status: Expense["status"]) {
   const rate =
     i.vat === "standard"
@@ -67,6 +90,11 @@ export function impact(i: Item, status: Expense["status"]) {
     disallowed: cost - deductible,
   };
 }
+
+/**
+ * Return only the fields affected by a category change. Preserve gross value when
+ * switching to rent, and clear assumptions that no longer apply when leaving it.
+ */
 export function categoryChange(item: Item, category: Item["category"], status: Expense["status"]): Partial<Item> {
   if (category === item.category) return {};
   if (category === "homeRent") {
@@ -87,13 +115,21 @@ export function categoryChange(item: Item, category: Item["category"], status: E
   return { category };
 }
 
-// Split each cumulative payment across a balanced tree of item totals. Each
-// split rounds one child half-up and assigns the exact remainder to the other.
-// Both children are monotone, so even one-cent instalments cannot claw back
-// a cent already assigned. Item order breaks ties, independent of chunk size.
+/**
+ * Amounts for one purchase line before allocation across payments, including the
+ * gross value used as its weight.
+ */
 type Impact = ReturnType<typeof impact>;
+
 const part = (amount: number, weight: number, total: number) =>
   total ? ratio(amount, weight, total) : 0;
+
+/**
+ * Split cumulative payments across a balanced tree of item totals. Prefix sums give
+ * each branch's gross weight. Round one child half up and assign the exact remainder
+ * to the other. Both shares grow monotonically, so a later instalment cannot take a
+ * cent back. Item order breaks ties.
+ */
 function distribute(items: { gross: number }[], paid: number) {
   const sums = [0];
   for (const i of items) sums.push(sums.at(-1)! + i.gross);
@@ -111,6 +147,12 @@ function distribute(items: { gross: number }[], paid: number) {
   split(0, items.length, paid);
   return gross;
 }
+
+/**
+ * Split each line’s paid share into cost, input VAT and private use.
+ * @param paid - Total paid through this instalment in minor units. Subtract the prior
+ *   result to get the postings for this payment alone.
+ */
 export function cumulativeShares(items: Impact[], paid: number) {
   const gross = distribute(items, paid);
   return items.map((item, k) => {
@@ -128,6 +170,12 @@ export function cumulativeShares(items: Impact[], paid: number) {
     };
   });
 }
+
+/**
+ * Return the choices and thresholds for asset categories. Return null for ordinary
+ * postings and categories requiring separate review. Eligibility still depends on the
+ * item's circumstances.
+ */
 export function assetOptions(item: Item, e: Expense) {
   const k = category2026[item.category];
   if (typeof k === "number" || k === "review") return null;
@@ -144,6 +192,11 @@ export function assetOptions(item: Item, e: Expense) {
     standalone: k !== "peripheral",
   };
 }
+
+/**
+ * Calculate annual depreciation and residual balances from the acquisition date.
+ * @param cost - Depreciable basis in minor units after the input VAT calculation.
+ */
 export function assetSchedule(asset: Asset, cost: number) {
   if (
     asset.method === "review" ||
@@ -171,11 +224,19 @@ export function assetSchedule(asset: Asset, cost: number) {
   }
   return result;
 }
+
+/**
+ * Flag 22 December through 10 January for additional review. A date inside the window
+ * alone cannot determine the recognition year.
+ */
 export function nearBoundary(day: string) {
   return day.slice(5) <= "01-10" || day.slice(5) >= "12-22";
 }
-// Only the fee generated for a single conversion has a fixed, linked
-// payment. A category label alone cannot establish that relationship.
+
+/**
+ * Only the fee generated for a single conversion has a fixed, linked payment. A
+ * category label alone cannot establish that relationship.
+ */
 export function yearEndConversionFee({ expense, payments }: Draft) {
   const [payment] = payments;
   return payments.length === 1 && payment.method === "conversion" &&
@@ -184,15 +245,20 @@ export function yearEndConversionFee({ expense, payments }: Draft) {
     nearBoundary(payment.date);
 }
 
-// The 2026 preview applies the timing test from § 11 EStG and BFH X R 2/21
-// to monthly rent. A shift requires both payment and due date to fall in
-// the same year-end window (22 December through 10 January).
-// A missing fact leaves the decision open instead of defaulting to cash year.
+/**
+ * The 2026 preview applies the timing test from § 11 EStG and BFH X R 2/21 to monthly
+ * rent. A shift requires both payment and due date to fall in the same year-end
+ * window (22 December through 10 January). A missing fact leaves the decision open
+ * instead of defaulting to cash year.
+ * @returns The recognition year or null when the editor must supply missing facts.
+ */
 export function rentEuerYear(item: Item, paidOn: string): number | null {
   if (!paidOn) return null;
   const paidYear = Number(paidOn.slice(0, 4));
   if (!nearBoundary(paidOn)) return paidYear;
   if (!item.rentPeriod || !item.rentDueDate) return null;
+  // Name each window by its January year so a December payment can be compared with a
+  // January due date across the calendar boundary.
   const januaryYear = paidOn.slice(5, 7) === "01" ? paidYear : paidYear + 1;
   const rentYear = Number(item.rentPeriod.slice(0, 4));
   if (
@@ -203,6 +269,10 @@ export function rentEuerYear(item: Item, paidOn: string): number | null {
   return paidYear;
 }
 
+/**
+ * One dated contribution in euro cents. The printed line and electronic field number
+ * have meaning only within their form.
+ */
 export type Field = {
   form: "EÜR" | "UStVA" | "USt 2 A";
   line: number;
@@ -211,9 +281,12 @@ export type Field = {
   date: string;
   difference?: boolean;
 };
-// A 2026 posting carries both its printed form line and its Kennzahl.
-// Emit both VAT forms from the same amount so summary() can filter the
-// advance period without dropping the amount from the annual return.
+
+/**
+ * A 2026 posting carries both its printed form line and its Kennzahl. Emit both VAT
+ * forms from the same amount so summary() can filter the advance period without
+ * dropping the amount from the annual return.
+ */
 function collector() {
   const entries: Field[] = [];
   function euer(line: number, amount: number, date: string) {
@@ -232,6 +305,7 @@ function collector() {
   }
   return { entries, euer, vat };
 }
+
 const unknown = "No verified rules for this tax year.";
 const check = "Check the tax treatment.";
 const yearEnd = "Review the year-end allocation for recurring payments.";
@@ -242,9 +316,13 @@ const unsupportedPurchase =
 const unsupportedSale =
   "Automatic GBP reporting requires one VAT treatment on a regular VAT invoice settled in EUR.";
 const assetReview = "Review the asset, business use and depreciation.";
-// Only a fee paid from a linked GBP receipt into EUR qualifies. The euro
-// equivalent is the difference of the two rounded settlement legs, so a
-// half-cent on the principal never becomes a second exchange gain or loss.
+
+/**
+ * Only a fee paid from a linked GBP receipt into EUR qualifies. The euro equivalent
+ * is the difference of the two rounded settlement legs, so a half-cent on the
+ * principal never becomes a second exchange gain or loss.
+ * @returns Eligible euro-cent amounts keyed by the generated fee expense ID.
+ */
 export function conversionFees({ ledger, rows }: Finance) {
   const values = new Map<string, number>();
   const accounts = new Map(rows.map((r) => [r.id, r.currencyCode]));
@@ -273,9 +351,12 @@ export function conversionFees({ ledger, rows }: Finance) {
   }
   return values;
 }
-// 2026 preview, §§ 15 and 13b(1)–(2) UStG. Ordinary input VAT waits for
-// supply and invoice receipt. For the supported non-EU service, cap the
-// invoice date at the end of the month after supply. See docs/business-rules.md.
+
+/**
+ * 2026 preview, §§ 15 and 13b(1)–(2) UStG. Ordinary input VAT waits for supply and
+ * invoice receipt. For the supported non-EU service, cap the invoice date at the end
+ * of the month after supply. See docs/business-rules.md.
+ */
 function expenseVatDay(e: Expense, vat: Item["vat"]) {
   if (!e.serviceDate) return null;
   if (!isReverse(vat))
@@ -284,10 +365,16 @@ function expenseVatDay(e: Expense, vat: Item["vat"]) {
   if (!e.date) return null;
   const limit = new Date(e.serviceDate + "T00:00:00Z");
   if (!Number.isFinite(limit.getTime())) return null;
+  // Day zero of the second following month gives the last day of the first, including
+  // 29 February in a leap year.
   limit.setUTCMonth(limit.getUTCMonth() + 2, 0);
   return [e.date, limit.toISOString().slice(0, 10)].sort()[0];
 }
 
+/**
+ * Return a candidate day only when the relevant lines agree on one month and their
+ * required dates are known. With no applicable VAT line there is no suggestion.
+ */
 export function suggestedExpenseVatDate(e: Expense) {
   let day: string | null = null;
   for (const item of e.items) {
@@ -299,6 +386,12 @@ export function suggestedExpenseVatDate(e: Expense) {
   return day;
 }
 
+/**
+ * Evaluate the entire draft, including evidence, dated payments and assets.
+ * @param feeValue - Euro cents established by conversionFees for a linked charge.
+ * @param statement - Qualifying proof from feeStatementIndex, when available.
+ * @returns Totals and review reasons even when an issue suppresses all postings.
+ */
 export function expensePreview(d: Draft, feeValue?: number, statement?: BankTransaction) {
   const { expense: e, assets, payments } = d;
   const items = e.items.map((i) => impact(i, e.status));
@@ -495,6 +588,11 @@ export function expensePreview(d: Draft, feeValue?: number, statement?: BankTran
     paid,
   };
 }
+
+/**
+ * Translate a direct classification into 2026 form contributions or a blocking
+ * reason. A transfer can reconcile a statement row without posting income or cost.
+ */
 export function directPreview(
   c: Pick<
     Classification,
@@ -543,6 +641,9 @@ export function directPreview(
     if (nearBoundary(r.date)) return hold(yearEnd);
     if (c.kind === "standard" || c.kind === "reduced") {
       const rate = rules[c.kind];
+      // The 2026 preview accepts a one-cent difference from VAT calculated on the
+      // full gross amount. Treat this tolerance as an application rule pending
+      // independent review.
       if (
         !c.vatMinor ||
         c.vatMinor >= c.amount ||
@@ -560,8 +661,12 @@ export function directPreview(
   }
   return { entries, reason: null };
 }
-// Restrict GBP to one documented business receipt converted in full. Three
-// distinct clocks: access to the funds, VAT period, and actual exchange.
+
+/**
+ * Evaluate one GBP receipt converted in full. Keep receipt valuation, VAT period and
+ * exchange date separate. The gain and loss mappings are product assumptions awaiting
+ * independent review.
+ */
 function sterlingPreview(
   invoice: SalesInvoice,
   p: Payment,
@@ -647,8 +752,13 @@ function sterlingPreview(
   }
   return { entries, reason: null };
 }
-// Matching proves payment, while posting needs a separately reviewed tax date.
-// Use the original invoice lines, never the post-fee bank credit.
+
+/**
+ * Matching proves payment, while posting needs a separately reviewed tax date. Use
+ * the original invoice lines, never the post-fee bank credit.
+ * @param before - Cumulative minor units allocated to this invoice before this
+ *   payment. The order determines which share receives a rounding cent.
+ */
 export function invoicePreview(
   invoice: SalesInvoice,
   payment: Payment,
@@ -748,8 +858,11 @@ export function invoicePreview(
   }
   return { entries, reason: null };
 }
-// Preserve historical confirmations. Ask for review if a changed rule can
-// affect a previously confirmed posting, without rewriting the saved record.
+
+/**
+ * Preserve historical confirmations. Ask for review if a changed rule can affect a
+ * previously confirmed posting, without rewriting the saved record.
+ */
 export function currentConfirmation(d: Draft) {
   const { expense: e, payments } = d;
   return (
@@ -761,6 +874,10 @@ export function currentConfirmation(d: Draft) {
   );
 }
 
+/**
+ * Sum only profit-relevant EÜR lines. Return null if no such line was posted,
+ * distinguishing no entries from a zero result.
+ */
 export function businessTotals(entries: Field[]) {
   // Withdrawals and owner contributions appear on the form but never affect profit.
   let income = 0,
@@ -775,6 +892,11 @@ export function businessTotals(entries: Field[]) {
   return posted ? { income, expenses, profit: income - expenses } : null;
 }
 
+/**
+ * Estimate VAT from already grouped fields for one form. Supplying individual
+ * contributions would lose repeated fields.
+ * @param column - Zero selects UStVA codes and one selects annual USt 2 A codes.
+ */
 export function vatTotals(entries: Field[], column: 0 | 1) {
   if (!entries.length) return null;
   const amount = (key: keyof typeof rules.vat) =>

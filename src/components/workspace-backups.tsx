@@ -1,3 +1,8 @@
+/**
+ * @file Local export and replacement workflow for the complete workspace, including
+ * attachments. Plaintext exports leave the vault's protection. See docs/backups.md.
+ */
+
 "use client";
 
 import {
@@ -28,6 +33,10 @@ const downloadId = "download-encrypted-backup";
 const changed = "freiberio-backup-started";
 const day = 86_400_000;
 
+/**
+ * Share download start times between views and tabs for this owner. The browser
+ * cannot confirm that a file reached disk or remains readable.
+ */
 function useBackupHistory(owner: string) {
   const { t, dateLocale } = useLanguage();
   const key = `freiberio-backup-download:${owner}`;
@@ -123,6 +132,10 @@ function focusDownload() {
   button?.scrollIntoView({ block: "center" });
 }
 
+/**
+ * Mark a backup due after 30 days or when this browser has no prior download.
+ * Unavailable storage leaves the history unknown.
+ */
 export function BackupReminder({ owner }: { owner: string }) {
   const { t } = useLanguage();
   const { today, days, status, available } = useBackupHistory(owner);
@@ -160,6 +173,10 @@ export function BackupReminder({ owner }: { owner: string }) {
   );
 }
 
+/**
+ * Keep file selection, download revision and user confirmations separate. A selected
+ * backup alone never authorises replacing the live workspace.
+ */
 export function WorkspaceBackups({ owner }: { owner: string }) {
   const { t, errorText, dateLocale } = useLanguage();
   const navigation = useNavigationGuard();
@@ -188,6 +205,10 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     t("A restore is in progress. Leave this page?"),
   );
 
+  /**
+   * Bundle the encrypted envelope and its objects. Remember which revision the user
+   * was offered before allowing a restore.
+   */
   async function downloadEncrypted() {
     if (operation.current) return;
     operation.current = true;
@@ -220,6 +241,10 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     }
   }
 
+  /**
+   * Create a plaintext bundle in memory and trigger a browser download. The
+   * /api/backups argument goes to the local workspace dispatcher.
+   */
   async function download() {
     if (operation.current || !acknowledged) return;
     operation.current = true;
@@ -236,7 +261,8 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       const text = JSON.stringify(bundle(result.backup, result.objects, true));
-      // Check the exact file we are about to offer, including its byte size.
+      // Recheck the snapshot against the standalone backup limit. Receipt
+      // bytes are separate objects in the larger downloadable bundle.
       const snapshot = readWorkspaceBackup(JSON.stringify(result.backup));
       const url = URL.createObjectURL(
         new Blob([text], { type: "application/json" }),
@@ -268,6 +294,10 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     }
   }
 
+  /**
+   * Discard any previous selection and parse the chosen bundle locally. Keep
+   * attachment bytes available for restore only after validation.
+   */
   async function selectFile(file?: File) {
     if (operation.current) return;
     files.current = {};
@@ -300,6 +330,10 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     }
   }
 
+  /**
+   * Replace the workspace against the downloaded revision. A conflict invalidates the
+   * prior confirmation. Success signals other tabs and reloads Home.
+   */
   async function restore() {
     if (
       operation.current ||

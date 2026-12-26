@@ -1,4 +1,10 @@
+/**
+ * @file Manual entry and live timer controls in WorkspaceApp. src/lib/manual-time.ts
+ * resolves local intervals. The vault persists start and stop operations.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useRef, useState } from "react";
@@ -20,6 +26,10 @@ import { SelectField } from "./select-field";
 type Dates = { date: string; start: string; endDate: string; end: string };
 export type TimeEntryMode = "manual" | "timer";
 
+/**
+ * Keep the working description, project and date fields across input modes and clear
+ * submitted values only after a successful save.
+ */
 export function TimeEntryBar({
   projects,
   mode,
@@ -96,6 +106,7 @@ export function TimeEntryBar({
     setError("");
   }
 
+  /** Suggest an overnight end date until the user supplies an explicit one. */
   function changeDates(change: Partial<Dates>) {
     setError("");
     setDates((previous) => {
@@ -126,6 +137,10 @@ export function TimeEntryBar({
         : t("Date");
   const otherDay = dates.date && dates.endDate && dates.date !== dates.endDate;
 
+  /**
+   * Stop an existing timer by ID or validate the active mode's fields for a new
+   * entry. The in-flight ref guards against two submissions before a render.
+   */
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (busy || submitting.current) return;

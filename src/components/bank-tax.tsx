@@ -1,4 +1,11 @@
+/**
+ * @file Classification and review drawers for bank rows. Prepare local drafts and
+ * previews here. src/lib/vault/bank.ts validates each command against the complete
+ * workspace. See docs/business-rules.md.
+ */
+
 "use client";
+
 import { taxSettingsOn } from "@/lib/profile-history";
 import { billPairs, type BillShare } from "@/lib/bill-pairs";
 import { useState, useMemo, useId } from "react";
@@ -53,6 +60,11 @@ import {
 } from "./finance-controls";
 
 type Props = { data: Finance; row: BankTransaction; actions: Actions };
+
+/**
+ * Separate known bank amounts from values that still depend on a receipt-day exchange
+ * rate.
+ */
 function ConversionBreakdown({
   payment, currency, rate, fee, unit, income,
 }: {
@@ -119,6 +131,11 @@ function ConversionBreakdown({
     </details>
   );
 }
+
+/**
+ * Review one saved receipt's dates, fees and valuations. Show the proposed posting
+ * before requesting an explicit acknowledgement.
+ */
 function RecordedSale({
   data,
   row,
@@ -489,6 +506,11 @@ function RecordedSale({
     </form>
   );
 }
+
+/**
+ * Choose between allocations to existing invoices and a full receipt with settlement
+ * evidence. Only plain EUR credits can be split across invoices.
+ */
 function Incoming({
   data,
   row,
@@ -642,6 +664,8 @@ function Incoming({
           source: fx?.source ?? row.account,
           fee: fx?.unknown ? null : fee,
           feeCurrency: unit,
+          // The settlement rate explains this credit. Income and VAT valuations are
+          // separate decisions made in tax review.
           valuations: [],
         }, file ? [file] : undefined);
       }}
@@ -873,9 +897,12 @@ function Incoming({
     </form>
   );
 }
-// The manual picker and new-expense reminder share eligibility, order and
-// payment choices. A reminder needs at least an amount match, a reference,
-// or both date and supplier. None of these selects a payment.
+
+/**
+ * The manual picker and new-expense reminder share eligibility, order and payment
+ * choices. A reminder needs at least an amount match, a reference, or both date and
+ * supplier. None of these selects a payment.
+ */
 function ExpenseMatches({
   existing,
   row,
@@ -1041,6 +1068,10 @@ function ExpenseMatches({
   );
 }
 
+/**
+ * Initial task for a statement row. It lets callers open a particular match or review
+ * directly instead of starting from the generic chooser.
+ */
 export type BankWorkflow =
   | {
       mode:
@@ -1059,6 +1090,10 @@ export type BankWorkflow =
   | { mode: "edit"; expenseId: string }
   | { mode: "unlink"; matchId: string };
 
+/**
+ * Coordinate unassigned amounts, personal shares and payment links. Draft choices are
+ * reversible until the selected command is saved.
+ */
 export function Classification({
   data: current,
   row,
@@ -1250,6 +1285,11 @@ export function Classification({
       bankId: row.id,
       entry,
     });
+
+  /**
+   * Seed a bill from the available debit. Only an untouched row can supply the
+   * original foreign amount for the whole purchase.
+   */
   function create() {
     const original = remaining === -row.amountMinor ? row.original : null;
     const e = newExpense(
@@ -1269,6 +1309,11 @@ export function Classification({
   function propose(d: Draft, paymentId?: string) {
     actions.guard(() => attachMatch(d, paymentId));
   }
+
+  /**
+   * Propose a link to an existing payment or append a new payment to the draft. Cap a
+   * same-currency payment at the smaller of the bill and bank balances.
+   */
   function attachMatch(d: Draft, paymentId?: string) {
     const e = d.expense;
     if (paymentId) {
@@ -1368,6 +1413,11 @@ export function Classification({
         }
       />
     );
+
+  /**
+   * Check for unsaved changes before replacing the classification draft with an
+   * allocation workflow.
+   */
   function selectAllocation(action: () => void) {
     actions.guard(() => {
       update(initialEntry);

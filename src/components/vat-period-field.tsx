@@ -1,4 +1,11 @@
+/**
+ * @file Select a VAT period using dated profile settings. src/lib/vat-period.ts
+ * supplies the period boundaries. Foreign-currency values may still need a specific
+ * month.
+ */
+
 "use client";
+
 import { taxSettingsOn } from "@/lib/profile-history";
 
 import { useId } from "react";
@@ -7,6 +14,10 @@ import { formatVatPeriod, vatPeriod, vatPeriodOptions } from "@/lib/vat-period";
 import { useLanguage } from "./language-provider";
 import { TermHelp } from "./term-help";
 
+/**
+ * Resolve frequency on each candidate day. Preserve the distinction between two
+ * valuation months inside the same quarterly or annual period.
+ */
 export function VatPeriodField({
   settings, value, original, suggestion, reference, source, payment, showMonth, disabled, onChange,
 }: {

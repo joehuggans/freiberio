@@ -1,6 +1,11 @@
+/**
+ * @file Shared Playwright navigation for desktop and small screens. Follow visible
+ * controls to exercise section routing and guarded links.
+ */
+
 import type { Page } from "playwright-core";
 
-// Follow the same sidebar and section tabs a user sees, including on a phone.
+/** Follow the same sidebar and section tabs a user sees, including on a phone. */
 export async function goToSection(page: Page, path: string) {
   const selector = 'a[href="' + path + '"]';
   const tab = page.locator(".workspace-tabs").locator(selector);

@@ -1,4 +1,10 @@
+/**
+ * @file Redeem a password reset link in the browser. Account recovery and vault
+ * recovery are separate operations. See docs/authentication.md.
+ */
+
 "use client";
+
 import {useEffect, useRef, useState} from "react";
 import Link from "next/link";
 import {authClient} from "@/lib/auth-client";
@@ -8,6 +14,10 @@ import {LanguageSwitcher} from "./language-switcher";
 import {ThemeToggle} from "./theme-toggle";
 import {NewAccountPasswordFields} from "./account-password-fields";
 
+/**
+ * Read the fragment once and remove it from browser history. The server verifies the
+ * token when the user submits a new account password.
+ */
 export function ResetAccountPassword() {
   const {t, errorText} = useLanguage();
   const token = useRef("");

@@ -1,3 +1,8 @@
+/**
+ * @file Examples of line rounding, tracked quantities and draft validation. See
+ * invoice-issue.test.ts for the additional checks on a final document.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

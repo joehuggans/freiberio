@@ -1,3 +1,9 @@
+/**
+ * @file Create dated corrections and cancellations for an issued invoice.
+ * vault/invoices.ts stores the adjustment separately so the original document stays
+ * reproducible.
+ */
+
 import { z } from "zod";
 import {
   berlinDay,
@@ -26,7 +32,15 @@ export const adjustmentSchema = z.strictObject({
   changeLabel: z.string().min(1).max(100),
   totalLabel: z.string().min(1).max(100),
 });
+
 export type Adjustment = z.infer<typeof adjustmentSchema>;
+
+/**
+ * Use the original language and the most recent corrected address. The caller
+ * supplies an issued invoice and its ordered history.
+ * @throws If the chain has ended, the date or sequence is invalid, or the correction
+ * lacks a reason or actual change.
+ */
 export function prepareAdjustment(
   invoice: { id: string; version: number; issued?: Issued },
   numbering: Numbering,

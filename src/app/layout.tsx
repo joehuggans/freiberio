@@ -1,3 +1,8 @@
+/**
+ * @file Root document for public and authenticated routes. Establish the language and
+ * navigation providers shared by account and workspace screens.
+ */
+
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { NavigationProvider } from "@/components/navigation";
@@ -5,6 +10,11 @@ import { LanguageProvider } from "@/components/language-provider";
 import { getLocale } from "@/lib/locale-server";
 import { audienceDescription } from "@/lib/registration";
 import { translator } from "@/lib/i18n";
+
+/**
+ * Use the request locale for the site description and keep icon paths aligned with
+ * scripts/generate-icons.mjs.
+ */
 export async function generateMetadata(): Promise<Metadata> {
   const t = translator(await getLocale());
   return {
@@ -30,12 +40,18 @@ export async function generateMetadata(): Promise<Metadata> {
     description: t(audienceDescription),
   };
 }
+
 export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f9f8f6" },
     { media: "(prefers-color-scheme: dark)", color: "#222120" },
   ],
 };
+
+/**
+ * Capture history state before hydration can overwrite it and apply the saved theme
+ * before first paint. The browser providers then take over these preferences.
+ */
 export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {

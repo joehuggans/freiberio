@@ -1,3 +1,8 @@
+/**
+ * @file Collect browser evidence and check drawer layouts and backup reminders using
+ * fictional records from the bank suite.
+ */
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -5,6 +10,10 @@ import type { Page } from "playwright-core";
 import { inspect, sealFile } from "../../src/lib/vault/receipts";
 import { type Locale, translator } from "../../src/lib/i18n";
 
+/**
+ * Seal the test receipt into the fixture's object map and return the metadata used by
+ * the expense record.
+ */
 export async function paperReceipt(
   key: CryptoKey,
   meta: { workspaceId: string; keyId: string },
@@ -22,6 +31,11 @@ export async function paperReceipt(
     salt,
   };
 }
+
+/**
+ * Capture selected screens and check usable space while the viewport changes. The
+ * test runner supplies the output location.
+ */
 export async function captureUX(
   page: Page,
   locale: Locale,

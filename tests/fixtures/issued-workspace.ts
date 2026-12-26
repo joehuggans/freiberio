@@ -1,9 +1,16 @@
+/**
+ * @file Create issued invoices for reconciliation tests using fixed document and
+ * party details. Callers can vary the invoice currencies.
+ */
+
 import { exampleBackup } from "./workspace-backup";
 import { initialReview, prepareDocument } from "../../src/lib/invoice-issue";
 import { parseWorkspaceBackup } from "../../src/lib/workspace-backup";
 import type { DraftInvoice } from "../../src/lib/invoices";
 
-// Stable fictional 2026 snapshots so the tests never depend on today's issue date.
+/**
+ * Stable fictional 2026 snapshots so the tests never depend on today's issue date.
+ */
 export function issuedWorkspace(currencies: ("EUR" | "GBP")[] = ["GBP"]) {
   const b = exampleBackup();
   const profile = b.businessProfile!;

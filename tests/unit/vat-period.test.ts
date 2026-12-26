@@ -1,3 +1,8 @@
+/**
+ * @file Check the date behind a VAT period label across locales, frequency changes
+ * and older saved selections.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { formatVatPeriod, periodDate, vatPeriod, vatPeriodOptions } from "../../src/lib/vat-period";

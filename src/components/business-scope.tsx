@@ -1,3 +1,8 @@
+/**
+ * @file Explain the supported business scope using the registration wording and the
+ * statutory reference. This display does not determine individual eligibility.
+ */
+
 import { supportedAudience } from "@/lib/registration";
 import { useLanguage } from "./language-provider";
 

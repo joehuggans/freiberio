@@ -1,3 +1,9 @@
+/**
+ * @file Apply reviewed statement imports, account mappings and reversals. The CSV
+ * parser never writes the ledger. Batch ownership comes from inserted row IDs, as
+ * described in docs/accounting.md.
+ */
+
 import {
   accountKey,
   accountLookup,
@@ -14,8 +20,10 @@ import { invalid } from "./workspace";
 type ImportCommand = Extract<BankCommand, { action: "import" }>;
 type ProfileChange = Extract<BankCommand, { action: "profile" }>["profile"];
 
-// Profiles and batch receipts require all three version 8 collections.
-// An import without a filename or profile can keep its earlier format.
+/**
+ * Profiles and batch receipts require all three version 8 collections. An import
+ * without a filename or profile can keep its earlier format.
+ */
 function enableImports(data: BankWorkspace) {
   data.version = 8;
   const { ledger } = data;
@@ -25,6 +33,10 @@ function enableImports(data: BankWorkspace) {
   return { imports: ledger.imports, profiles: ledger.profiles };
 }
 
+/**
+ * Bind reusable column settings to an existing account. Names must be unique ignoring
+ * case across the workspace, including on rename.
+ */
 export function saveImportProfile(
   data: BankWorkspace,
   accountId: string,
@@ -50,6 +62,9 @@ export function saveImportProfile(
   return { ok: true };
 }
 
+/**
+ * Remove a mapping without changing transactions or the receipts of earlier imports.
+ */
 export function deleteImportProfile(data: BankWorkspace, id: string) {
   const { profiles } = data.ledger;
   const index = profiles?.findIndex((profile) => profile.id === id) ?? -1;
@@ -59,6 +74,11 @@ export function deleteImportProfile(data: BankWorkspace, id: string) {
   return { ok: true };
 }
 
+/**
+ * Resolve or create accounts on the working copy and fill in missing IDs on the
+ * parsed rows. A named file must describe one explicit account selection.
+ * @returns The first row’s account ID for the batch and optional profile.
+ */
 function resolveAccounts(accounts: BankAccount[], command: ImportCommand) {
   const { filename, addAccount, revision, rows } = command;
   if (filename && (addAccount === undefined || revision === undefined))
@@ -103,6 +123,13 @@ function resolveAccounts(accounts: BankAccount[], command: ImportCommand) {
   return first.accountId!;
 }
 
+/**
+ * Reproduce the reviewed selection against current rows, including any possible
+ * duplicates explicitly accepted by the user. The optional profile and batch are part
+ * of the same save.
+ * @returns Counts of added rows, skipped rows and submitted overlap decisions.
+ * @throws DataError with status 409 if the selected indices have changed.
+ */
 export function importStatement(data: BankWorkspace, command: ImportCommand) {
   const accountId = resolveAccounts(data.bankAccounts, command);
   const { rows, decisions, expectedIndices, profile, filename } = command;
@@ -151,6 +178,11 @@ export function importStatement(data: BankWorkspace, command: ImportCommand) {
   return { imported: added.length, skipped, disputed };
 }
 
+/**
+ * Reverse a saved batch by ID, even after reload. Previously removed rows need no
+ * work. A link or classification on any remaining row blocks the entire reversal.
+ * Keep the dated receipt and archive its original row IDs.
+ */
 export function undoImport(data: BankWorkspace, id: string) {
   const { ledger, transactions } = data;
   const batch = ledger.imports?.find((item) => item.id === id);
@@ -168,6 +200,10 @@ export function undoImport(data: BankWorkspace, id: string) {
   return { ok: true };
 }
 
+/**
+ * Archive and remove one unallocated row. Its ID stays in the original batch so the
+ * history can account for an earlier removal.
+ */
 export function removeTransaction(data: BankWorkspace, id: string) {
   const { ledger, transactions } = data;
   const index = transactions.findIndex((row) => row.id === id);

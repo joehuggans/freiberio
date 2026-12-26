@@ -1,3 +1,9 @@
+/**
+ * @file Invoice-line VAT inputs and historical reason codes. The editor and
+ * invoice-issue.ts share this calculation. Report-year mappings are maintained
+ * separately in rules-2026.ts.
+ */
+
 export type VatInput = {
   vatRate: string;
   vatReason: string;
@@ -53,10 +59,13 @@ export const vatReasons = [
     help: "Describe the reason and applicable basis for charging no VAT.",
   },
 ] as const;
+
 export type VatReason = (typeof vatReasons)[number]["value"];
 
-// Older drafts saved the displayed label as the explanation. Keep those
-// defaults out of the custom explanation field and printed invoice notice.
+/**
+ * Older drafts saved the displayed label as the explanation. Keep those defaults out
+ * of the custom explanation field and printed invoice notice.
+ */
 export function isDefaultVatReasonText(
   reason: (typeof vatReasons)[number] | undefined,
   text: string,
@@ -69,7 +78,10 @@ export function isDefaultVatReasonText(
   );
 }
 
-// Keep older saved reasons readable/editable without offering uncommon cases on new lines.
+/**
+ * Keep older saved reasons readable/editable without offering uncommon cases on new
+ * lines.
+ */
 export function vatReasonOptions(currentReason = "") {
   return vatReasons
     .filter(
@@ -80,6 +92,10 @@ export function vatReasonOptions(currentReason = "") {
     .map(({ value, label, help }) => ({ value, label, description: help }));
 }
 
+/**
+ * Convert a percentage to integer basis points. Blank means undecided. Reject excess
+ * precision and values above 100%.
+ */
 export function parseVatRate(value: string): number | null {
   const text = value.trim().replace(",", ".");
   if (!text) return null;
@@ -92,11 +108,17 @@ export function parseVatRate(value: string): number | null {
   if (basisPoints > 10000) throw new Error("VAT cannot exceed 100%.");
   return basisPoints;
 }
+
 export function vatRateInput(basisPoints: number | null): string {
   return basisPoints == null
     ? ""
     : (basisPoints / 100).toFixed(2).replace(/\.?0+$/, "");
 }
+
+/**
+ * Only show the zero-rate follow-up fields for a valid explicit zero. Allow the user
+ * to finish typing incomplete input before validation.
+ */
 export function isZeroVat(value: string) {
   try {
     return parseVatRate(value) === 0;
@@ -104,6 +126,12 @@ export function isZeroVat(value: string) {
     return false;
   }
 }
+
+/**
+ * Round VAT half up on one non-negative net line. Require a reason at zero and extra
+ * text for open-ended exemptions. Choosing a positive rate clears any previous
+ * zero-rate explanation.
+ */
 export function calculateVat(netMinor: number, input: VatInput) {
   const vatRateBasisPoints = parseVatRate(input.vatRate);
   if (vatRateBasisPoints == null)

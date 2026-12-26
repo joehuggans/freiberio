@@ -1,3 +1,9 @@
+/**
+ * @file Write the linked payment, allocation and match records shared by
+ * bank-sales.ts and bank-expenses.ts. Amounts use integer minor units. See
+ * docs/business-rules.md for the two balances.
+ */
+
 import {
   invoiceBalances,
   newExpense,
@@ -9,6 +15,11 @@ import {
 import { archive } from "./bank-ledger";
 import { invalid } from "./workspace";
 
+/**
+ * Allocate the entire payment to one target and attach its statement matches. The
+ * enclosing bank write validates totals after all dependent changes.
+ * @param allocationId - Reuse the saved ID when replacing a draft payment.
+ */
 export function addPayment(
   ledger: Ledger,
   target: string,
@@ -33,6 +44,10 @@ export function addPayment(
   }
 }
 
+/**
+ * Remove payments and their allocations and matches. The caller owns dependent fees,
+ * reviews and history and must collect those details before detaching.
+ */
 export function detachPayments(ledger: Ledger, paymentIds: Set<string>) {
   ledger.payments = ledger.payments.filter((p) => !paymentIds.has(p.id));
   ledger.allocations = ledger.allocations.filter(
@@ -41,6 +56,11 @@ export function detachPayments(ledger: Ledger, paymentIds: Set<string>) {
   ledger.matches = ledger.matches.filter((m) => !paymentIds.has(m.paymentId));
 }
 
+/**
+ * Create a paid conversion expense in the currency in which the fee was charged.
+ * @returns The new expense ID, or null for a zero or unresolved fee. The parent
+ * conversion preserves the distinction.
+ */
 export function recordFee(
   ledger: Ledger,
   status: Expense["status"],
@@ -69,6 +89,12 @@ export function recordFee(
   return fee.id;
 }
 
+/**
+ * Reorder the selected invoices by payment date and reopen reviews whose cumulative
+ * starting amount changed.
+ * @param reviewingPaymentId - Exclude a payment whose review is being replaced in the
+ *   same command.
+ */
 export function reconcileInstalments(
   ledger: Ledger,
   invoiceIds: Set<string>,

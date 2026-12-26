@@ -1,3 +1,8 @@
+/**
+ * @file Examples of currency precision, rate precedence and optional billing details.
+ * A missing override and a deliberately free rate have different effects.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

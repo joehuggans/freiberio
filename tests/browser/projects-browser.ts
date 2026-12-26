@@ -1,3 +1,8 @@
+/**
+ * @file Test project search, client filters, archived records and navigation between
+ * the project and client directories in the bank browser suite.
+ */
+
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { summary } from "../../src/lib/accounting";
@@ -6,6 +11,10 @@ import { finance } from "../../src/lib/ledger-validation";
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
 import { goToSection } from "./workspace-navigation";
 
+/**
+ * Extend the caller's fixture in place with additional clients, active projects and
+ * an archived project.
+ */
 export function addProjectExamples(backup: WorkspaceBackup) {
   for (const [index, name] of ["North Studio", "Garden Press"].entries()) {
     const clientId = "studio-" + index;

@@ -1,4 +1,8 @@
-// Only the schema of the local limits table is copied. No SMTP connection.
+/**
+ * @file Exercise concurrent reservations and rolling limits on an isolated copy of
+ * the DDEV table schema. No SMTP connection is made. See docs/smtp.md.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";

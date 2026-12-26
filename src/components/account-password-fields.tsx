@@ -1,10 +1,20 @@
+/**
+ * @file Shared account credential inputs for setup, change and reset. Keep these
+ * separate from the encryption gate's device passphrase fields.
+ */
+
 "use client";
+
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { useLanguage } from "./language-provider";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "@/lib/password-policy";
 import type { Message } from "@/lib/i18n";
 
+/**
+ * Use password-manager hints for the requested credential. Apply the current minimum
+ * length only when choosing a new password.
+ */
 export function AccountPasswordField({name, label, current = false, disabled = false}: {
   name: string; label: Message; current?: boolean; disabled?: boolean;
 }) {
@@ -20,6 +30,7 @@ export function AccountPasswordField({name, label, current = false, disabled = f
     </button>
   </span></label>;
 }
+
 export function NewAccountPasswordFields({disabled = false}: {disabled?: boolean}) {
   const {t} = useLanguage();
   return <>

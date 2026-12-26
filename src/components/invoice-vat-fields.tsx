@@ -1,4 +1,10 @@
+/**
+ * @file Invoice line editor for the numeric VAT rate and reason. src/lib/vat.ts owns
+ * the persisted values and calculations.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 import {
   isDefaultVatReasonText,
@@ -10,6 +16,10 @@ import {
 import type { EditorLine } from "@/lib/invoices";
 import { SelectField } from "./select-field";
 
+/**
+ * Retain older rates and reasons when reopening a draft. New choices use the current
+ * options and only zero-rate lines need a reason.
+ */
 export function InvoiceVatFields({
   line,
   number,

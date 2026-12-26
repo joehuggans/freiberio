@@ -1,4 +1,11 @@
+/**
+ * @file Statement list and entry point for import, matching and batch review. Filters
+ * select visible rows. Reconciliation and tax status use the full unlocked ledger.
+ * See docs/CODEBASE_READING_GUIDE.md.
+ */
+
 "use client";
+
 import { lazy, Suspense, useImperativeHandle, useMemo, useState } from "react";
 import {
   ArrowDownLeft,
@@ -42,6 +49,11 @@ const ImportHistory = lazy(() => import("./import-history"));
 const StatementImport = lazy(() => import("./statement-import"));
 
 export type BankActions = Actions;
+
+/**
+ * Combine URL filters from tax links with local search and paging. After a CSV save,
+ * clear restrictive filters so the newly imported rows can be found.
+ */
 export function Bank({
   data,
   refresh,

@@ -1,3 +1,8 @@
+/**
+ * @file Exercise encrypted originals independently of workspace JSON. Bind an object
+ * to its context and check incoming formats and size limits. See docs/backups.md.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -17,7 +22,9 @@ import { exampleBackup } from "../fixtures/workspace-backup";
 import { emptyLedger } from "../../src/lib/ledger";
 
 const data = new TextEncoder().encode("%PDF-1.6\nFictional attachment\n");
+
 const key = () => importRecoveryKey(generateRecoveryKey());
+
 test("file encryption binds workspace, key, file and plaintext digest", async () => {
   const root = await key(),
     meta = { workspaceId: crypto.randomUUID(), keyId: crypto.randomUUID() },

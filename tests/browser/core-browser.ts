@@ -1,3 +1,8 @@
+/**
+ * @file Test invoice credits and competing bill suggestions in the bank browser
+ * suite. The fixture deliberately mixes single and grouped settlements.
+ */
+
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
@@ -7,6 +12,10 @@ import { formatRate } from "../../src/lib/billing";
 import { newExpense } from "../../src/lib/ledger";
 import { receivables } from "../fixtures/receivables";
 
+/**
+ * Create both a uniquely identifiable bill pair and competing equal amounts so a
+ * guessed link would be observable.
+ */
 export function coreWorkspace() {
   const d = receivables(
     [47500, 50000, 10000],
@@ -32,6 +41,7 @@ export function coreWorkspace() {
   }));
   return d;
 }
+
 export async function checkCore(
   page: Page,
   locale: Locale,

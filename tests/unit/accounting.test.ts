@@ -1,3 +1,8 @@
+/**
+ * @file Examples of 2026 posting eligibility, payment timing, evidence and historical
+ * ledger compatibility. Read alongside docs/accounting.md for scope and assumptions.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -40,8 +45,10 @@ import { finance } from "../../src/lib/ledger-validation";
 import { readBmf, settlement, convert } from "../../src/lib/exchange";
 import { categoryIds } from "../../src/lib/expense-categories";
 import { category2026, rules2026 } from "../../src/lib/rules-2026";
+
 const day = "2026-03-20",
   uuid = () => crypto.randomUUID();
+
 const row = {
   account: "Local",
   amountMinor: -11900,
@@ -50,6 +57,7 @@ const row = {
   description: "Test",
   externalId: "A",
 };
+
 function start() {
   return writeData(exampleBackup(), "/api/bank", {
     action: "import",
@@ -57,6 +65,7 @@ function start() {
     expectedIndices: [0],
   }).backup;
 }
+
 function payment(amount = 11900, bankId?: string): ExpensePayment {
   const id = uuid();
   return {
@@ -79,6 +88,7 @@ function payment(amount = 11900, bankId?: string): ExpensePayment {
       : [],
   };
 }
+
 function example(): Draft {
   const expense = newExpense("REGULAR", day, 11900);
   Object.assign(expense, {
@@ -93,6 +103,7 @@ function example(): Draft {
   Object.assign(expense.items[0], { category: "office", vat: "standard" });
   return { expense, assets: [], payments: [payment()] };
 }
+
 const save = (draft: Draft, revision = 1) => ({
   action: "expense",
   ...draft,
@@ -100,6 +111,7 @@ const save = (draft: Draft, revision = 1) => ({
   revision,
   confirm: "confirm",
 });
+
 test("legacy stock survives plaintext and encrypted restore, edits and Undo", async () => {
   // A version 6 snapshot saved before retirement. The stock line follows
   // a materials line, so filtering must inspect more than the first item.

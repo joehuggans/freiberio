@@ -1,3 +1,9 @@
+/**
+ * @file Home summaries over grouped time entries from the unlocked workspace.
+ * Estimated earnings use current rates per currency. Accounting reports use separate
+ * ledger events.
+ */
+
 import { effectiveRate, type CurrencyCode, type VatFrequency } from "./billing";
 import type { ReviewCounts, Status } from "./types";
 import type { TaxReminder } from "./tax-reminders";
@@ -8,7 +14,7 @@ export type DashboardPeriod = {
   monthEnd: string;
 };
 
-// Match the browser-local entry dates used by the tracker and reports.
+/** Match the browser-local entry dates used by the tracker and reports. */
 export function dashboardPeriod(now: Date): DashboardPeriod {
   const year = now.getFullYear(),
     month = now.getMonth();
@@ -39,6 +45,10 @@ export type WorkSummary = {
   entryCount: number;
 };
 
+/**
+ * Aggregate billable seconds by project before pricing. Count missing-rate time
+ * explicitly so an incomplete estimate is distinguishable from zero earnings.
+ */
 export function summarizeWork(
   groups: WorkGroup[],
   projects: ProjectRate[],

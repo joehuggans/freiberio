@@ -1,4 +1,11 @@
+/**
+ * @file Manage verified email, account passwords and passkeys from the signed-in
+ * account page. These controls do not unlock encrypted records. See
+ * docs/authentication.md.
+ */
+
 "use client";
+
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { authClient } from "@/lib/auth-client";
@@ -10,6 +17,10 @@ import { WorkspaceLink } from "./navigation";
 import { AccountPasswordField, NewAccountPasswordFields } from "./account-password-fields";
 import { validAccountPassword } from "@/lib/password-policy";
 
+/**
+ * Show available actions from the session's credential metadata. The server still
+ * checks mailbox verification and session freshness on sensitive operations.
+ */
 export function AccountAccess({ email, verified, emailAvailable, hasPassword, passkeys, returnTo, linkError }: {
   email: string;
   verified: boolean;
@@ -68,6 +79,8 @@ export function AccountAccess({ email, verified, emailAvailable, hasPassword, pa
           const newPassword = String(values.get("newPassword"));
           if (!validAccountPassword(newPassword)) throw new Error("Use an account password of 15–128 characters.");
           if (newPassword !== values.get("confirmPassword")) throw new Error("Account passwords do not match.");
+          // Initial setup has no current password to prove. The dedicated endpoint
+          // checks for an existing credential under a database lock.
           const result = hasPassword
             ? await authClient.changePassword({newPassword, currentPassword: String(values.get("currentPassword")), revokeOtherSessions: true})
             : await authClient.$fetch("/set-account-password", {method: "POST", body: {newPassword}});

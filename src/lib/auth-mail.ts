@@ -1,14 +1,28 @@
+/**
+ * @file Server-only delivery for account links. Keep the token, recipient and SMTP
+ * diagnostics out of logs. See docs/smtp.md for configuration and limits.
+ */
+
 import "server-only";
 import { db } from "./db";
 import { reserveAuthEmail, validMailLimits } from "./auth-mail-limits";
 import { translator, type Locale } from "./i18n";
 import { createSmtpTransport, smtpConfig } from "./smtp";
 
+/**
+ * Check local configuration, including quotas for remote delivery. This does not test
+ * relay connectivity.
+ */
 export function authMailConfigured() {
   const config = smtpConfig(process.env);
   return !!config && (config.local || validMailLimits(process.env));
 }
 
+/**
+ * Send a localised plain-text account link and close the transport. A normal return
+ * includes throttled requests, so callers cannot infer delivery.
+ * @throws On missing configuration or delivery failure.
+ */
 export async function sendAuthEmail(
   to: string,
   url: string,

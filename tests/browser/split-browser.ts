@@ -1,3 +1,9 @@
+/**
+ * @file Exercise shared debits and partial payments through the expense and bank
+ * drawers. Include a conflicting update while an editor still holds an older
+ * revision.
+ */
+
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import type { Page } from "playwright-core";

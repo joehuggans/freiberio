@@ -1,3 +1,8 @@
+/**
+ * @file Production PM2 entry for a prebuilt Next.js application. Bind the single
+ * process to loopback for the front-end proxy. See docs/development.md.
+ */
+
 module.exports = {
   apps: [
     {

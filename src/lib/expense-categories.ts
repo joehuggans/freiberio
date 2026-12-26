@@ -1,4 +1,10 @@
+/**
+ * @file Stable keys used by ledger records and backups. Labels come from i18n.ts. The
+ * tax-year mappings in rules-2026.ts depend on IDs, so keep retired keys readable.
+ */
+
 import type { Message } from "./i18n";
+
 export const expenseCategories = {
   software: {
     group: "Software and online services",
@@ -425,8 +431,16 @@ export const expenseCategories = {
   string,
   { group: Message; label: Message; description: Message }
 >;
+
 export type Category = keyof typeof expenseCategories;
+
 // Stored IDs also cover historical records and backup imports.
 export const categoryIds = Object.keys(expenseCategories) as Category[];
+
+/**
+ * Allow historical stock entries to round-trip while omitting that choice for new
+ * items.
+ */
 export const isSelectableCategory = (id: Category): boolean => id !== "stock";
+
 export const selectableCategoryIds = categoryIds.filter(isSelectableCategory);

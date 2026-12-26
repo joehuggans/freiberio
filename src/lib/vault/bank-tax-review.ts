@@ -1,3 +1,9 @@
+/**
+ * @file Write review decisions for expenses, classifications and settled sales.
+ * Calculators supply eligibility and rule revisions. The final ledger check validates
+ * the combined result. See docs/accounting.md.
+ */
+
 import {
   conversionFees,
   currentConfirmation,
@@ -29,12 +35,20 @@ type ReopenCommand = Extract<BankCommand, { action: "reopen" }>;
 type ExpenseCommand = Extract<BankCommand, { action: "expense" }>;
 type SaleReview = Extract<BankCommand, { action: "reviewSale" }>;
 
+/**
+ * Return the supported rule revision for the supplied event date. Reject confirmation
+ * if that date has no verified release.
+ */
 export function confirmationRule(date: string) {
   const rules = rulesForDate(date);
   if (!rules) invalid("No verified rules for this tax year.");
   return rules.id;
 }
 
+/**
+ * Resolve the identifier according to the review kind. Bank reviews carry the
+ * statement row ID, while sale and expense reviews carry the record's own ID.
+ */
 function reviewTarget(ledger: Ledger, { kind, id }: ReopenCommand) {
   switch (kind) {
     case "bank":
@@ -46,6 +60,10 @@ function reviewTarget(ledger: Ledger, { kind, id }: ReopenCommand) {
   }
 }
 
+/**
+ * Archive a confirmed decision and clear its review flags without undoing the
+ * underlying match.
+ */
 export function reopenReview(
   ledger: Ledger,
   command: ReopenCommand,
@@ -62,8 +80,10 @@ export function reopenReview(
   return { ok: true, notice: "Reopened for tax review." };
 }
 
-// A match or a transfer may have supplied the only proof of a fee.
-// Rebuild the statement lookup after the caller has removed the link.
+/**
+ * A match or a transfer may have supplied the only proof of a fee. Rebuild the
+ * statement lookup after the caller has removed the link.
+ */
 export function lostExpenseEvidence(data: BankWorkspace, expense: Expense) {
   if (!expense.confirmed) return false;
   const statementFor = feeStatementIndex(finance(data));
@@ -73,6 +93,10 @@ export function lostExpenseEvidence(data: BankWorkspace, expense: Expense) {
   );
 }
 
+/**
+ * Run the expense preview before setting a rule. The first blocking reason aborts the
+ * enclosing command.
+ */
 function confirmExpense(
   draft: Draft,
   feeValue: number | undefined,
@@ -86,6 +110,10 @@ function confirmExpense(
   draft.expense.rule = preview.revision;
 }
 
+/**
+ * Confirm each distinct selected bill on the same ledger copy. A stale or ineligible
+ * bill rejects the entire selection at the bankWrite boundary.
+ */
 export function confirmExpenses(data: BankWorkspace, ids: string[]) {
   const { ledger } = data;
   const index = indexLedger(ledger);
@@ -108,6 +136,10 @@ export function confirmExpenses(data: BankWorkspace, ids: string[]) {
   return { ok: true };
 }
 
+/**
+ * Decide whether an edited draft qualifies for explicit or carried-forward
+ * confirmation. Ignore review flags supplied by the editor.
+ */
 export function reviewExpenseEdit(
   ledger: Ledger,
   command: ExpenseCommand,
@@ -135,6 +167,10 @@ export function reviewExpenseEdit(
     archive(ledger, expense.id, "confirmed", { expense, payments, assets });
 }
 
+/**
+ * Apply date and source corrections before reviewing a sale. A paid conversion fee
+ * fixes its conversion date until reversal.
+ */
 function updateSalePayment(
   ledger: Ledger,
   sale: Conversion,
@@ -157,6 +193,11 @@ function updateSalePayment(
   sale.source = source;
 }
 
+/**
+ * Save a decision for an existing payment. Date corrections may reopen other
+ * instalments and resolving an unknown fee may add a new expense. Final validation
+ * checks the chosen valuations and VAT date.
+ */
 export function reviewSale(data: BankWorkspace, command: SaleReview) {
   const { ledger, transactions } = data;
   const sale = ledger.conversions.find((c) => c.id === command.id);

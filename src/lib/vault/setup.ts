@@ -1,10 +1,16 @@
+/**
+ * @file Browser-only prerequisites for first use or lost-key replacement. The
+ * encryption gate must first establish which operation the server allows. See
+ * docs/backups.md.
+ */
+
 import type { Message } from "../i18n";
 import {
   parseWorkspaceBackup,
   type WorkspaceBackup,
 } from "../workspace-backup";
 
-// New accounts start locally; no plaintext snapshot is fetched from the server.
+/** New accounts start locally; no plaintext snapshot is fetched from the server. */
 export function createEmptyWorkspace(): WorkspaceBackup {
   const now = new Date().toISOString();
   return parseWorkspaceBackup({
@@ -20,6 +26,10 @@ export function createEmptyWorkspace(): WorkspaceBackup {
   });
 }
 
+/**
+ * Collect unmet setup requirements for the form. Key verification is always required.
+ * The device passphrase matters only when remembering the key.
+ */
 export function encryptionSetupBlockers(state: {
   snapshotReady: boolean;
   recoveryKey: string;

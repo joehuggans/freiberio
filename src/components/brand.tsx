@@ -1,4 +1,10 @@
+/**
+ * @file Home link for the workspace shell. Use WorkspaceLink so the brand obeys the
+ * same unsaved-change checks as other navigation.
+ */
+
 "use client";
+
 import { WorkspaceLink } from "./navigation";
 import { useLanguage } from "./language-provider";
 

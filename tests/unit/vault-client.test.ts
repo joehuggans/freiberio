@@ -1,3 +1,8 @@
+/**
+ * @file Exercise the browser's encrypted transport and write queue with controlled
+ * responses, including stale revisions, session loss and timer continuity.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

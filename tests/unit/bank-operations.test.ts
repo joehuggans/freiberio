@@ -1,3 +1,8 @@
+/**
+ * @file Exercise the complete bankWrite command boundary on fictional snapshots. Use
+ * docs/testing.md to find individual handlers and their focused tests.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { isDeepStrictEqual } from "node:util";
@@ -10,6 +15,10 @@ import { parseWorkspaceBackup, type WorkspaceBackup } from "../../src/lib/worksp
 import { issuedWorkspace } from "../fixtures/issued-workspace";
 import { receivables } from "../fixtures/receivables";
 
+/**
+ * Flatten ledger collections for comparison. History and revision need separate
+ * checks because Undo restores the records while advancing both.
+ */
 function records({ ledger = emptyLedger(), ...workspace }: WorkspaceBackup) {
   const { history, revision, ...collections } = ledger;
   return { ...workspace, ...collections };
@@ -23,8 +32,12 @@ type Effects = {
   reply?: BankSaveResult;
 };
 
-// Compare complete workspaces without fixing generated IDs or timestamps.
-// Each scenario names the only collections allowed to change in that step.
+/**
+ * Compare complete workspaces without fixing generated IDs or timestamps. Each
+ * scenario names the only collections allowed to change in that step.
+ * @returns The original successful save result's snapshot, even after exercising Undo
+ * on a separate candidate.
+ */
 function save(before: WorkspaceBackup, command: Command, effects: Effects) {
   const original = structuredClone(before);
   const revision = before.ledger?.revision ?? 0;
@@ -156,6 +169,7 @@ test("import upgrades a v6 ledger and keeps batch ownership separate from profil
 
 const paymentRecords = ["payments", "allocations", "matches"] as const;
 const saleRecords = [...paymentRecords, "conversions"] as const;
+
 const fields = (data: WorkspaceBackup) => summary(finance(data), "Q4", 2026).fields;
 
 test("one debit settles two bills in one revision and each bill can be released independently", () => {

@@ -1,4 +1,9 @@
-// Called only by the local browser suite. Never select the real owner's records.
+/**
+ * @file DDEV-side setup and cleanup for tests/browser/passkeys-browser.ts. Scope
+ * every operation to the run’s two fictional accounts. Keep generated sessions inside
+ * the test process.
+ */
+
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
@@ -8,6 +13,10 @@ import { encryptWorkspace, generateRecoveryKey, importRecoveryKey } from "../../
 import { exampleBackup } from "./workspace-backup";
 import { createFictionalSession } from "./auth-session";
 
+/**
+ * Dispatch fixture operations only after checking the environment and run ID. The two
+ * accounts make it possible to assert ownership separately from session validity.
+ */
 async function main() {
   const [operation, run] = process.argv.slice(2);
   if (!/^[a-f0-9-]{36}$/.test(run ?? "") || process.env.IS_DDEV_PROJECT !== "true" ||
@@ -63,4 +72,5 @@ async function main() {
     await db.verification.deleteMany({where: {OR: [{value: {contains: run}}, ...(challenges.length ? [{identifier: {in: challenges}}] : [])]}});
   } else throw new Error("Unknown fixture operation");
 }
+
 main().catch(() => { console.error("Passkey fixture operation failed."); process.exitCode = 1; }).finally(() => db.$disconnect());

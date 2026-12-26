@@ -1,3 +1,9 @@
+/**
+ * @file Persist reusable CSV settings against bank accounts in the ledger. Named
+ * headers survive column reordering. bank-csv.ts needs positional indices for the
+ * current file.
+ */
+
 import { z } from "zod";
 import { currencyCodes, type CurrencyCode } from "./billing";
 
@@ -23,22 +29,33 @@ export const columnLabels = {
   direction: "Direction",
   status: "Status",
 } as const;
+
 export type Column = keyof typeof columnLabels;
+
 export const columns = Object.keys(columnLabels) as Column[];
+
 export const headerKey = (name: string) =>
   name.trim().replace(/\s+/gu, " ").toLowerCase();
+
 export const formats = {
   statement: "CSV statement",
   balance: "Wise balance statement",
   history: "Wise transaction history",
 } as const;
+
 export type Format = keyof typeof formats;
+
 export const historyFields: Column[] = [
   "sourceAmount",
   "sourceCurrency",
   "targetAmount",
   "targetCurrency",
 ];
+
+/**
+ * Choose the necessary columns for a history export, a split debit/credit file or a
+ * signed statement. Used by mapping and validation.
+ */
 export function requiredFields(history: boolean, split: boolean): Column[] {
   return [
     "date",
@@ -50,6 +67,7 @@ export function requiredFields(history: boolean, split: boolean): Column[] {
         : (["amount"] as const)),
   ];
 }
+
 const currency = z.enum(currencyCodes);
 export const profileSettings = z
   .strictObject({
@@ -78,7 +96,12 @@ export const importProfileSchema = profileSettings.safeExtend({
   id: z.uuid(),
   accountId: z.uuid(),
 });
+
 export type ImportProfile = z.infer<typeof importProfileSchema>;
+
+/**
+ * Zero-based indices in the current file. A value of -1 indicates an unmapped field.
+ */
 export type Mapping = Record<Column, number> & {
   split: boolean;
   currencyCode: CurrencyCode;
@@ -87,6 +110,10 @@ export type Mapping = Record<Column, number> & {
   balance: CurrencyCode | null;
 };
 
+/**
+ * Convert the selected indices to names. Reject blank or ambiguous headers that would
+ * prevent a later import from finding the same columns.
+ */
 export function profileFromMapping(
   headers: string[],
   mapping: Mapping,
@@ -136,6 +163,10 @@ export function profileFromMapping(
   });
 }
 
+/**
+ * Resolve each saved name afresh. Report missing or repeated headers in issues and
+ * leave those fields unassigned.
+ */
 export function applyProfile(profile: ImportProfile, headers: string[]) {
   const { split, currencyCode, monthFirst, decimal, balance } = profile;
   const mapping = {
@@ -157,8 +188,10 @@ export function applyProfile(profile: ImportProfile, headers: string[]) {
   return { mapping, issues };
 }
 
-// Only compare profiles within the same statement family. A single missing
-// column can be repaired, but never silently substituted (especially an ID).
+/**
+ * Only compare profiles within the same statement family. A single missing column can
+ * be repaired, but never silently substituted (especially an ID).
+ */
 export function profileChoices(
   profiles: ImportProfile[],
   headers: string[],

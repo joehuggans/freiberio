@@ -1,3 +1,8 @@
+/**
+ * @file Examples of invoice VAT parsing and line rounding. Ensure incomplete
+ * treatment stays distinguishable from a decided zero rate.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -13,6 +18,7 @@ const tax = (vatRate: string, vatReason = "", vatReasonText = "") => ({
   vatReason,
   vatReasonText,
 });
+
 test("VAT supports exact decimal percentages beyond the suggested presets", () => {
   assert.equal(parseVatRate("19"), 1900);
   assert.equal(parseVatRate("7,5"), 750);

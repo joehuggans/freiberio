@@ -1,7 +1,16 @@
+/**
+ * @file Profile controls for the invoice sequence and document logo. Keep the saved
+ * image compatible with logoSchema in src/lib/invoice-number.ts.
+ */
+
 import { useState } from "react";
 import { berlinDay, invoiceNumber, type Numbering } from "@/lib/invoice-number";
 import { useLanguage } from "./language-provider";
 
+/**
+ * Edit the profile's numbering and logo draft through callbacks. Saving these
+ * settings does not regenerate previously issued documents.
+ */
 export function InvoiceSettings({
   numbering: n,
   logo,
@@ -15,6 +24,11 @@ export function InvoiceSettings({
 }) {
   const { t } = useLanguage();
   const [failed, setFailed] = useState(false);
+
+  /**
+   * Scale a local JPEG or PNG to the logo area, flatten transparency onto white and
+   * bound the encoded JPEG before replacing the draft value.
+   */
   async function load(file: File) {
     setFailed(false);
     try {

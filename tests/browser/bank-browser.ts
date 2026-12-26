@@ -1,3 +1,9 @@
+/**
+ * @file Host runner for bank, expense and review scenarios. Select a fixture and
+ * intercept vault operations before handing the page to the individual checks. See
+ * docs/testing.md.
+ */
+
 import { checkSettingsHistory } from "./settings-history-browser";
 import { checkStockFilter, stockWorkspace } from "./stock-browser";
 import { goToSection } from "./workspace-navigation";
@@ -1383,6 +1389,7 @@ async function main() {
     fixture("cleanup");
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

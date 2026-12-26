@@ -1,3 +1,8 @@
+/**
+ * @file Check relay configuration, emergency disablement and recipient restrictions
+ * on the standalone delivery test. See docs/smtp.md.
+ */
+
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";

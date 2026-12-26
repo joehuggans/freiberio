@@ -1,3 +1,8 @@
+/**
+ * @file Exercise profile section routing, unsaved values and independent saves within
+ * the timer suite's browser context.
+ */
+
 import assert from "node:assert/strict";
 import type { Dialog, Page } from "playwright-core";
 import { switchLanguage } from "./language-browser";

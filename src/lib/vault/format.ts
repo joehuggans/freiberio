@@ -1,12 +1,24 @@
+/**
+ * @file Wire contracts shared by the browser and authenticated vault routes. Only
+ * public envelope metadata and encoded ciphertext belong here. The decrypted payload
+ * has a separate schema in workspace-backup.ts.
+ */
+
 import { z } from "zod";
 
 // 64 MiB plaintext plus base64 encoding, authentication tag and metadata.
 export const MAX_VAULT_BYTES = 90 * 1024 * 1024;
+
 const base64 = (length: number) =>
   z
     .string()
     .length(length)
     .regex(/^[A-Za-z0-9_-]+$/);
+
+/**
+ * Validate transport shape and limits before storage or decryption. Successful
+ * parsing alone establishes neither ownership nor authenticity.
+ */
 export const envelopeSchema = z.strictObject({
   format: z.literal("freiberio-encrypted-workspace"),
   version: z.literal(1),
@@ -21,8 +33,10 @@ export const envelopeSchema = z.strictObject({
     .max(MAX_VAULT_BYTES - 1024)
     .regex(/^[A-Za-z0-9_-]+$/),
 });
+
 export type VaultEnvelope = z.infer<typeof envelopeSchema>;
-// Only an explicit null from the authenticated status endpoint means setup.
+
+/** Only an explicit null from the authenticated status endpoint means setup. */
 export const vaultStatusSchema = z
   .strictObject({
     workspaceId: envelopeSchema.shape.workspaceId.regex(/\S/),

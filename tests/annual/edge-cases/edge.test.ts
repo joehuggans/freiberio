@@ -1,3 +1,8 @@
+/**
+ * @file Replay selected variations of a base practice and compare each stage against
+ * its matching journal. See docs/tax-year-testing.md.
+ */
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { finance } from "../../../src/lib/ledger-validation";

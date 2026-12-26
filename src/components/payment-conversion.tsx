@@ -1,3 +1,9 @@
+/**
+ * @file Edit settlement evidence for one invoice payment. Bank rates explain the
+ * credit. Separate tax valuations are handled in finance-controls.tsx and
+ * src/lib/exchange.ts.
+ */
+
 "use client";
 
 import type { BankTransaction } from "@/lib/bank";
@@ -18,6 +24,10 @@ type ConversionDraft = {
   source: string;
 };
 
+/**
+ * Seed positive statement fees and the booking date. A missing fee decision remains
+ * open even if the statement reports zero.
+ */
 export function conversionDraft(row: BankTransaction): ConversionDraft {
   // A zero in a receiving account can omit a fee taken in the other currency.
   const fee = row.fee?.amount ? row.fee : undefined;
@@ -33,6 +43,11 @@ export function conversionDraft(row: BankTransaction): ConversionDraft {
   };
 }
 
+/**
+ * Resolve fee currency and rate source for the receipt preview. An unknown fee
+ * permits a provisional net ratio. The resulting rate cannot establish the fee
+ * independently.
+ */
 export function conversionTerms(
   row: BankTransaction,
   invoice: { total: number; currency: CurrencyCode },
@@ -58,6 +73,10 @@ export function conversionTerms(
   } as const;
 }
 
+/**
+ * Label the rate by source and show the currency direction. Shorten calculated rates
+ * for display only, leaving the underlying quote intact.
+ */
 export function BankRate({ rate, method, from, to }: {
   rate: string;
   method: Conversion["rateMethod"];
@@ -77,6 +96,10 @@ export function BankRate({ rate, method, from, to }: {
   );
 }
 
+/**
+ * Collect fee evidence and any manual rate source while retaining the user's inputs
+ * for each fee currency.
+ */
 export function ConversionFields({ row, invoice, paymentDate, draft, change, terms, mismatch }: {
   row: BankTransaction;
   invoice: { total: number; currency: CurrencyCode };

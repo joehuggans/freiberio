@@ -1,3 +1,8 @@
+/**
+ * @file Exercise manual intervals in local wall time, including overnight work,
+ * explicit end dates and clock values the runtime would otherwise normalise.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { manualInterval, suggestedEndDate } from "../../src/lib/manual-time";

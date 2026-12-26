@@ -1,3 +1,8 @@
+/**
+ * @file Run local workspace commands directly through the browser dispatcher. Test
+ * relationships and persistence across edits independently of HTTP storage.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { exampleBackup } from "../fixtures/workspace-backup";
@@ -19,6 +24,7 @@ function empty() {
   data.invoices = [];
   return data;
 }
+
 function harness(initial = empty()) {
   let snapshot = initial;
   return {
@@ -39,6 +45,7 @@ function harness(initial = empty()) {
     },
   };
 }
+
 function populated() {
   const h = harness();
   h.write("workspace", {
@@ -57,6 +64,7 @@ function populated() {
   const project = h.data.projects[0];
   return { h, client, project };
 }
+
 function manual(projectId: string, description = "Work", seconds = 3601) {
   const end = Date.now() - 60000;
   return {
@@ -68,6 +76,7 @@ function manual(projectId: string, description = "Work", seconds = 3601) {
     endedAt: new Date(end).toISOString(),
   };
 }
+
 function edit(invoice: WorkspaceBackup["invoices"][number]) {
   return {
     action: "save",
@@ -89,6 +98,7 @@ function edit(invoice: WorkspaceBackup["invoices"][number]) {
     })),
   };
 }
+
 test("browser workspace preserves CRUD, rate inheritance, colour allocation and atomic failures", async () => {
   const { h, client, project } = populated();
   assert.equal(project.currencyCode, "GBP");

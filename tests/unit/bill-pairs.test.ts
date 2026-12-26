@@ -1,3 +1,8 @@
+/**
+ * @file Exercise the handoff from two-bill suggestions to a single reversible ledger
+ * command, including reuse of existing payments.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { billPairs } from "../../src/lib/bill-pairs";

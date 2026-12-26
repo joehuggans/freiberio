@@ -1,3 +1,9 @@
+/**
+ * @file Business profile inputs for workspace settings. Section saves and older
+ * whole-profile submissions share the same conversion from a displayed rate to stored
+ * minor units.
+ */
+
 import { numberingSchema, logoSchema } from "./invoice-number";
 import { z } from "zod";
 import type { BusinessProfile } from "./types";
@@ -11,6 +17,7 @@ import {
 } from "./billing";
 
 const text = (max: number) => z.string().trim().max(max);
+
 export const billingAddressShape = {
   addressLine1: text(200),
   addressLine2: text(200),
@@ -100,6 +107,10 @@ const profileInputs = {
   }),
 } satisfies Record<ProfileSection, z.ZodObject>;
 
+/**
+ * Attach parsing errors to the editable rate field. Only a successful parse produces
+ * the persisted defaultHourlyRateMinor value.
+ */
 function withDefaultRate<T extends z.infer<typeof profileInputs.billing>>(
   { defaultHourlyRate, ...profile }: T,
   ctx: z.RefinementCtx,
@@ -128,11 +139,15 @@ export const profileSectionSchemas = {
   billing: profileInputs.billing.transform(withDefaultRate),
 };
 
+/**
+ * Return the form keys before transformation so the editor can select the fields
+ * owned by a section.
+ */
 export function profileFieldNames(section: ProfileSection) {
   return profileInputs[section].keyof().options;
 }
 
-// Keep compatibility with whole-profile saves from older forms.
+/** Keep compatibility with whole-profile saves from older forms. */
 export const businessProfileSchema = z
   .object({
     ...profileInputs.details.shape,

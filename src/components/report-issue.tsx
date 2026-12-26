@@ -1,10 +1,17 @@
+/**
+ * @file Offer a public issue link with static prompts. Keep private workspace details
+ * out of the generated URL.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 
 import { ExternalLink, Github } from "lucide-react";
 import { Dialog } from "./dialog";
 
 const issuesUrl = "https://github.com/joehuggans/freiberio/issues";
+
 export function ReportIssueDialog({ onClose }: { onClose: () => void }) {
   const { t } = useLanguage();
   // Only static prompts go to GitHub; never include workspace data or the page URL.

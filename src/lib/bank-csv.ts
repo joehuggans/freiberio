@@ -1,3 +1,9 @@
+/**
+ * @file Turn local CSV text into validated bank rows for bank.ts. A balance statement
+ * gives signed bookings. A Wise history export needs a chosen balance and a direction
+ * for each leg. See docs/CODEBASE_READING_GUIDE.md.
+ */
+
 import { parse } from "csv-parse/browser/esm/sync";
 import { z } from "zod";
 import { currencyCodes } from "./billing";
@@ -10,9 +16,16 @@ import {
   type Mapping,
   type Format,
 } from "./import-profiles";
+
 export { columnLabels, type Mapping, type Column } from "./import-profiles";
 
 export type Statement = { headers: string[]; rows: string[][] };
+
+/**
+ * Infer the delimiter from the header and bound the number and size of records.
+ * Reject malformed input with a generic error so parser details cannot expose cell
+ * contents.
+ */
 export function readStatement(text: string): Statement {
   const start = text.trimStart();
   const firstLine = start.split(/[\r\n]/, 1)[0];
@@ -45,6 +58,10 @@ export function readStatement(text: string): Statement {
   );
 }
 
+/**
+ * Infer the statement family from headers. The import dialog uses it to select
+ * compatible profiles and decide whether to ask for a balance.
+ */
 export function detectFormat(headers: string[]): Format {
   const names = headers.map(headerKey);
   const has = (re: RegExp) => names.some((h) => re.test(h));
@@ -70,10 +87,19 @@ export function detectFormat(headers: string[]): Format {
   return "statement";
 }
 
+/**
+ * Seed the editable mapping. Unrecognised columns stay unassigned until the user can
+ * check them in the import preview.
+ */
 export function suggestMapping({ headers, rows }: Statement): Mapping {
   const names = headers.map(headerKey);
   const format = detectFormat(headers);
   const history = format === "history";
+
+  /**
+   * Prefer the candidate with the most usable cells. Return -1 for a repeated winning
+   * header, even on fields where a tie between distinct headers is allowed.
+   */
   function find(
     regex: RegExp,
     usable = (s: string) => !!s,
@@ -196,6 +222,11 @@ export function suggestMapping({ headers, rows }: Statement): Mapping {
     decimal: sample && /,\d{1,2}$/.test(sample) ? "," : ".",
   };
 }
+
+/**
+ * Preserve the printed booking day. Converting a timestamp to the browser's time zone
+ * could move a posting into a different reporting period.
+ */
 function bookingDate(value: string, monthFirst: boolean) {
   value = value.replace(
     /[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?$/,
@@ -211,6 +242,11 @@ function bookingDate(value: string, monthFirst: boolean) {
 }
 
 const currencySchema = z.enum(currencyCodes);
+
+/**
+ * List supported currencies seen on either side of history rows. A currency can
+ * appear here even if no completed movement qualifies for import.
+ */
 export function statementBalances(statement: Statement, m: Mapping) {
   const found = new Set(
     statement.rows
@@ -220,8 +256,10 @@ export function statementBalances(statement: Statement, m: Mapping) {
   return currencyCodes.filter((c) => found.has(c));
 }
 
-// History amounts are unsigned. A transfer to another person is not a
-// credit to our target balance. Only an internal conversion has both legs.
+/**
+ * History amounts are unsigned. A transfer to another person is not a credit to our
+ * target balance. Only an internal conversion has both legs.
+ */
 function historyLeg(
   cell: (i: number) => string,
   m: Mapping,
@@ -292,6 +330,11 @@ function historyLeg(
   };
 }
 
+/**
+ * Apply the reviewed mapping to a single account. Misconfiguration or an empty result
+ * throws. A bad row returns its field and record number, counting the header as row
+ * one, so the caller can stop the whole import.
+ */
 export function mapStatement(
   statement: Statement,
   mapping: Mapping,
@@ -425,8 +468,10 @@ export function mapStatement(
   return { rows };
 }
 
-// A balance statement may identify both currencies without supplying the
-// source amount. This hint belongs only to preview, never to the saved row.
+/**
+ * A balance statement may identify both currencies without supplying the source
+ * amount. This hint belongs only to preview, never to the saved row.
+ */
 export function conversionExample(
   file: Statement,
   rows: StatementRow[],

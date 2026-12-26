@@ -1,3 +1,9 @@
+/**
+ * @file Stage and read encrypted files for the signed-in workspace. MySQL tracks
+ * ownership and state, while object-store.ts holds bytes. Only the envelope save
+ * commits staged objects. See docs/encryption.md.
+ */
+
 import { z } from "zod";
 import { getWorkspace } from "@/lib/workspace";
 import { db } from "@/lib/db";
@@ -6,7 +12,14 @@ import { sameOrigin, json, vaultHeaders } from "@/lib/vault/server";
 
 const unavailable = () =>
   json({ error: "Private file storage is unavailable." }, 409);
+
 const max = 10 * 1024 * 1024 + 16;
+
+/**
+ * Dispatch by HTTP method. POST reserves capacity and cleans up old attempts, PUT
+ * writes exactly the reserved byte count and GET reads one object or lists committed
+ * IDs.
+ */
 async function handle(req: Request) {
   if (req.method !== "GET" && !sameOrigin(req))
     return json({ error: "Invalid request origin." }, 403);
@@ -84,6 +97,8 @@ async function handle(req: Request) {
   const obj = await db.vaultObject.findFirst({ where: { id, workspaceId } });
   if (!obj) return unavailable();
   if (req.method === "GET") {
+    // A pending upload can be read back before the envelope commits. Published files
+    // must belong to the current key.
     if (
       obj.state !== "pending" &&
       (obj.state !== "committed" || obj.keyId !== vault.keyId)
@@ -129,6 +144,11 @@ async function handle(req: Request) {
   });
   return done.count ? json({ ok: true }) : unavailable();
 }
+
+/**
+ * Share one error boundary across all three verbs. Avoid exposing storage paths or
+ * database diagnostics to the caller.
+ */
 export async function GET(req: Request) {
   try {
     return await handle(req);
@@ -136,5 +156,6 @@ export async function GET(req: Request) {
     return unavailable();
   }
 }
+
 export const POST = GET;
 export const PUT = GET;

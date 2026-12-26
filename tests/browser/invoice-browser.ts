@@ -1,5 +1,9 @@
-// Host-only browser check: fictional local account, in-memory encrypted vault,
-// isolated Brave contexts. Never reads or changes the owner's workspace.
+/**
+ * @file Run the invoice editor and review flow in both interface languages. Use
+ * isolated host browser contexts with a fictional local account and an in-memory
+ * encrypted vault. See docs/testing.md.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -219,6 +223,7 @@ async function main() {
     fixture("cleanup");
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

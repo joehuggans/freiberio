@@ -1,3 +1,9 @@
+/**
+ * @file Local dispatcher behind workspaceRequest. URL paths select in-memory views
+ * and commands, including bank and invoice handlers. See docs/architecture.md for the
+ * separate encrypted save.
+ */
+
 import { z } from "zod";
 import { profileOn, saveProfileHistory } from "../profile-history";
 import {
@@ -24,6 +30,10 @@ import {
 import { bankWrite } from "./bank";
 import { invoicesRead, invoicesWrite } from "./invoices";
 
+/**
+ * Assemble the Home view from one snapshot so time, invoice and tax indicators
+ * describe the same workspace revision.
+ */
 function dashboard(
   data: WorkspaceBackup,
   params: URLSearchParams,
@@ -116,6 +126,11 @@ function dashboard(
     taxReminders: nextTaxReminders(now, defaults?.vatFrequency, locale),
   };
 }
+
+/**
+ * Resolve a local read into a Response. The caller owns refresh, access checks and
+ * backup export.
+ */
 export function readData(
   data: WorkspaceBackup,
   url: URL,
@@ -134,6 +149,11 @@ export function readData(
       invalid("Invalid request.", 404);
   }
 }
+
+/**
+ * Run a command against an isolated copy and validate relationships before returning.
+ * @returns The candidate backup and caller result. Persistence belongs to client.ts.
+ */
 export function writeData(
   snapshot: WorkspaceBackup,
   path: string,

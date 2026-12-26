@@ -1,3 +1,8 @@
+/**
+ * @file Host runner for tracker, reporting, profile navigation and locking scenarios.
+ * Test elapsed time and tab isolation separately from server account recovery.
+ */
+
 import { goToSection } from "./workspace-navigation";
 // Host-only browser check: fictional local account, in-memory encrypted vault,
 // isolated Brave contexts. Never reads or changes the owner's workspace.
@@ -294,4 +299,5 @@ async function main() {
     fixture("cleanup");
   }
 }
+
 main().catch(error => { console.error(error); process.exitCode = 1; });

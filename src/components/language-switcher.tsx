@@ -1,10 +1,15 @@
+/**
+ * @file Present the two supported languages by their own names. LanguageProvider
+ * persists the selection and updates server text. See docs/translations.md.
+ */
+
 "use client";
 
 import { isLocale, type Locale } from "@/lib/i18n";
 import { useLanguage } from "./language-provider";
 import { SelectField } from "./select-field";
 
-// Inline flags render consistently even on devices without emoji flag glyphs.
+/** Inline flags render consistently even on devices without emoji flag glyphs. */
 function Flag({ language }: { language: Locale }) {
   return language === "de" ? (
     <svg aria-hidden="true" viewBox="0 0 30 18">

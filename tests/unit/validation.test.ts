@@ -1,3 +1,8 @@
+/**
+ * @file Exercise tracker input boundaries and preservation of elapsed time through
+ * edits, including daylight-saving changes and subsecond timestamps.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -6,6 +11,7 @@ import {
   manualSchema,
   csvCell,
 } from "../../src/lib/validation";
+
 test("measures real elapsed time across midnight and DST changes", () => {
   const now = new Date("2026-12-12T12:00:00Z");
   assert.equal(
@@ -77,6 +83,7 @@ test("CSV escaping handles commas, newlines, quotes and formula injection", () =
 });
 
 import { inputTimestamp, localInput } from "../../src/lib/types";
+
 test("editing status preserves the original seconds and milliseconds", () => {
   const original = "2026-12-10T12:34:56.789Z";
   assert.equal(inputTimestamp(localInput(original), original), original);

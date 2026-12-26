@@ -1,4 +1,10 @@
+/**
+ * @file Review changes to the links between bookings and payments. The vault handlers
+ * in bank-expenses.ts and bank-sales.ts decide which related records must change.
+ */
+
 "use client";
+
 import { useId, useState } from "react";
 import type { BankTransaction } from "@/lib/bank";
 import {
@@ -22,6 +28,10 @@ import type { Actions } from "./finance-controls";
 
 type Props = { data: Finance; row: BankTransaction; actions: Actions };
 
+/**
+ * Use the ledger's undo plan to show whether the payment survives unlinking and how
+ * that affects the outstanding bill.
+ */
 export function ExpenseUnlink({
   data,
   row,
@@ -118,6 +128,10 @@ export function ExpenseUnlink({
 
 type PaymentMethod = Exclude<ExpensePayment["method"], "conversion">;
 
+/**
+ * Let the user distinguish an existing payment from a new payment against the same
+ * bill before attaching a statement row.
+ */
 export function PaymentChoice({
   payment,
   match,
@@ -249,6 +263,10 @@ export function PaymentChoice({
   );
 }
 
+/**
+ * Preview the bank share released by reversing one receipt and identify related
+ * conversion rows. Submit the reversal against the current revision.
+ */
 export function ReverseSale({
   available,
   data,

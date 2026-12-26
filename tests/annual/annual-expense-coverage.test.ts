@@ -1,3 +1,9 @@
+/**
+ * @file Check how the annual suite counts distinct expense categories, including
+ * multiple items, review-only cases and retired keys. Coverage is reported separately
+ * for each year.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { selectableCategoryIds, type Category } from "../../src/lib/expense-categories";

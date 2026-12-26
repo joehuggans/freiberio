@@ -1,5 +1,11 @@
+/**
+ * @file Initialise the local DDEV environment only when .env is absent. Generate a
+ * per-installation authentication secret and leave existing configuration untouched.
+ */
+
 import { existsSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
+
 if (!existsSync(".env")) {
   writeFileSync(
     ".env",

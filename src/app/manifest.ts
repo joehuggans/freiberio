@@ -1,3 +1,8 @@
+/**
+ * @file Localised install metadata. Keep the start URL aligned with Home and the icon
+ * sizes aligned with scripts/generate-icons.mjs.
+ */
+
 import type { MetadataRoute } from "next";
 import { getLocale } from "@/lib/locale-server";
 import { audienceDescription } from "@/lib/registration";

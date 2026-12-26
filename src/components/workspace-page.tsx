@@ -1,3 +1,9 @@
+/**
+ * @file Server entry for workspace routes. Resolve the session once per render and
+ * pass the owner to EncryptionGate. Business records are loaded after browser unlock.
+ * See docs/architecture.md.
+ */
+
 import { headers } from "next/headers";
 import { cache, type ReactNode } from "react";
 import { redirect } from "next/navigation";
@@ -18,7 +24,7 @@ const getSession = cache(async () =>
   auth.api.getSession({ headers: await headers() }),
 );
 
-// Each page checks the session even when Next reuses the profile layout.
+/** Each page checks the session even when Next reuses the profile layout. */
 export async function ProfilePage({ section }: { section: ProfileSection }) {
   const session = await getSession();
   if (!session)
@@ -26,6 +32,10 @@ export async function ProfilePage({ section }: { section: ProfileSection }) {
   return <BusinessProfileFields section={section} owner={session.user.id} />;
 }
 
+/**
+ * Keep recognised tax filters in the sign-in destination. Ignore repeated query
+ * values so they cannot become a different return URL.
+ */
 export async function TaxWorkspacePage({
   review = false, searchParams,
 }: {
@@ -38,6 +48,10 @@ export async function TaxWorkspacePage({
   return <WorkspacePage section="taxes" taxReview={review} returnTo={returnTo} />;
 }
 
+/**
+ * Redirect unauthenticated visitors, letting profile children handle tab-specific
+ * returns. Key the unlocked shell by destination to reset page state on navigation.
+ */
 export async function WorkspacePage({
   section,
   children,

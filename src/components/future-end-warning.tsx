@@ -1,3 +1,8 @@
+/**
+ * @file Explain why a future end is allowed by src/lib/validation.ts. The tracker
+ * counts the whole saved interval immediately.
+ */
+
 import { TriangleAlert } from "lucide-react";
 import { useLanguage } from "./language-provider";
 

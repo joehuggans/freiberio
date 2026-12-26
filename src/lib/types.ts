@@ -1,4 +1,11 @@
+/**
+ * @file View data shared by the unlocked workspace and React components. See
+ * workspace-backup.ts for the persisted shape and profile-history.ts for
+ * date-specific settings.
+ */
+
 import type { CurrencyCode, VatFrequency } from "./billing";
+
 export type Status = "NON_BILLABLE" | "UNBILLED" | "BILLED";
 export type Client = {
   id: string;
@@ -44,6 +51,11 @@ export type ReviewCounts = {
   bankToClassify: number;
   taxToReview: number;
 };
+
+/**
+ * A selected view of tracker results, related entities and review counts. Finance and
+ * bank rows are optional, so absence need not mean an empty ledger.
+ */
 export type Data = ReviewCounts & {
   finance?: import("./ledger").Finance;
   transactions?: import("./bank").BankTransaction[];
@@ -91,30 +103,43 @@ export type BusinessProfile = {
   defaultHourlyRateMinor: number | null;
   paymentTermsDays: number;
 };
+
 export const statusLabels = {
   NON_BILLABLE: "Non-billable",
   UNBILLED: "Billable",
   BILLED: "Billed",
 } as const;
+
 export function formatDuration(seconds: number) {
   const s = Math.max(0, Math.floor(seconds));
   return `${String(Math.floor(s / 3600)).padStart(2, "0")}:${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 }
+
 export function hours(seconds: number, locale: "en" | "de" = "en") {
   const h = Math.floor(seconds / 3600),
     m = String(Math.floor((seconds % 3600) / 60)).padStart(2, "0");
   return locale === "de" ? `${h} Std. ${m} Min.` : `${h}h ${m}m`;
 }
+
+/**
+ * Build a local datetime input value using the offset at the event, which may differ
+ * from today's offset.
+ */
 export function localInput(value: string | Date) {
   const d = new Date(value);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 19);
 }
+
 export function localDate(value: Date) {
   return localInput(value).slice(0, 10);
 }
 
+/**
+ * Reuse the original instant on an unchanged field. Re-parsing a displayed time can
+ * discard milliseconds or select the other offset in a repeated hour.
+ */
 export function inputTimestamp(value: string, original?: string | null) {
   return original && value === localInput(original)
     ? original

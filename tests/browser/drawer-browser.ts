@@ -1,3 +1,8 @@
+/**
+ * @file Exercise financial drawers inside the bank browser fixture, including focus
+ * and draft state as the user moves between records.
+ */
+
 import { goToSection } from "./workspace-navigation";
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
 import { formatRate } from "../../src/lib/billing";

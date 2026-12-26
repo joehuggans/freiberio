@@ -1,3 +1,9 @@
+/**
+ * @file Validate the command objects sent by the finance dialogs before dispatch in
+ * bank.ts. These schemas check input shape. The handlers and ledger-validation.ts
+ * check relationships against the current workspace.
+ */
+
 import { z } from "zod";
 import { statementRowSchema } from "../bank";
 import { currencyCodes } from "../billing";
@@ -16,6 +22,11 @@ import {
 
 const revision = z.int().nonnegative(),
   id = z.uuid();
+
+/**
+ * The action selects a strict payload. Legacy imports may omit the revision, but a
+ * named statement also needs an explicit account decision at save time.
+ */
 export const bankCommandSchema = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("profile"),

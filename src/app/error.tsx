@@ -1,5 +1,12 @@
+/**
+ * @file Client error boundary for route rendering. Show a translated retry action
+ * without displaying the underlying exception.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
+
 export default function ErrorPage({ reset }: { reset: () => void }) {
   const { t } = useLanguage();
   return (

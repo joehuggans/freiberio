@@ -1,3 +1,9 @@
+/**
+ * @file Node entry for full-year bookkeeping tests. Validate the calendar and
+ * independent journal pairs before replaying each selected practice. See
+ * docs/tax-year-testing.md for filters and fixture conventions.
+ */
+
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import test, { after, afterEach } from "node:test";

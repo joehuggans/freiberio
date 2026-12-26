@@ -1,3 +1,8 @@
+/**
+ * @file Choose a pending or running timer's start in local time. TimeEntryBar decides
+ * whether to stage the change or update a running entry.
+ */
+
 "use client";
 
 import { useRef, useState } from "react";
@@ -7,6 +12,10 @@ import { localInput, localDate } from "@/lib/types";
 import { parseLocalTime } from "@/lib/manual-time";
 import { timerStartSchema } from "@/lib/validation";
 
+/**
+ * Stage a local start time and leave the dialog open on validation or save failure.
+ * The parent decides when a successful change can close it.
+ */
 export function TimerStartDialog({ startedAt, running, busy, onClose, onApply }: {
   startedAt: string | null;
   running: boolean;
@@ -23,6 +32,10 @@ export function TimerStartDialog({ startedAt, running, busy, onClose, onApply }:
   const submitting = useRef(false);
   const disabled = busy || saving;
 
+  /**
+   * Pass null for the current-time option. For an explicit time, preserve an
+   * unchanged instant and validate any replacement before calling onApply.
+   */
   async function apply(now = false) {
     if (busy || submitting.current) return;
     submitting.current = true;

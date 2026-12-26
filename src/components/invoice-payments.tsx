@@ -1,3 +1,8 @@
+/**
+ * @file Reconcile an invoice from its detail view. Use the same finance dialogs and
+ * ledger rules as Bank to avoid a second payment workflow.
+ */
+
 import { useState } from "react";
 import { invoiceCredits, type Finance } from "@/lib/ledger";
 import type { DraftInvoice } from "@/lib/invoices";
@@ -7,6 +12,10 @@ import { useFinanceDialogs } from "./finance-dialogs";
 import { useLanguage } from "./language-provider";
 import { WorkspaceLink } from "./navigation";
 
+/**
+ * Offer eligible credits using their available balances. Reload the invoice and its
+ * review context after a drawer save.
+ */
 export function InvoicePayments({
   invoice,
   data,

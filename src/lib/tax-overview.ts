@@ -1,3 +1,9 @@
+/**
+ * @file Build the Taxes view from accounting.summary, outstanding invoices and dated
+ * profile settings. Totals can coexist with unresolved work. See
+ * docs/accounting.md#taxes.
+ */
+
 import {
   calculatorFor,
   inVatPeriod,
@@ -14,6 +20,10 @@ import { reportingRules, supportedYears } from "./tax-rules";
 
 export type TaxFields = ReturnType<typeof summary>["fields"];
 
+/**
+ * Find outstanding regular-VAT invoices with a supported issue or service date. A
+ * partial payment can leave an invoice on this list.
+ */
 export function invoiceChecks(data: Finance) {
   const { balance } = invoiceBalances(data.ledger);
   return data.invoices.filter(
@@ -23,16 +33,26 @@ export function invoiceChecks(data: Finance) {
       balance(i.id, i.total).outstanding > 0,
   );
 }
+
+/** Count the same candidates used by the invoice review links. */
 export function invoiceCheckCount(data: Finance) {
   return invoiceChecks(data).length;
 }
+
+/**
+ * Open a single affected invoice directly, otherwise point to the filtered review
+ * list.
+ */
 export function invoiceCheckPath(checks: Finance["invoices"]) {
   return checks.length === 1
     ? invoicePath(checks[0].id)
     : "/invoices#invoice-checks";
 }
 
-// One statement row may cover several bills, a personal share and a conversion fee.
+/**
+ * Collect pending work reachable from one bank row, including a generated fee that
+ * has no separate bank match.
+ */
 export function transactionReviewItems(data: Finance, pending: TaxReview[], bankId: string) {
   const payments = new Set(data.ledger.matches.filter((m) => m.bankId === bankId).map((m) => m.paymentId));
   const expenses = new Set<string>();
@@ -47,6 +67,10 @@ export function transactionReviewItems(data: Finance, pending: TaxReview[], bank
   return pending.filter((item) => item.kind === "bank" ? item.id === bankId : expenses.has(item.id));
 }
 
+/**
+ * Assemble the EÜR, periodic VAT and annual VAT views and indicate whether the
+ * estimate is incomplete. Keep cross-year pending items available for navigation.
+ */
 export function taxOverview(data: Finance, period: string, year: number = reportingRules.year) {
   const calculator = calculatorFor(year);
   const { fields, pending, toClassify, rentYears } = summary(data, period, year);
@@ -109,8 +133,10 @@ export function taxOverview(data: Finance, period: string, year: number = report
   };
 }
 
-// A bank payment to the tax office cannot establish the declared amount.
-// This optional, signed worksheet input never becomes a ledger posting.
+/**
+ * A bank payment to the tax office cannot establish the declared amount. This
+ * optional, signed worksheet input never becomes a ledger posting.
+ */
 export function annualBalance(
   report: ReturnType<typeof taxOverview>,
   text: string,

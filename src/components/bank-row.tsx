@@ -1,4 +1,10 @@
+/**
+ * @file Summarise how one booking is allocated and route actions to the shared
+ * finance dialogs. The row can represent several payments even for one invoice.
+ */
+
 "use client";
+
 import { taxSettingsOn } from "@/lib/profile-history";
 import { ActionMenu } from "./action-menu";
 import { useId } from "react";
@@ -37,6 +43,7 @@ import type { Actions } from "./finance-controls";
 import type { BankWorkflow } from "./bank-tax";
 
 import { BankFacts, type ExpenseLink } from "./bank-split";
+
 export type InvoicePayment = { invoice: SalesInvoice; payment: Payment };
 type State = {
   label: string;
@@ -50,6 +57,7 @@ type State = {
   proof: ReadonlyMap<string, ReturnType<typeof evidence>>;
   links: ExpenseLink[];
 };
+
 function Shortcut({
   icon: Icon,
   label,
@@ -86,6 +94,7 @@ function Shortcut({
     </button>
   );
 }
+
 function ExpenseEvidence({
   proof,
   expense,
@@ -114,6 +123,10 @@ function ExpenseEvidence({
   );
 }
 
+/**
+ * Combine direct classifications with expense and sale links. Shortcuts send the
+ * displayed ledger revision so the vault can reject stale actions.
+ */
 export function BankRow({
   row,
   state,
@@ -153,6 +166,11 @@ export function BankRow({
     year: "numeric",
     timeZone: "UTC",
   });
+
+  /**
+   * Show an unfinished amount before any category label. Distinguish several payments
+   * of one invoice from payments of several invoices.
+   */
   function classification() {
     if (!amount) return t("Needs classification");
     if (remaining)

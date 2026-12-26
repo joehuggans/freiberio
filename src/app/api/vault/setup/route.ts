@@ -1,13 +1,21 @@
+/**
+ * @file Create revision one for the session's workspace. Subsequent writes, including
+ * recovery, go through the revision checks in the parent vault route.
+ */
+
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getWorkspace } from "@/lib/workspace";
 import { Prisma } from "@/generated/prisma/client";
 import { envelopeSchema, conflictMessage } from "@/lib/vault/format";
 import { json, sameOrigin, boundedJson, inputFailure } from "@/lib/vault/server";
+
 export const dynamic = "force-dynamic";
 
-// Mandatory initialization only. The browser creates and encrypts the empty
-// workspace. A unique workspaceId makes competing/repeated setup fail closed.
+/**
+ * Mandatory initialization only. The browser creates and encrypts the empty
+ * workspace. A unique workspaceId makes competing/repeated setup fail closed.
+ */
 export async function POST(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Invalid request origin." }, 403);
   const ctx = await getWorkspace(req.headers);

@@ -1,4 +1,8 @@
-// Fictional fixtures only, on the existing local DDEV database.
+/**
+ * @file Compare language selection, metadata, manifest and error pages across both
+ * supported locales using fictional records on local DDEV. See docs/translations.md.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -111,6 +115,7 @@ async function main() {
     await db.$disconnect();
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

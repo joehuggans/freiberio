@@ -1,3 +1,8 @@
+/**
+ * @file Shared route tabs using WorkspaceLink so navigation honours unsaved edits.
+ * The asset register is a filtered Expenses route.
+ */
+
 "use client";
 
 import type { Message } from "@/lib/i18n";

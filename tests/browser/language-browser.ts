@@ -1,3 +1,8 @@
+/**
+ * @file Shared language change for host browser suites. Wait for the document
+ * language before locating translated controls.
+ */
+
 import type { Page } from "playwright-core";
 import type { Locale } from "../../src/lib/i18n";
 

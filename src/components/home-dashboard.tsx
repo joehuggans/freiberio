@@ -1,3 +1,8 @@
+/**
+ * @file Home reads local aggregates via workspaceRequest. Time estimates come from
+ * src/lib/dashboard.ts and upcoming dates from src/lib/tax-reminders.ts.
+ */
+
 "use client";
 
 import { workspaceRequest } from "@/lib/vault/client";
@@ -20,6 +25,10 @@ import { dashboardPeriod, type DashboardData } from "@/lib/dashboard";
 import { bankClassificationPath, invoicePath, profilePaths, taxReviewPath, workspacePaths } from "@/lib/routes";
 import { WorkspaceLink } from "./navigation";
 
+/**
+ * Refresh the overview on focus, cross-tab storage changes and a timer so totals and
+ * calendar labels can roll over while the page stays open.
+ */
 export function HomeDashboard({
   name,
   refreshKey,

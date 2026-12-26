@@ -1,3 +1,9 @@
+/**
+ * @file Reporting overview and tax review queue over the unlocked ledger.
+ * src/lib/tax-overview.ts supplies the figures. See docs/accounting.md for supported
+ * years, worksheet mappings and known limitations.
+ */
+
 "use client";
 
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode } from "react";
@@ -69,6 +75,10 @@ function InvoiceCheck({ count }: { count: number }) {
   );
 }
 
+/**
+ * Show pending tax work alongside separate invoice checks. A caller that already
+ * computed the pending count can reuse it here.
+ */
 export function TaxNotice({
   data,
   compact = false,
@@ -161,6 +171,10 @@ const forms = {
   },
 } as const;
 
+/**
+ * Let the user trace each worksheet field back to its dated contributions. The
+ * frequency can be resolved per day when settings changed during the year.
+ */
 function TaxCard({
   frequency,
   form,
@@ -278,6 +292,7 @@ function TaxCard({
   );
 }
 
+/** Keep unavailable worksheet values visibly distinct from a calculated zero. */
 function Figure({ label, value }: { label: Message; value?: number | null }) {
   const { t, formatRate } = useLanguage();
   return (
@@ -322,6 +337,10 @@ function Period({
   );
 }
 
+/**
+ * Use the sign of net VAT to choose payable or refundable. Display its magnitude and
+ * keep the collected amount separate from the estimate.
+ */
 function PeriodFigures({ period }: { period: NonNullable<Report["period"]> }) {
   const { t, formatRate } = useLanguage();
   const { totals, collected } = period;
@@ -361,6 +380,10 @@ function PeriodFigures({ period }: { period: NonNullable<Report["period"]> }) {
   );
 }
 
+/**
+ * Use the entered advance amount only for this view's annual balance estimate. This
+ * input does not create a tax payment in the ledger.
+ */
 function AnnualFigures({ report }: { report: Report }) {
   const { t, formatRate } = useLanguage();
   const [text, setText] = useState("");
@@ -455,7 +478,9 @@ const reviewGroups = {
   confirm: "Review and confirm",
   separate: "Review separately",
 } as const;
+
 type Group = keyof typeof reviewGroups;
+
 // Keep the original explanations and count every source only once. Resolve
 // explicit reporting limitations before suggesting a missing receipt as a fix.
 const separateReasons = new Set<Message>([
@@ -474,12 +499,18 @@ const separateReasons = new Set<Message>([
   "Check the expense category. Freiberio can’t include this category in the tax preview.",
   "Review the sale, tax period and valuations separately.",
 ]);
+
+/**
+ * Give each record one queue group. A reporting limitation takes priority over
+ * missing evidence and routine confirmation.
+ */
 function groupFor(item: TaxReview): Group {
   if (item.reasons.some((reason) => separateReasons.has(reason)))
     return "separate";
   return item.reasons.includes("Missing evidence") ||
     item.reasons.includes("Confirm that you kept the fee statement or add evidence.") ? "evidence" : "confirm";
 }
+
 function ReviewGroup({
   group,
   items,
@@ -530,6 +561,7 @@ function ReviewGroup({
     </details>
   );
 }
+
 function ReviewList({
   items,
   open,
@@ -581,6 +613,10 @@ function ReviewList({
   );
 }
 
+/**
+ * Select the report year and VAT period from the URL. A transaction link narrows the
+ * review queue to the relevant sources, which can span multiple records.
+ */
 export function Taxes({
   data,
   refresh,
@@ -609,6 +645,11 @@ export function Taxes({
           }
         | undefined,
   );
+
+  /**
+   * Before following an invoice link, attach open groups and scroll position to this
+   * history entry so Back can restore the queue.
+   */
   function rememberView(event: React.MouseEvent) {
     if (
       !(event.target instanceof Element) ||

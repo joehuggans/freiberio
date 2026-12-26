@@ -1,3 +1,8 @@
+/**
+ * @file Check Home estimates and calendar reminders. Keep unpriced hours visible and
+ * exercise Berlin due dates independently of the tracker calendar.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -16,6 +21,7 @@ const project = {
   hourlyRateMinor: null,
   client: { billingCurrency: "GBP" as const, hourlyRateMinor: 9550 },
 };
+
 const group = (
   projectId: string,
   seconds: number,

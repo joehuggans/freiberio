@@ -1,3 +1,8 @@
+/**
+ * @file Protect the link-first registration contract across changes to the
+ * declaration requirement. See docs/authentication.md for the server checks.
+ */
+
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { Module } from "node:module";

@@ -1,3 +1,8 @@
+/**
+ * @file Open a historical stock purchase to test compatibility. Retired categories
+ * must remain filterable on old expenses without becoming new choices.
+ */
+
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { translator, type Locale, type Message } from "../../src/lib/i18n";

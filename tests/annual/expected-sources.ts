@@ -1,7 +1,14 @@
+/**
+ * @file Build the expected contribution lists for checks.ts from the journal and year
+ * reference. Do not call the production posting engine here.
+ */
+
 import type { AnnualCase, Expected } from "./scenario";
 
-// Build the source lists from the independent journal only. Payment dates
-// determine EÜR. Each payment has a separately specified VAT recognition date.
+/**
+ * Build the source lists from the independent journal only. Payment dates determine
+ * EÜR. Each payment has a separately specified VAT recognition date.
+ */
 export function sources({ expected, reference }: AnnualCase, extra?: NonNullable<Expected["variants"]>["mixed"]) {
   const { income: fields, rates } = reference;
   const purchases = expected.purchases.concat(extra?.purchases ?? []);

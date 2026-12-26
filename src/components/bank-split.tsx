@@ -1,4 +1,10 @@
+/**
+ * @file Reconstruct the parts of a bank debit from ledger links. The bank list,
+ * classification drawer and expense preview must agree about remaining amounts.
+ */
+
 "use client";
+
 import { useMemo, type ReactNode } from "react";
 import type { BankTransaction } from "@/lib/bank";
 import { currentConfirmation } from "@/lib/accounting";
@@ -21,6 +27,11 @@ export type ExpenseLink = {
   categories: string[];
   confirmed: boolean;
 };
+
+/**
+ * Show the original statement evidence for the entire booking even when the editor is
+ * allocating only the remaining share.
+ */
 export function BankFacts({ row }: { row: BankTransaction }) {
   const { t, formatRate } = useLanguage();
   return (
@@ -64,7 +75,7 @@ export function BankFacts({ row }: { row: BankTransaction }) {
   );
 }
 
-// The table and every drawer use the same allocation identities and tax status.
+/** The table and every drawer use the same allocation identities and tax status. */
 export function allocationIndex(
   b: Ledger,
   t: ReturnType<typeof useLanguage>["t"],
@@ -98,6 +109,10 @@ export function allocationIndex(
   return { index, expenses, confirmed, linksByRow };
 }
 
+/**
+ * Display where the bank amount went, including personal shares and money still
+ * available for classification.
+ */
 export function SplitSummary({
   row,
   links,
@@ -219,8 +234,10 @@ export function SplitSummary({
   );
 }
 
-// Replace this bill's saved shares with its draft links. An unpaid bill and
-// an unallocated debit are different balances, even when the amounts coincide.
+/**
+ * Replace this bill's saved shares with its draft links. An unpaid bill and an
+ * unallocated debit are different balances, even when the amounts coincide.
+ */
 export function ExpenseSplits({
   data,
   draft,

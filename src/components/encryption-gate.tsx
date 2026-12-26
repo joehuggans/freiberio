@@ -1,4 +1,11 @@
+/**
+ * @file Browser boundary between account access and readable business records.
+ * Coordinates setup, unlock, recovery and local locking with vault/client.ts. See
+ * docs/encryption.md.
+ */
+
 "use client";
+
 import {
   useEffect,
   useRef,
@@ -42,6 +49,10 @@ import {
   createEmptyWorkspace,
 } from "@/lib/vault/setup";
 
+/**
+ * Mount the workspace only for the unlocked owner. Clear navigation blockers when
+ * locking so an unsaved form cannot keep sensitive content on screen.
+ */
 export function EncryptionGate({
   owner,
   children,
@@ -97,6 +108,7 @@ export function EncryptionGate({
 }
 
 const loading = { status: "loading" } as const;
+
 type GateState =
   | typeof loading
   | { status: "error" }
@@ -107,10 +119,18 @@ async function readStatus(signal?: AbortSignal) {
   return vaultStatusSchema.parse(await serverJson("/api/vault", { signal }));
 }
 
+/**
+ * Scope the browser's wrapped recovery key to the account, workspace and key
+ * generation. A replacement must not reuse an old wrapper.
+ */
 function deviceKey(owner: string, workspaceId: string, keyId: string) {
   return `freiberio-device-key:${owner}:${workspaceId}:${keyId}`;
 }
 
+/**
+ * Own the secret-entry fields until unlock or recovery finishes. The owner key on
+ * this component resets those fields on account changes.
+ */
 function LockedWorkspace({ owner }: { owner: string }) {
   const { t, errorText } = useLanguage();
   const navigation = useNavigationGuard();
@@ -143,6 +163,11 @@ function LockedWorkspace({ owner }: { owner: string }) {
     // Fast Refresh can restart this effect while preserving the previous state.
     setGate(loading);
     setError("");
+
+    /**
+     * Offer initial setup only on an explicit null envelope. A failed status read
+     * must leave the vault locked.
+     */
     async function check() {
       try {
         const { workspaceId, envelope } = await readStatus(signal);
@@ -178,6 +203,11 @@ function LockedWorkspace({ owner }: { owner: string }) {
     void check();
     return () => controller.abort();
   }, [owner, retry]);
+
+  /**
+   * Serialise operations with a ref so a second submission cannot start before React
+   * paints the busy state.
+   */
   async function run(work: () => Promise<void>) {
     if (operation.current) return;
     operation.current = true;
@@ -258,6 +288,11 @@ function LockedWorkspace({ owner }: { owner: string }) {
       throw new Error("Invalid encrypted workspace.");
     return latest.envelope;
   }
+
+  /**
+   * If requested, persist only the locally wrapped key. Reject mismatched passphrases
+   * or unavailable storage before relying on this device for unlock.
+   */
   async function rememberKey(value: string, keyId: string) {
     if (!remember) return;
     if (passphrase !== confirmPassphrase)
@@ -291,6 +326,11 @@ function LockedWorkspace({ owner }: { owner: string }) {
     openVault(owner, key, saved, backup);
     navigation.clear();
   }
+
+  /**
+   * Read the current envelope before choosing a remembered or supplied key. Enter the
+   * workspace only after authenticated decryption and validation.
+   */
   async function unlock(submittedPassphrase = passphrase) {
     if (!envelope) return;
     await run(async () => {
@@ -325,6 +365,12 @@ function LockedWorkspace({ owner }: { owner: string }) {
     confirmPassphrase,
     acknowledged: ack,
   });
+
+  /**
+   * Stage attachments and verify a local encryption round trip. Setup creates
+   * revision one. Recovery must replace the expected revision. Read back the saved
+   * envelope before entering.
+   */
   async function enable() {
     if (!initial || setupBlockers.length) return;
     await run(async () => {

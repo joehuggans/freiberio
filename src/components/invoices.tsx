@@ -1,3 +1,9 @@
+/**
+ * @file Browser invoice list, draft editor and transition to review. Pricing lives in
+ * src/lib/invoices.ts. Local writes and tracked-time reservations belong to
+ * src/lib/vault/invoices.ts.
+ */
+
 "use client";
 
 import { berlinDay } from "@/lib/invoice-number";
@@ -39,6 +45,11 @@ type Editor = {
   notes: string;
   lines: EditorLine[];
 };
+
+/**
+ * Rebuild the editable fields from a saved draft, retaining the source entry
+ * snapshots used for exact pricing.
+ */
 function fromInvoice(invoice: DraftInvoice): Editor {
   return {
     id: invoice.id,
@@ -66,6 +77,11 @@ function fromInvoice(invoice: DraftInvoice): Editor {
     })),
   };
 }
+
+/**
+ * Dispatch an invoice request inside the unlocked browser. Surface a failed response
+ * to the editor so its current values remain available.
+ */
 async function api(path: string, body?: unknown, signal?: AbortSignal) {
   const response = await workspaceRequest(path, {
     cache: "no-store",
@@ -88,6 +104,10 @@ async function api(path: string, body?: unknown, signal?: AbortSignal) {
   return result;
 }
 
+/**
+ * Coordinate list, new and existing invoice routes. Keep editor changes separate from
+ * the last saved baseline and from the document review.
+ */
 export function Invoices({
   clients,
   defaultCurrencyCode,
@@ -273,6 +293,11 @@ export function Invoices({
       if (requestId === openRequest.current) setBusy(false);
     }
   }
+
+  /**
+   * Recheck any time selection passed from the tracker. If an entry is missing,
+   * already linked or in another currency, require a new selection.
+   */
   function newDraft() {
     const next: Editor = {
       clientId: "",
@@ -342,6 +367,11 @@ export function Invoices({
         ),
       );
   }
+
+  /**
+   * Validate draft shape and totals before submitting. Install the returned version
+   * as the new baseline and replace the creation URL after the first save.
+   */
   async function save(event: React.FormEvent) {
     event.preventDefault();
     if (!editor || busy) return;
@@ -375,6 +405,11 @@ export function Invoices({
       setBusy(false);
     }
   }
+
+  /**
+   * Fetch current document context for a clean, saved invoice. Reject a newer
+   * unissued version before asking the user to verify the PDF.
+   */
   async function beginReview() {
     if (!editor?.id || dirty || busy) return;
     setBusy(true);

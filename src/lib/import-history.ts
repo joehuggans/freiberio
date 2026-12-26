@@ -1,3 +1,9 @@
+/**
+ * @file Summaries and undo checks for saved statement batches. vault/bank-imports.ts
+ * owns the mutation. The receipt keeps row IDs so undo still works after reopening
+ * the vault.
+ */
+
 import { z } from "zod";
 import { bankTotals, type StatementRow, type BankTransaction } from "./bank";
 import { currencyCodes } from "./billing";
@@ -29,7 +35,13 @@ export const importReceiptSchema = z.strictObject({
   excluded: count,
   rowIds: z.array(z.uuid()).min(1).max(10000),
 });
+
 export type ImportReceipt = z.infer<typeof importReceiptSchema>;
+
+/**
+ * Use the full nonempty statement for dates and currencies. Only newly added rows
+ * contribute to totals, even on a partial reimport.
+ */
 export function summarizeImport(rows: StatementRow[], added: StatementRow[]) {
   let first = rows[0].date,
     last = first;
@@ -44,6 +56,11 @@ export function summarizeImport(rows: StatementRow[], added: StatementRow[]) {
     totals: bankTotals(added),
   };
 }
+
+/**
+ * Find surviving rows and links that would be orphaned by undo. Callers must also
+ * check that the batch exists and has not already been undone.
+ */
 export function previewUndo(
   receipt: ImportReceipt,
   transactions: BankTransaction[],

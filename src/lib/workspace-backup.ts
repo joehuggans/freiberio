@@ -1,3 +1,9 @@
+/**
+ * @file Portable business snapshot shared by vault decryption, imports and local
+ * writes. Ownership, sessions and keys stay outside this format. See docs/backups.md
+ * for compatible versions and separate document bytes.
+ */
+
 import { detailsFields, taxFields, profileHistorySchema, matchesLatest } from "./profile-history";
 import { ledgerSchema, emptyLedger } from "./ledger";
 import { finance, validateLedger } from "./ledger-validation";
@@ -11,7 +17,9 @@ import { z } from "zod";
 export const MAX_BACKUP_BYTES = 64 * 1024 * 1024;
 export const BACKUP_FORMAT = "freiberio-workspace";
 const id = z.string().min(1).max(100);
+
 const text = (length: number) => z.string().max(length);
+
 const timestamp = z.iso.datetime();
 const integer = z.number().int().min(0).max(2_147_483_647);
 const money = integer;
@@ -124,6 +132,10 @@ const invoiceSchema = z.strictObject({
   lines: z.array(lineSchema).max(500),
 });
 
+/**
+ * Check record shapes and collection limits. Call parseWorkspaceBackup to also
+ * validate version-specific relationships.
+ */
 export const workspaceBackupSchema = z.strictObject({
   format: z.literal(BACKUP_FORMAT),
   version: z.union([
@@ -145,6 +157,11 @@ export const workspaceBackupSchema = z.strictObject({
   entries: z.array(entrySchema).max(100_000),
   invoices: z.array(invoiceSchema).max(100_000),
 });
+
+/**
+ * The complete business graph at one point in time. Document entries reference
+ * originals packaged separately by vault/receipts.ts.
+ */
 export type WorkspaceBackup = z.infer<typeof workspaceBackupSchema>;
 
 export const invalidBackupMessage =
@@ -439,11 +456,17 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
       }
     }
   }
+  // The forward checks reject duplicate reservations. This reverse pass also catches
+  // a dangling line ID on an entry no invoice actually claimed.
   for (const entry of entries.values())
     requireValid(entry.invoiceLineId === null || reserved.has(entry.id));
   return data;
 }
 
+/**
+ * Enforce the plaintext size limit in UTF-8 bytes before decoding JSON and validating
+ * the workspace. An encrypted envelope must be opened first.
+ */
 export function readWorkspaceBackup(text: string): WorkspaceBackup {
   if (new TextEncoder().encode(text).byteLength > MAX_BACKUP_BYTES)
     throw new Error("This backup exceeds the 64 MB size limit.");
@@ -456,6 +479,10 @@ export function readWorkspaceBackup(text: string): WorkspaceBackup {
   return parseWorkspaceBackup(data);
 }
 
+/**
+ * Count the main record collections for a restore preview, including archived
+ * records. Older snapshots may have no bank rows.
+ */
 export function backupCounts(data: WorkspaceBackup) {
   return {
     clients: data.clients.length,

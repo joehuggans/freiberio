@@ -1,3 +1,8 @@
+/**
+ * @file Test invoice balances across partial receipts, overpayment attempts and
+ * outstanding VAT checks. See tests/fixtures/receivables.ts for units and ordering.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { allocate, receivables } from "../fixtures/receivables";
@@ -9,10 +14,12 @@ import { finance } from "../../src/lib/ledger-validation";
 import { invoicesRead } from "../../src/lib/vault/invoices";
 import { invoiceCredits } from "../../src/lib/ledger";
 import { taxOverview, invoiceCheckCount } from "../../src/lib/tax-overview";
+
 const due = (d: ReturnType<typeof receivables>) =>
   d.invoices.map(
     (i) => invoiceBalances(d.ledger).balance(i.id, i.totalMinor!).outstanding,
   );
+
 test("instalments, excess and invalid amounts", () => {
   const data = receivables([50000], [23800, 35700]);
   for (const n of [0, -1, 23801]) assert.throws(() => allocate(data, 0, n));

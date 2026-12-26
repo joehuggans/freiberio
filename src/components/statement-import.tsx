@@ -1,4 +1,11 @@
+/**
+ * @file Browser-only CSV workflow from column mapping through duplicate review.
+ * src/lib/bank.ts computes the preview. vault/bank-imports.ts repeats the checks
+ * against the saved revision.
+ */
+
 "use client";
+
 import { useMemo, useEffect, useRef, useState } from "react";
 import {
   detectFormat,
@@ -82,6 +89,10 @@ function ComparisonRow({ row, saved }: { row: StatementRow; saved?: boolean }) {
   );
 }
 
+/**
+ * Associate each choice with both the incoming index and the saved transaction ID.
+ * Advance to an undecided pair so repeated purchases can be handled independently.
+ */
 function DuplicateReview({
   preview,
   decisions,
@@ -177,6 +188,10 @@ function DuplicateReview({
   );
 }
 
+/**
+ * Keep file contents and mappings in the dialog. A change to the underlying ledger
+ * invalidates the review before any rows can be committed.
+ */
 export default function StatementImport({
   actions,
   transactions,
@@ -245,6 +260,11 @@ export default function StatementImport({
     setDecisions(new Map());
     setPage(0);
   }
+
+  /**
+   * Resolve a saved profile against the current headers or use suggested columns.
+   * Restart the review when its inputs change.
+   */
   function apply(statement: Statement, p?: ImportProfile) {
     resetReview();
     setSaveAs("");
@@ -260,6 +280,11 @@ export default function StatementImport({
         : detectFormat(statement.headers) !== "statement",
     );
   }
+
+  /**
+   * Read and parse a selected statement locally before proposing compatible import
+   * profiles.
+   */
   async function load(input?: File) {
     resetReview();
     setFile(undefined);
@@ -343,6 +368,11 @@ export default function StatementImport({
     !!file && (resolved?.length !== 0 || !!saveAs) && !actions.busy,
     t("Discard unsaved changes?"),
   );
+
+  /**
+   * Submit all candidate rows, reviewed decisions and expected indices together. A
+   * profile-only change can still be saved when no new rows remain.
+   */
   function confirm() {
     if (!file || !mapping || !preview || !resolved || actions.busy || stale)
       return;
@@ -372,6 +402,8 @@ export default function StatementImport({
           profile: change,
           revision: preview.revision,
           addAccount: adding,
+          // Send the full mapped file so the vault can reproduce the duplicate pairs,
+          // even for rows the user chose to skip.
           rows: preview.rows,
           expectedIndices: resolved,
           decisions: [...decisions.values()],

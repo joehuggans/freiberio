@@ -1,3 +1,8 @@
+/**
+ * @file Discover paired calendars and journals and validate coverage for every
+ * enabled release. Node and browser runners share the resulting cases and filters.
+ */
+
 import { readdirSync, readFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { z } from "zod";
@@ -9,6 +14,10 @@ function read(filename: string) {
   return readFileSync(new URL(filename, import.meta.url), "utf8");
 }
 
+/**
+ * Reject an orphan in either direction and return only the activity filenames in
+ * stable order.
+ */
 export function pairScenarios(files: string[]) {
   const yaml = files.filter((f) => f.endsWith(".yaml")).sort();
   for (const file of yaml) {
@@ -24,8 +33,13 @@ const requiredProfiles = [
   "architect", "artist", "consulting-engineer", "interpreter", "journalist", "lawyer",
   "patent-attorney", "physician", "tax-adviser", "translator", "web-developer",
 ];
+
 type Header = Pick<Expected, "profile" | "year" | "revision">;
 
+/**
+ * Check the complete set of required practices and years before applying a local
+ * selection.
+ */
 export function validateCoverage(
   journals: Header[], releases: Pick<Header, "year" | "revision">[], required = requiredProfiles,
 ) {
@@ -83,7 +97,10 @@ export function loadCases(years: TestYear[]) {
 const { cases, pairs } = loadCases(testYears);
 export { cases as annualCases };
 
-// Mutation tests need the validated inputs before cents, dates and defaults are transformed.
+/**
+ * Mutation tests need the validated inputs before cents, dates and defaults are
+ * transformed.
+ */
 export function originalInputs({ profile, year }: Header) {
   const pair = pairs.find((p) => p.file === profile + "-" + year + ".yaml")!;
   return {
@@ -92,6 +109,10 @@ export function originalInputs({ profile, year }: Header) {
   };
 }
 
+/**
+ * Intersect the requested filters. Fail on an empty selection so a mistyped practice
+ * cannot silently pass.
+ */
 export function selectCases<T extends { expected: Header }>(all: T[], args: string[], browser = false) {
   const flag = { type: "boolean" } as const;
   const { values } = parseArgs({

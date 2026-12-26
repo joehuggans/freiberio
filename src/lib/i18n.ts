@@ -1,15 +1,29 @@
+/**
+ * @file Typed translations for both browser and server. Message keys belong to the
+ * application. Preserve user content and stored document text verbatim. See
+ * docs/translations.md.
+ */
+
 import german from "./messages/de.json";
 
 // English source messages are the keys. Adding UI copy requires its German
 // translation at compile time. Freiberio supports exactly these two languages.
 export type Locale = "en" | "de";
 export type Message = keyof typeof german;
+
 export const localeCookie = "freiberio-language";
+
 export const intlLocale = (locale: Locale) =>
   locale === "de" ? "de-DE" : "en-GB";
+
 export function isLocale(value: unknown): value is Locale {
   return value === "en" || value === "de";
 }
+
+/**
+ * Prefer an explicit saved language, then the highest-weight supported language in
+ * Accept-Language. Fall back to English.
+ */
 export function resolveLocale(saved?: string, acceptLanguage = ""): Locale {
   if (isLocale(saved)) return saved;
   const preferences = acceptLanguage
@@ -34,6 +48,10 @@ export function resolveLocale(saved?: string, acceptLanguage = ""): Locale {
   );
 }
 
+/**
+ * Bind a catalogue to the locale. Only substitute named values supplied by the caller
+ * so missing placeholders remain visible.
+ */
 export function translator(locale: Locale) {
   return (
     message: Message,
@@ -46,8 +64,10 @@ export function translator(locale: Locale) {
   };
 }
 
-// Only application-owned messages belong here, never names, descriptions,
-// notes or saved invoice text. Unknown errors get a localized safe fallback.
+/**
+ * Only application-owned messages belong here, never names, descriptions, notes or
+ * saved invoice text. Unknown errors get a localized safe fallback.
+ */
 export function errorMessage(locale: Locale, message: string): string {
   if (Object.hasOwn(german, message))
     return translator(locale)(message as Message);

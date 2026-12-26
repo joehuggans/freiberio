@@ -1,4 +1,9 @@
-// Real HTTP and local DDEV database only; never reads or changes the owner's data.
+/**
+ * @file Exercise vault setup, ownership, conflicts and recovery over real HTTP
+ * against the local DDEV database. Use fictional accounts only. See
+ * docs/encryption.md.
+ */
+
 import "dotenv/config";
 import { unlink } from "node:fs/promises";
 import { join } from "node:path";
@@ -408,6 +413,7 @@ async function main() {
     await db.$disconnect();
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;
