@@ -186,6 +186,9 @@ export function expenseReview(
   };
 }
 
+/** One calculation shared by the item, evidence, VAT and review sections. */
+export type ExpenseReviewResult = ReturnType<typeof expenseReview>;
+
 /**
  * Navigation compares against the initial on-screen suggestions. Closing
  * without writing also requires the opening draft to match the stored one.
@@ -225,7 +228,7 @@ export function expenseCommand(
   draft: Draft,
   revision: number,
   bankId: string | undefined,
-  { preview, stillConfirmed }: ReturnType<typeof expenseReview>,
+  { preview, stillConfirmed }: ExpenseReviewResult,
   {
     blocked,
     unchanged,

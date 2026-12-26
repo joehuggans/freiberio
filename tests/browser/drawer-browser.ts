@@ -11,6 +11,57 @@ import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { type Locale, type Message, translator } from "../../src/lib/i18n";
 
+/**
+ * Keep the first line intact while a second one changes VAT and asset
+ * treatment. Hiding a field must leave its value available on return.
+ */
+async function checkMixedPurchase(page: Page, locale: Locale) {
+  const t = translator(locale);
+  const drawer = page.locator("dialog.drawer");
+  const lines = drawer.locator(".purchase-item");
+  const first = lines.first();
+  const second = lines.nth(1);
+  const amount = t("Amount") + " · EUR";
+  const original = await first.getByLabel(amount, { exact: true }).inputValue();
+  await drawer.getByRole("button", { name: t("Add item") }).click();
+  await second.getByLabel(amount, { exact: true }).fill("119");
+
+  const vat = second.getByRole("combobox", { name: t("VAT treatment"), exact: true });
+  const rate = second.getByLabel(t("Foreign VAT") + " %", { exact: true });
+  await vat.selectOption("foreign");
+  await rate.fill("12.5");
+  await vat.selectOption("standard");
+  assert.equal(await rate.count(), 0);
+  await vat.selectOption("foreign");
+  assert.equal((await rate.inputValue()).replace(",", "."), "12.50");
+  await vat.selectOption("standard");
+
+  await second.getByRole("button", { name: t("Expense category"), exact: true }).click();
+  const search = page.getByLabel(t("Search all categories"));
+  await search.fill(t("Office furniture"));
+  await search.press("Enter");
+  const method = second.getByRole("combobox", { name: t("Depreciation"), exact: true });
+  const years = second.getByLabel(t("Useful life in years"));
+  const source = second.getByLabel(t("Reason or source for the useful life"));
+  await second.getByLabel(t("Asset name")).fill("Desk");
+  await method.selectOption("linear");
+  await years.fill("8");
+  await source.fill("Example schedule");
+  await method.selectOption("review");
+  assert.equal(await years.count(), 0);
+  assert.equal(await source.count(), 0);
+  await method.selectOption("linear");
+  assert.equal(await years.inputValue(), "8");
+  assert.equal(await source.inputValue(), "Example schedule");
+  assert.equal(await first.locator(".asset-name").count(), 0);
+
+  await second.getByRole("button", { name: t("Remove"), exact: true }).click();
+  assert.equal(await lines.count(), 1);
+  assert.equal(await first.getByLabel(amount, { exact: true }).inputValue(), original);
+  assert.equal(await first.getByRole("combobox", { name: t("VAT treatment"), exact: true }).inputValue(), "standard");
+  assert.equal(await drawer.locator(".split-running, .asset-name").count(), 0);
+}
+
 // Run with BANK_TEST_DRAWERS=1 node --import tsx tests/browser/bank-browser.ts
 export async function checkDrawers(
   page: Page,
@@ -212,6 +263,8 @@ export async function checkDrawers(
   await vat.selectOption("standard");
   assert.equal(await vatDate.inputValue(), "2026-Q3");
   await drawer.locator(".vat-period-field .expense-link").click();
+  assert.equal(await vatDate.inputValue(), "2026-Q4");
+  await checkMixedPurchase(page, locale);
   assert.equal(await vatDate.inputValue(), "2026-Q4");
   await drawer.getByRole("button", { name: t("Expense category"), exact: true }).click();
   await search.fill(t("Rent (home office as main workplace)"));

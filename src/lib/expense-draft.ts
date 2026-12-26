@@ -14,11 +14,12 @@ import {
 import type { BankTransaction } from "./bank";
 import type { CurrencyCode } from "./billing";
 import { makePayment, attach } from "./expense-links";
-import type { expenseReview } from "./expense-review";
+import type { ExpenseReviewResult } from "./expense-review";
 import {
   bankBalances,
   exemptFee,
   feeCategory,
+  newItem,
   type Asset,
   type Draft,
   type Expense,
@@ -60,6 +61,35 @@ function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
     method,
     years: options.life ?? 1,
     standalone,
+  };
+}
+
+/** Only general bill edits reconsider every asset. A line edit supplies its own list. */
+function suggestedAssets(expense: Expense, previous: Asset[]) {
+  return expense.items.flatMap(
+    (item) =>
+      suggest(
+        item,
+        expense,
+        previous.find((asset) => asset.itemId === item.id),
+      ) ?? [],
+  );
+}
+
+/**
+ * Editing the asset itself bypasses automatic suggestions. Changing the
+ * method can hide the useful life and its source without discarding either.
+ */
+export function updateExpenseAsset(
+  draft: Draft,
+  asset: Asset,
+  changes: Partial<Asset>,
+): Draft {
+  return {
+    ...draft,
+    assets: draft.assets.map((current) =>
+      current === asset ? { ...asset, ...changes } : current,
+    ),
   };
 }
 
@@ -136,6 +166,32 @@ type EditContext = {
   sameDates: boolean;
 };
 
+/** Follow changes to the suggested day only when the old month matched, or no period was set. */
+function updatedVatDate(
+  previous: Expense,
+  expense: Expense,
+  patch: Partial<Expense>,
+  suggestedDay: string | null,
+) {
+  const next = suggestedExpenseVatDate(expense);
+  const followsSuggestion =
+    suggestedDay && previous.vatDate?.slice(0, 7) === suggestedDay.slice(0, 7);
+  if (
+    next &&
+    (!previous.vatDate || (followsSuggestion && next !== suggestedDay))
+  )
+    return next;
+
+  // A date input can be empty while the user is typing its replacement.
+  if (
+    followsSuggestion &&
+    !next &&
+    (patch.received === null || patch.serviceDate === null)
+  )
+    return null;
+  return expense.vatDate;
+}
+
 /**
  * Reconsider linked fields when the underlying facts change. A supplied
  * asset list belongs to a specific item edit and takes precedence over
@@ -145,12 +201,7 @@ export function patchExpense(
   d: Draft,
   data: Finance,
   p: Partial<Expense>,
-  {
-    needsDates,
-    suggested,
-    suggestedDay,
-    preview,
-  }: ReturnType<typeof expenseReview>,
+  { needsDates, suggested, suggestedDay, preview }: ExpenseReviewResult,
   { created, preferred, manualStatus, manualPeriod, sameDates }: EditContext,
   updatedAssets?: Asset[],
 ): Draft {
@@ -198,22 +249,9 @@ export function patchExpense(
     preview.total.gross === e.total
   )
     expense.items = [{ ...e.items[0], amount: p.total, inclusive: true }];
-  // Retain a saved day within the right month and any explicit override.
-  if (p.vatDate === undefined && !manualPeriod) {
-    const next = suggestedExpenseVatDate(expense);
-    const followsSuggestion =
-      suggestedDay && e.vatDate?.slice(0, 7) === suggestedDay.slice(0, 7);
-    if (next && (!e.vatDate || (followsSuggestion && next !== suggestedDay))) {
-      expense.vatDate = next;
-    } else if (
-      followsSuggestion &&
-      !next &&
-      (p.received === null || p.serviceDate === null)
-    ) {
-      // A date input can be empty while the user is typing its replacement.
-      expense.vatDate = null;
-    }
-  }
+  // Apply suggestions after changing the line amounts and linked dates.
+  if (p.vatDate === undefined && !manualPeriod)
+    expense.vatDate = updatedVatDate(e, expense, p, suggestedDay);
 
   const payments = adjustedPayments(d, data, preferred, created, p.total);
   const reset =
@@ -226,17 +264,7 @@ export function patchExpense(
     expense,
     payments,
     assets:
-      updatedAssets ??
-      (reset
-        ? expense.items.flatMap(
-            (i) =>
-              suggest(
-                i,
-                expense,
-                d.assets.find((a) => a.itemId === i.id),
-              ) ?? [],
-          )
-        : d.assets),
+      updatedAssets ?? (reset ? suggestedAssets(expense, d.assets) : d.assets),
   };
 }
 
@@ -290,15 +318,27 @@ export function changeExpenseCurrency(
   return {
     expense,
     payments,
-    assets: expense.items.flatMap(
-      (i) =>
-        suggest(
-          i,
-          expense,
-          d.assets.find((a) => a.itemId === i.id),
-        ) ?? [],
-    ),
+    assets: suggestedAssets(expense, d.assets),
   };
+}
+
+/** Seed the new gross line with the unassigned minor units, including a zero remainder. */
+export function addExpenseItem(expense: Expense, linesGross: number) {
+  return {
+    items: [...expense.items, newItem(Math.max(0, expense.total - linesGross))],
+  };
+}
+
+/**
+ * Remove a line from a split bill and detach its asset. When one line
+ * remains its gross sets the total, even if the amount was entered net.
+ */
+export function removeExpenseItem(draft: Draft, item: Item) {
+  const { expense, assets } = draft;
+  const items = expense.items.filter((line) => line !== item);
+  const update: Partial<Expense> = { items };
+  if (items.length === 1) update.total = impact(items[0], expense.status).gross;
+  return { update, assets: assets.filter((asset) => asset.itemId !== item.id) };
 }
 
 /**

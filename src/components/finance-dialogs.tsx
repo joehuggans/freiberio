@@ -21,7 +21,7 @@ import type { TaxSource } from "@/lib/accounting";
 import type { Message } from "@/lib/i18n";
 import type { BankWorkflow } from "@/lib/bank-workflow";
 import { Classification } from "./bank-tax";
-import { ExpenseEditor, type ExpenseSection } from "./expense-editor";
+import { ExpenseEditor, type ExpenseSection } from "./expenses/expense-editor";
 import { Dialog, DiscardChanges } from "./dialog";
 import { useFinance } from "./finance-controls";
 import { useLanguage } from "./language-provider";
