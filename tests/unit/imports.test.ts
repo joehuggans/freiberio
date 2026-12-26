@@ -209,7 +209,48 @@ test("manual split mapping survives reordered headers, profile changes and delet
   assert.deepEqual(deleted.transactions, data.transactions);
   assert.deepEqual(deleted.ledger!.imports, data.ledger!.imports);
 });
-function later(first: WorkspaceBackup) {
+
+test("a profile name conflict rolls back the new account and permits a retry", () => {
+  const before = firstImport();
+  const original = structuredClone(before);
+  const mapping = suggestMapping(balance);
+  const profile = profileFromMapping(
+    balance.headers,
+    mapping,
+    "balance",
+    "TRAVEL",
+  );
+  const request = {
+    action: "import",
+    revision: before.ledger!.revision,
+    addAccount: true,
+    filename: "second.csv",
+    rows: mapStatement(balance, mapping, "Second account").rows,
+    expectedIndices: [0, 1],
+  };
+  const originalRequest = structuredClone(request);
+  assert.throws(
+    () => bankWrite(before, { ...request, profile: { settings: profile } }),
+    { status: 400, message: "This profile name is already in use." },
+  );
+  assert.deepEqual(before, original);
+  assert.deepEqual(request, originalRequest);
+
+  const { backup } = bankWrite(before, {
+    ...request,
+    profile: { settings: { ...profile, name: "Second" } },
+  });
+  assert.equal(backup.bankAccounts!.length, 2);
+  const accountId = backup.bankAccounts![1].id;
+  assert.deepEqual(
+    backup.transactions!.slice(1).map((row) => row.accountId),
+    [accountId, accountId],
+  );
+  assert.equal(backup.ledger!.profiles![1].accountId, accountId);
+  assert.equal(backup.ledger!.imports![1].accountId, accountId);
+});
+
+function later(first: WorkspaceBackup, expectedIndices = [1]) {
   const account = first.bankAccounts![0];
   const [credit] = first.transactions!;
   const debit = mapStatement(balance, suggestMapping(balance), account.name)
@@ -221,9 +262,19 @@ function later(first: WorkspaceBackup) {
     addAccount: false,
     filename: "overlap.csv",
     rows: [original, { ...debit, accountId: account.id }],
-    expectedIndices: [1],
+    expectedIndices,
   }).backup;
 }
+test("a preview with the right count but the wrong row cannot replace a saved occurrence", () => {
+  const before = firstImport();
+  const original = structuredClone(before);
+  assert.throws(() => later(before, [0]), {
+    status: 409,
+    message: "The statement preview changed. Check the transactions again.",
+  });
+  assert.deepEqual(before, original);
+});
+
 test("undo targets only IDs actually inserted by the later overlapping batch", () => {
   const before = firstImport(),
     after = later(before);

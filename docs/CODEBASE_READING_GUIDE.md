@@ -58,7 +58,7 @@ Read [line arithmetic](../tests/unit/invoices.test.ts), [VAT cases](../tests/uni
 
 ### 6. Reconcile a statement · 30 min
 
-Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite`, `applyChange` and `reconcileInstalments` in [vault/bank.ts](../src/lib/vault/bank.ts). Use the [command table](testing.md#bank-operation-regression-tests) to skip unrelated branches. Follow one `save` in the [bank operation tests](../tests/unit/bank-operations.test.ts) through a stale retry and Undo.
+Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite`, `applyChange` and `reconcileInstalments` in [vault/bank.ts](../src/lib/vault/bank.ts). Skim the [command schemas](../src/lib/vault/bank-commands.ts) using the [command table](testing.md#bank-operation-regression-tests). Trace the revision from [beginBankChange](../src/lib/vault/bank-ledger.ts) through a stale retry and Undo in the [bank operation tests](../tests/unit/bank-operations.test.ts).
 
 - [ ] Explain the difference between a duplicate, a suggested match, an allocated payment and a confirmed posting. Predict what reversing only the second allocation changes.
 
@@ -95,7 +95,8 @@ For the first four traces, follow the same save path after the editor. `useFinan
 1. Start at `load` in [StatementImport](../src/components/statement-import.tsx) with [wise-history.csv](../tests/fixtures/wise-history.csv). Follow `readStatement`, `detectFormat` and `suggestMapping` in [bank-csv.ts](../src/lib/bank-csv.ts). [profileChoices and applyProfile](../src/lib/import-profiles.ts) can reuse column names and the destination account.
 2. Select EUR as the balance currency. In `mapStatement`, `historyLeg` selects the completed internal credit on 2 March 2026. Expect **7,761 euro cents** and an original amount of 6,600 pence. Selecting GBP instead gives debits of 6,610 and 400 pence. The first includes the source fee. The cancelled row drops out. Compare the signed amounts from [wise-balance.csv](../tests/fixtures/wise-balance.csv).
 3. Inspect `previewImport`, `pairRows` and `resolvedImport` in [bank.ts](../src/lib/bank.ts). Exact repeats consume one saved occurrence. Ambiguous pairs require a decision tied to the incoming index and saved ID. A reused account-scoped ID with different facts is an error.
-4. `confirm` submits `import` with expected indices. The writer resolves the account, recomputes the preview and rejects a mismatch. A file import saves new rows, [a batch receipt](../src/lib/import-history.ts) and any chosen profile in payload version 8. The original CSV stays outside the workspace. Check the refreshed Bank list and the remaining unclassified balance.
+4. `confirm` submits `import` with expected indices. In [bank-imports.ts](../src/lib/vault/bank-imports.ts), follow `importStatement` into `resolveAccounts`. The writer resolves account IDs before recomputing the preview and checking the exact indices. A file import saves rows, [a batch receipt](../src/lib/import-history.ts) and any chosen profile in payload version 8. The original CSV stays outside the workspace.
+5. In `undoImport`, check which IDs the batch owns. Explain why skipping a duplicate on import protects that row when the later batch is undone.
 
 **Check** [imports.test.ts](../tests/unit/imports.test.ts) for both balances and Undo, then [bank.test.ts](../tests/unit/bank.test.ts) for overlapping statements in either order. The annual helper `Practice.importCsv` omits the filename and skips the UI batch receipt path.
 

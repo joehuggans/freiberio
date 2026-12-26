@@ -1,36 +1,16 @@
-import {
-  previewUndo,
-  summarizeImport,
-  importReceiptSchema,
-} from "../import-history";
-import { profileChange, type ImportProfile } from "../import-profiles";
 import { isSelectableCategory } from "../expense-categories";
 import { billPairs } from "../bill-pairs";
-import { z } from "zod";
+import type { BankTransaction } from "../bank";
 import {
-  accountLookup,
-  accountKey,
-  previewImport,
-  resolvedImport,
-  statementRowSchema,
-  type BankTransaction,
-} from "../bank";
-import {
-  expenseSchema,
   expenseMatchUndo,
   taxFacts,
   undoConflict,
-  assetSchema,
-  matchSchema,
-  paymentSchema,
-  classificationSchema,
   sameClassification,
   emptyLedger,
   bankBalances,
   invoiceBalances,
   orderInstalments,
   newExpense,
-  documentSchema,
   draftOf,
   indexLedger,
   feeStatementIndex,
@@ -41,9 +21,8 @@ import {
   type ExpensePayment,
   type Expense,
 } from "../ledger";
-import { bankRateMethod, rateSchema, valuationSchema, settlement } from "../exchange";
-import { currencyCodes } from "../billing";
-import { externalInvoiceSchema, externalSale } from "../external-invoice";
+import { settlement } from "../exchange";
+import { externalSale } from "../external-invoice";
 import { finance } from "../ledger-validation";
 import {
   expensePreview,
@@ -56,6 +35,15 @@ import {
   parseWorkspaceBackup,
   type WorkspaceBackup,
 } from "../workspace-backup";
+import { bankCommandSchema, type BankCommand } from "./bank-commands";
+import {
+  deleteImportProfile,
+  importStatement,
+  removeTransaction,
+  saveImportProfile,
+  undoImport,
+} from "./bank-imports";
+import { archive, beginBankChange } from "./bank-ledger";
 import { invalid } from "./workspace";
 
 function confirmationRule(date: string) {
@@ -64,164 +52,8 @@ function confirmationRule(date: string) {
   return rules.id;
 }
 
-const revision = z.int().nonnegative(),
-  id = z.uuid();
-const schema = z.discriminatedUnion("action", [
-  z.strictObject({
-    action: z.literal("profile"),
-    revision,
-    accountId: id,
-    profile: profileChange,
-  }),
-  z.strictObject({ action: z.literal("deleteProfile"), revision, id }),
-  z.strictObject({
-    action: z.literal("undoImport"),
-    id,
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("import"),
-    filename: importReceiptSchema.shape.filename.optional(),
-    excluded: importReceiptSchema.shape.excluded.default(0),
-    profile: profileChange.optional(),
-    revision: revision.optional(),
-    addAccount: z.boolean().optional(),
-    rows: z.array(statementRowSchema).min(1).max(10000),
-    expectedIndices: z.array(z.int().nonnegative()).min(1).max(10000),
-    decisions: z
-      .array(
-        z.strictObject({
-          index: z.int().nonnegative(),
-          bankId: id,
-          choice: z.enum(["skip", "import"]),
-        }),
-      )
-      .max(10000)
-      .default([]),
-  }),
-  z.strictObject({
-    action: z.literal("bills"),
-    revision,
-    bankId: id,
-    parts: z
-      .array(
-        z.strictObject({
-          expenseId: id,
-          paymentId: id.nullable(),
-          amount: z.int().positive(),
-        }),
-      )
-      .length(2),
-  }),
-  z.strictObject({ action: z.literal("deleteExpense"), id, revision }),
-  z.strictObject({ action: z.literal("remove"), id, revision }),
-  z.strictObject({ action: z.literal("undo"), token: id, revision }),
-  z.strictObject({
-    action: z.literal("reopen"),
-    kind: z.enum(["bank", "expense", "sale"]),
-    id,
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("unlink"),
-    bankId: id,
-    matchId: id,
-    payment: z.enum(["keep", "remove", "undoMatch", "deleteExpense"]),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("classify"),
-    bankId: id,
-    entry: classificationSchema.nullable(),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("expense"),
-    bankId: id.optional(),
-    replacePersonal: id.optional(),
-    expense: expenseSchema,
-    assets: z.array(assetSchema),
-    payments: z.array(paymentSchema.extend({ links: z.array(matchSchema) })),
-    confirm: z.enum(["review", "confirm", "keep"]),
-    documents: z.array(documentSchema),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("confirm"),
-    ids: z.array(id).min(1),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("allocate"),
-    revision,
-    bankId: id,
-    replacePersonal: id.optional(),
-    date: z.iso.date(),
-    parts: z
-      .array(
-        z.strictObject({ invoiceId: z.string(), amount: z.int().positive() }),
-      )
-      .min(1)
-      .max(500),
-  }),
-  z.strictObject({
-    action: z.literal("receipt"),
-    bankId: id,
-    replacePersonal: id.optional(),
-    invoiceId: z.string().optional(),
-    external: externalInvoiceSchema.optional(),
-    documents: z.array(documentSchema).max(1).default([]),
-    date: z.iso.date(),
-    conversionDate: z.iso.date(),
-    source: z.string().trim().min(1).max(250),
-    rate: rateSchema,
-    rateMethod: bankRateMethod.optional(),
-    fee: z.int().nonnegative().nullable(),
-    feeCurrency: z.enum(currencyCodes),
-    valuations: z.array(valuationSchema),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("reviewSale"),
-    oneOff: z.literal(true).optional(),
-    correction: z.strictObject({
-      fee: z.int().nonnegative().nullable(),
-      feeCurrency: z.enum(currencyCodes),
-      rate: rateSchema,
-      rateMethod: bankRateMethod,
-      source: z.string().trim().min(1).max(250),
-    }).optional(),
-    payment: z
-      .strictObject({
-        date: z.iso.date(),
-        conversionDate: z.iso.date(),
-        source: z.string().trim().min(1).max(250),
-      })
-      .optional(),
-    fxReviewed: z.boolean().optional(),
-    id,
-    vatDate: z.iso.date().nullable(),
-    confirmed: z.boolean(),
-    valuations: z.array(valuationSchema).max(2),
-    revision,
-  }),
-  z.strictObject({
-    action: z.literal("reverse"),
-    bankId: id,
-    paymentId: id.optional(),
-    revision,
-  }),
-]);
 const uuid = () => crypto.randomUUID();
-function archive(b: Ledger, record: string, action: string, before: unknown) {
-  b.history.push({
-    revision: b.revision,
-    record,
-    action,
-    at: new Date().toISOString(),
-    before: JSON.stringify(before),
-  });
-}
+
 function recordFee(
   b: Ledger, status: Expense["status"], date: string,
   terms: { fee: number | null; feeCurrency: ExpensePayment["currency"] },
@@ -321,7 +153,7 @@ const inverses = new WeakMap<
  * ledger instance intact because a single-use Undo is tied to its identity.
  */
 export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
-  const req = schema.parse(input);
+  const req = bankCommandSchema.parse(input);
   const before = snapshot.ledger ?? emptyLedger();
   const data = structuredClone(snapshot);
   if (req.action === "undo") {
@@ -384,17 +216,17 @@ export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
 // complete graph afterwards, so no branch has to roll back partial edits.
 function applyChange(
   data: WorkspaceBackup,
-  req: Exclude<z.infer<typeof schema>, { action: "undo" }>,
+  req: Exclude<BankCommand, { action: "undo" }>,
 ): BankSaveResult {
-  const rows = (data.transactions ??= []),
-    b = data.ledger ?? emptyLedger();
-  if (req.revision !== undefined && req.revision !== b.revision)
-    invalid("This transaction changed. Reopen it and try again.", 409);
-  data.transactions = rows;
-  data.ledger = b;
-  if (data.version < 6) data.version = 6;
-  const accounts = (data.bankAccounts ??= []);
-  b.revision++;
+  beginBankChange(data, req.revision);
+  if (req.action === "import") return importStatement(data, req);
+  if (req.action === "undoImport") return undoImport(data, req.id);
+  if (req.action === "profile")
+    return saveImportProfile(data, req.accountId, req.profile);
+  if (req.action === "deleteProfile") return deleteImportProfile(data, req.id);
+  if (req.action === "remove") return removeTransaction(data, req.id);
+
+  const { transactions: rows, ledger: b } = data;
   // Release just the personal share the editor opened. Otherwise the new
   // allocation and the old share would both consume the same bank amount.
   if (
@@ -417,157 +249,6 @@ function applyChange(
       invalid("This transaction changed. Reopen it and try again.", 409);
     archive(b, old.bankId, "reclassify", old);
     b.classifications = b.classifications.filter((c) => c !== old);
-  }
-  function enableImports() {
-    data.version = 8;
-    b.adjustments ??= [];
-    b.imports ??= [];
-    b.profiles ??= [];
-  }
-  function saveProfile(
-    change: z.infer<typeof profileChange>,
-    accountId: string,
-  ) {
-    enableImports();
-    const profiles = b.profiles!;
-    if (!accounts.some((a) => a.id === accountId))
-      invalid("Choose the exact bank account.");
-    const index = profiles.findIndex((p) => p.id === change.id);
-    if (change.id && index < 0)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    if (
-      profiles.some(
-        (p) =>
-          p.id !== change.id &&
-          p.name.toLowerCase() === change.settings.name.toLowerCase(),
-      )
-    )
-      invalid("This profile name is already in use.");
-    const profile: ImportProfile = {
-      ...change.settings,
-      id: change.id ?? uuid(),
-      accountId,
-    };
-    if (index < 0) profiles.push(profile);
-    else profiles[index] = profile;
-  }
-  if (req.action === "profile") {
-    saveProfile(req.profile, req.accountId);
-    return { ok: true };
-  }
-  if (req.action === "deleteProfile") {
-    const index = b.profiles?.findIndex((p) => p.id === req.id) ?? -1;
-    if (index < 0)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    b.profiles!.splice(index, 1);
-    return { ok: true };
-  }
-  if (req.action === "undoImport") {
-    const batch = b.imports?.find((item) => item.id === req.id);
-    if (!batch || batch.undoneAt)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    const preview = previewUndo(batch, rows, b);
-    if (preview.blocked) invalid("Remove links and classifications first.");
-    // Overlapping statements may contain the same transactions. Only the
-    // batch that inserted a row owns its ID, even after subsequent imports.
-    const ids = new Set(batch.rowIds);
-    data.transactions = rows.filter((row) => !ids.has(row.id));
-    batch.undoneAt = new Date().toISOString();
-    archive(b, batch.id, "undoImport", batch.rowIds);
-    return { ok: true };
-  }
-  if (req.action === "import") {
-    if (
-      req.filename &&
-      (req.addAccount === undefined || req.revision === undefined)
-    )
-      invalid("Choose the exact bank account.");
-    const names = accountLookup(accounts);
-    const byId = new Map(accounts.map((a) => [a.id, a.name]));
-    const first = req.rows[0];
-    const targetId = first.accountId;
-    for (const row of req.rows) {
-      const key = accountKey(row.account);
-      if (
-        req.addAccount !== undefined &&
-        (row.account !== first.account || row.accountId !== targetId)
-      )
-        invalid("Choose the exact bank account.");
-      if (row.accountId) {
-        if (req.addAccount || byId.get(row.accountId) !== row.account)
-          invalid("Choose the exact bank account.");
-      } else {
-        const match = names.get(key);
-        if (
-          match === null ||
-          req.addAccount === false ||
-          (match && req.addAccount && row === first)
-        )
-          invalid("Choose the exact bank account.");
-        if (!match) {
-          const id = uuid();
-          names.set(key, id);
-          accounts.push({ id, name: row.account });
-        }
-        row.accountId = names.get(key)!;
-      }
-    }
-    // Recheck after resolving account IDs. Comparing just the count would
-    // miss a different occurrence of a repeated purchase being selected.
-    const freshIndices = resolvedImport(
-      previewImport(rows, req.rows),
-      req.decisions,
-    );
-    if (
-      !freshIndices ||
-      freshIndices.length !== req.expectedIndices.length ||
-      freshIndices.some((v, i) => v !== req.expectedIndices[i])
-    )
-      invalid(
-        "The statement preview changed. Check the transactions again.",
-        409,
-      );
-    if (rows.length + freshIndices.length > 100000)
-      invalid(
-        "This import would exceed the limit of 100,000 bank transactions.",
-      );
-    if (req.profile) saveProfile(req.profile, first.accountId!);
-    const added = freshIndices.map((i) => ({
-      ...req.rows[i],
-      id: uuid(),
-      version: 1,
-    }));
-    rows.push(...added);
-    if (req.filename) {
-      enableImports();
-      b.imports!.push({
-        id: uuid(),
-        at: new Date().toISOString(),
-        filename: req.filename,
-        accountId: first.accountId!,
-        ...summarizeImport(req.rows, added),
-        rowIds: added.map((r) => r.id),
-        skipped: req.rows.length - added.length,
-        disputed: req.decisions.length,
-        excluded: req.excluded,
-      });
-    }
-    return {
-      imported: freshIndices.length,
-      skipped: req.rows.length - freshIndices.length,
-      disputed: req.decisions.length,
-    };
-  }
-  if (req.action === "remove") {
-    const index = rows.findIndex((r) => r.id === req.id);
-    if (
-      index < 0 ||
-      b.matches.some((m) => m.bankId === req.id) ||
-      b.classifications.some((c) => c.bankId === req.id)
-    )
-      invalid("Remove links and classifications first.");
-    archive(b, req.id, "remove", rows[index]);
-    rows.splice(index, 1);
   }
   if (req.action === "reopen") {
     const record =
