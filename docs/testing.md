@@ -34,6 +34,25 @@ The first command creates local configuration only if `.env` is missing. These c
 
 Run `npm run test:registration` on a host with Brave or set `PASSKEY_TEST_BROWSER` to a Chromium executable. It renders the English and German forms with first-account, open and closed registration policies and intercepts all requests. It needs no running app, database or mailbox.
 
+## Finance drawer decisions
+
+Read [bank-workflow.test.ts](../tests/unit/bank-workflow.test.ts) and [expense-draft.test.ts](../tests/unit/expense-draft.test.ts) alongside [the drawer logic](architecture.md#finance-previews). These decisions assume otherwise valid drafts. Amounts in commands use minor units. Run the [bank operation tests](#bank-operation-regression-tests) separately to check what the vault actually accepts.
+
+| Input | Expected decision |
+| --- | --- |
+| Plain €100 credit, €30 already used, €50 and €20 allocated to two outstanding invoices | Allow both shares in one allocation. Reject a zero share, an overpaid invoice or a total above €70. |
+| €117 credit for a €119 invoice with a €2 fee | Record one full settlement. A used credit, a prior instalment, a different statement fee or a one-cent net difference blocks it. |
+| External invoice with a duplicate number after trimming and ignoring case, invalid total or invalid VAT | Block the receipt. An incomplete total must not produce a statement conflict. |
+| GBP invoice paid into EUR, no fee decision yet | Wait for a choice. An explicitly unknown fee permits a provisional receipt with a net ratio and no tax valuations. |
+| Saved payment with fee pending, missing source or conversion before receipt | Withhold rate suggestions and confirmation. A pending fee excludes the income valuation even on a draft save. |
+| Same-day GBP to EUR receipt with regular VAT and rates available | Preview suggested rates without marking the form edited. Keep explicit values, persist suggestions only on confirmation and require acknowledgement. |
+| Edit the date of an instalment | Preview its share using the proposed payment order. Keep the saved ledger untouched. |
+| Queued expense evidence, invalid payment allocation or a file check in progress | Count a queued original for preview only. Block submission during checks or while allocations are invalid. |
+| Confirmed expense with new notes or a proposed bank link | Keep confirmation if eligibility and tax facts still agree. A proposed link still needs saving. A changed tax amount requires review. |
+| A debit with an original foreign amount is partly used | Never infer a foreign remainder from the original amount. Preserve independently edited payment shares when changing the bill total. |
+
+For the local adapter, [vault-client.test.ts](../tests/unit/vault-client.test.ts) checks queued copies, cancelled reads, the CSV response, encrypted writes, file reuse and error statuses. [Issue and restore tests](../tests/unit/invoice-issue.test.ts) exercise [JSON comparisons](architecture.md#comparing-saved-records).
+
 ## Bank operation regression tests
 
 Run `node --import tsx tests/unit/bank-operations.test.ts` before and after changing [bankWrite](../src/lib/vault/bank.ts). The [scenarios](../tests/unit/bank-operations.test.ts) exercise the local command boundary without a database. Read each `save` call as a command followed by its expected effects. Check the focused tests below for variants.

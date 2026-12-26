@@ -7,7 +7,7 @@ import { useState } from "react";
 import { invoiceCredits, type Finance } from "@/lib/ledger";
 import type { DraftInvoice } from "@/lib/invoices";
 import type { ReviewContext } from "@/lib/invoice-issue";
-import { workspaceRequest } from "@/lib/vault/client";
+import { readLocal } from "@/lib/vault/local";
 import { useFinanceDialogs } from "./finance-dialogs";
 import { useLanguage } from "./language-provider";
 import { WorkspaceLink } from "./navigation";
@@ -28,9 +28,7 @@ export function InvoicePayments({
   const { t, formatDay, formatRate } = useLanguage();
   const [chosen, select] = useState("");
   const { openBank, dialog, feedback } = useFinanceDialogs(data, async () => {
-    const response = await workspaceRequest(
-      "/api/invoices?id=" + encodeURIComponent(invoice.id),
-    );
+    const response = await readLocal("invoices", new URLSearchParams({ id: invoice.id }));
     const result = await response.json();
     if (!response.ok) throw new Error(result.error);
     select("");

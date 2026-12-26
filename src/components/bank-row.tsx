@@ -40,7 +40,7 @@ import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { formatVatPeriod } from "@/lib/vat-period";
 import type { Actions } from "./finance-controls";
-import type { BankWorkflow } from "./bank-tax";
+import type { BankWorkflow } from "@/lib/bank-workflow";
 
 import { BankFacts, type ExpenseLink } from "./bank-split";
 

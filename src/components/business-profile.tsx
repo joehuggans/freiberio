@@ -6,7 +6,8 @@
 
 "use client";
 
-import { isUnlocked, lockVault, workspaceRequest } from "@/lib/vault/client";
+import { isUnlocked, lockVault } from "@/lib/vault/client";
+import { readLocal, writeLocal } from "@/lib/vault/local";
 import { useLanguage } from "@/components/language-provider";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
@@ -43,6 +44,7 @@ type Draft = Omit<
   BusinessProfile,
   "defaultHourlyRateMinor" | "paymentTermsDays"
 > & {
+  countryCode: "DE";
   defaultHourlyRate: string;
   paymentTermsDays: string;
 };
@@ -165,10 +167,7 @@ export function BusinessProfileForm({
   useEffect(() => {
     const controller = new AbortController();
     setError("");
-    void workspaceRequest("/api/business-profile", {
-      cache: "no-store",
-      signal: controller.signal,
-    })
+    void readLocal("business-profile", "", controller.signal)
       .then(async (response) => {
         if (response.status === 401) {
           window.location.assign("/signin");
@@ -281,10 +280,8 @@ export function BusinessProfileForm({
     }
     report("saving");
     try {
-      const response = await workspaceRequest("/api/business-profile", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ section, fields, effectiveFrom }),
+      const response = await writeLocal("business-profile", {
+        section, fields, effectiveFrom,
       });
       if (response.status === 401) {
         window.location.assign("/signin");

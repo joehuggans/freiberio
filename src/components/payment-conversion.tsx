@@ -8,70 +8,11 @@
 
 import type { BankTransaction } from "@/lib/bank";
 import type { CurrencyCode } from "@/lib/billing";
-import { rateFromAmounts, rateSchema } from "@/lib/exchange";
+import { rateSchema, settlement, euros, type Valuation } from "@/lib/exchange";
 import type { Conversion } from "@/lib/ledger";
 import { Money } from "./finance-controls";
 import { useLanguage } from "./language-provider";
-
-type ConversionDraft = {
-  date: string;
-  feeChoice: "" | "known" | "none" | "unknown";
-  currency?: CurrencyCode;
-  fees: Partial<Record<CurrencyCode, number>>;
-  invalidFee: boolean;
-  manual: boolean;
-  rate: string;
-  source: string;
-};
-
-/**
- * Seed positive statement fees and the booking date. A missing fee decision remains
- * open even if the statement reports zero.
- */
-export function conversionDraft(row: BankTransaction): ConversionDraft {
-  // A zero in a receiving account can omit a fee taken in the other currency.
-  const fee = row.fee?.amount ? row.fee : undefined;
-  return {
-    date: row.date,
-    feeChoice: fee ? "known" : "",
-    currency: fee?.currency,
-    fees: fee ? { [fee.currency]: fee.amount } : {},
-    invalidFee: false,
-    manual: false,
-    rate: "",
-    source: "",
-  };
-}
-
-/**
- * Resolve fee currency and rate source for the receipt preview. An unknown fee
- * permits a provisional net ratio. The resulting rate cannot establish the fee
- * independently.
- */
-export function conversionTerms(
-  row: BankTransaction,
-  invoice: { total: number; currency: CurrencyCode },
-  draft: ConversionDraft,
-) {
-  const { feeChoice } = draft;
-  const unknown = feeChoice === "unknown";
-  const unit = feeChoice === "known" ? draft.currency ?? invoice.currency : row.currencyCode;
-  const fee = feeChoice === "known" && !draft.invalidFee ? draft.fees[unit] ?? 0 : 0;
-  const feeKnown = feeChoice === "none" || (feeChoice === "known" && fee > 0);
-  // An unknown fee can reconcile a credit provisionally. The ratio absorbs
-  // any charge, so even a supplied statement rate must stay out of this
-  // calculation until the fee is resolved.
-  const method = unknown ? "net" : draft.manual ? "manual" : row.rate ? "statement" : "calculated";
-  const rate = unknown
-    ? rateFromAmounts(invoice.total, invoice.currency, row.amountMinor, row.currencyCode, 0, unit)
-    : draft.manual ? draft.rate : row.rate ?? (feeKnown
-    ? rateFromAmounts(invoice.total, invoice.currency, row.amountMinor, row.currencyCode, fee, unit)
-    : null);
-  return {
-    fee, unit, ready: feeKnown || unknown, unknown, method, rate: rate ?? "",
-    source: method === "manual" ? draft.source : row.account,
-  } as const;
-}
+import type { ConversionDraft, conversionTerms } from "@/lib/payment-conversion";
 
 /**
  * Label the rate by source and show the currency direction. Shorten calculated rates
@@ -236,5 +177,76 @@ export function ConversionFields({ row, invoice, paymentDate, draft, change, ter
         <small className="posting-warning">{t("Enter a valid exchange rate and its source in Advanced conversion settings.")}</small>
       )}
     </div>
+  );
+}
+
+/**
+ * Separate known bank amounts from values that still depend on a receipt-day exchange
+ * rate.
+ */
+export function ConversionBreakdown({
+  payment, currency, rate, fee, unit, income,
+}: {
+  payment: { amount: number; currency: CurrencyCode };
+  currency: CurrencyCode;
+  rate: string;
+  fee: number;
+  unit: CurrencyCode;
+  income?: Valuation;
+}) {
+  const { t, formatRate } = useLanguage();
+  const money = (n: number) => formatRate(n, currency);
+  let result;
+  try {
+    result = settlement(payment.amount, payment.currency, currency, rate, fee, unit);
+  } catch {
+    return null;
+  }
+  // An incomplete receipt-day rate must not hide the known bank amounts.
+  let receivedValue: number | undefined;
+  if (currency === "EUR" && income) {
+    try {
+      receivedValue = euros(payment.amount, income);
+    } catch {}
+  }
+  const difference = receivedValue === undefined ? 0 : result.before - receivedValue;
+  return (
+    <details className="finance-advanced conversion-breakdown" open>
+      <summary>{t("Conversion breakdown")}</summary>
+      <div className="finance-info">
+        {receivedValue !== undefined && (
+          <div className="finance-total">
+            <span>{t("Payment before fees (EÜR)")}</span>
+            <strong>{money(receivedValue)}</strong>
+          </div>
+        )}
+        {difference !== 0 && (
+          <div className="finance-total">
+            <span>{t(difference > 0 ? "Exchange gain" : "Exchange loss")}</span>
+            <strong>{difference > 0 ? "+" : "−"} {money(Math.abs(difference))}</strong>
+          </div>
+        )}
+        {fee > 0 && (
+          <>
+            {(receivedValue === undefined || difference !== 0) && (
+              <div className="finance-total">
+                <span>{t("Converted amount before fees")}</span>
+                <strong>{money(result.before)}</strong>
+              </div>
+            )}
+            <div className="finance-total">
+              <span>{unit === currency ? t("Conversion fee")
+                : t("Conversion fee ({amount})", { amount: formatRate(fee, unit) })}</span>
+              <strong>− {money(result.fee)}</strong>
+            </div>
+          </>
+        )}
+        {fee === 0 && <small>{t("No separate fee")}</small>}
+        <div className="finance-total conversion-net">
+          <strong>{t("Amount received")}</strong>
+          <strong>{money(result.net)}</strong>
+        </div>
+      </div>
+    </details>
   );
 }

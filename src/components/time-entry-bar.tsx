@@ -6,7 +6,7 @@
 "use client";
 
 import { useLanguage } from "@/components/language-provider";
-
+import type { WorkspaceEdit } from "@/lib/vault/local";
 import { useEffect, useRef, useState } from "react";
 import { CalendarDays, CirclePlus, Clock3, List, Square } from "lucide-react";
 import {
@@ -45,7 +45,7 @@ export function TimeEntryBar({
   running?: Entry | null;
   runningSeconds: number;
   busy: boolean;
-  onSave: (body: Record<string, unknown>) => Promise<boolean>;
+  onSave: (body: WorkspaceEdit) => Promise<boolean>;
 }) {
   const { t, errorText, dateLocale } = useLanguage();
   const [description, setDescription] = useState("");
@@ -153,23 +153,20 @@ export function TimeEntryBar({
       }
       if (!description.trim())
         throw new Error("Add a description of your work.");
-      const body: Record<string, unknown> = {
-        action: mode === "manual" ? "manual" : "start",
-        description: description.trim(),
-        projectId,
-        status,
-      };
+      const entry = { description: description.trim(), projectId, status };
+      let body: WorkspaceEdit;
       if (mode === "manual") {
-        const times = manualInterval(
+        const { startedAt, endedAt } = manualInterval(
           dates.date,
           dates.start,
           dates.endDate,
           dates.end,
         );
-        body.startedAt = times.startedAt;
-        body.endedAt = times.endedAt;
+        body = { action: "manual", ...entry, startedAt, endedAt };
+      } else {
+        body = { action: "start", ...entry };
+        if (timerStart) body.startedAt = timerStart;
       }
-      if (mode === "timer" && timerStart) body.startedAt = timerStart;
       if (await onSave(body)) {
         if (mode === "timer") setTimerStart(null);
         setDescription("");
@@ -439,7 +436,8 @@ export function TimeEntryBar({
           onClose={() => setStartOpen(false)}
           onApply={async (startedAt) => {
             if (live) {
-              if (!await onSave({ action: "set-start", id: running.id, startedAt })) return false;
+              // Only a new timer offers the null “Use current time” choice.
+              if (!await onSave({ action: "set-start", id: running.id, startedAt: startedAt! })) return false;
             } else {
               setTimerStart(startedAt);
             }

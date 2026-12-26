@@ -124,6 +124,23 @@ test("issue commits one sequence number, party and language snapshots and Billed
   );
 });
 
+test("issue accepts JSON without an optional logo but compares the submitted key order", () => {
+  const { data, request } = sample();
+  const input = request();
+  input.document.seller.logo = undefined;
+  const wire = JSON.parse(JSON.stringify(input));
+  assert.equal("logo" in wire.document.seller, false);
+  assert.ok(writeData(data, "/api/invoices", wire).backup.invoices[0].issued);
+
+  const { number, ...rest } = input.document;
+  const reordered = { ...rest, number };
+  assert.deepEqual(reordered, input.document);
+  assert.throws(
+    () => writeData(data, "/api/invoices", { ...input, document: reordered }),
+    /invoice details changed/,
+  );
+});
+
 test("incomplete, stale and altered reviews cannot issue", () => {
   const { data, review, request, i, profile, customer, issue } = sample();
   const before = request();
@@ -281,6 +298,70 @@ test("v2 encrypted restore protects issued records, linked time and counter", as
     lockVault(false);
     globalThis.fetch = real;
   }
+});
+
+test("restore parses equivalent keys but preserves the line order of an issued invoice", async (t) => {
+  const { issue, data } = sample();
+  const [i] = data.invoices;
+  i.lines.push({
+    ...i.lines[0],
+    id: "second-line",
+    position: 1,
+    description: "Second service",
+    quantity: "1",
+    trackedSeconds: null,
+    sourceEntries: [],
+    unitRateMinor: 10000,
+    amountMinor: 10000,
+    vatAmountMinor: 1900,
+  });
+  i.subtotalMinor += 10000;
+  i.vatMinor! += 1900;
+  i.totalMinor! += 11900;
+  const saved = issue();
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const envelope = await encryptWorkspace(key, saved, {
+    workspaceId: "restore-order",
+    keyId: crypto.randomUUID(),
+    revision: 1,
+  });
+  openVault("restore-order", key, envelope, saved);
+  t.after(() => lockVault(false));
+  let writes = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init?: RequestInit) => {
+      assert.equal(path, "/api/vault");
+      if (init?.method === "PUT") writes++;
+      return Response.json({ envelope });
+    },
+  );
+  const restore = (backup: WorkspaceBackup) =>
+    workspaceRequest("/api/backups", {
+      method: "POST",
+      body: JSON.stringify({ revision: "1", backup }),
+    });
+
+  // Both are valid in isolation. Only the unlocked workspace can tell
+  // whether the restore changes a previously issued document.
+  const changed = structuredClone(saved);
+  changed.invoices[0].lines.reverse();
+  parseWorkspaceBackup(changed);
+  const conflict = await restore(changed);
+  assert.equal(conflict.status, 400);
+  assert.match(
+    (await conflict.json()).error,
+    /restore would change issued invoices/,
+  );
+  assert.equal(writes, 0);
+
+  const copy = structuredClone(saved);
+  const { id, ...fields } = copy.invoices[0];
+  copy.invoices[0] = { ...fields, id };
+  delete copy.invoices[0].issued!.seller.logo;
+  assert.equal((await restore(copy)).ok, true);
+  assert.equal(writes, 1);
 });
 
 test("PDF renders multilingual multipage service descriptions and rejects unsupported glyphs", async () => {

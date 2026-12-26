@@ -20,7 +20,7 @@ import {
 } from "@/lib/invoice-issue";
 import { WorkspaceLink } from "./navigation";
 import { Dialog } from "./dialog";
-import { workspaceRequest } from "@/lib/vault/client";
+import { writeLocal } from "@/lib/vault/local";
 import { formatRate as documentMoney } from "@/lib/billing";
 import { intlLocale, isLocale } from "@/lib/i18n";
 import { berlinDay } from "@/lib/invoice-number";
@@ -166,16 +166,13 @@ export function InvoiceReview({
     if (!verified || !url || problem || busy) return;
     setBusy(true);
     try {
-      const response = await workspaceRequest("/api/invoices", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "issue",
-          id: invoice.id,
-          version: invoice.version,
-          review,
-          document: doc,
-          confirmed: true,
-        }),
+      const response = await writeLocal("invoices", {
+        action: "issue",
+        id: invoice.id,
+        version: invoice.version,
+        review,
+        document: doc,
+        confirmed: true,
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);

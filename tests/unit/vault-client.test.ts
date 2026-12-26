@@ -17,6 +17,8 @@ import {
   isUnlocked,
   workspaceRequest,
 } from "../../src/lib/vault/client";
+import { readLocal, saveBankCommand, writeLocal } from "../../src/lib/vault/local";
+import { newExpense } from "../../src/lib/ledger";
 import { exampleBackup } from "../fixtures/workspace-backup";
 
 test("browser transport only sends ciphertext, serializes writes, rejects stale saves and clears access on lock", async () => {
@@ -95,6 +97,180 @@ test("browser transport only sends ciphertext, serializes writes, rejects stale 
     lockVault(false);
     globalThis.fetch = realFetch;
   }
+});
+
+test("typed local bank saves preserve command errors and send only encrypted writes", async (t) => {
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const data = exampleBackup();
+  const envelope = await encryptWorkspace(key, data, {
+    workspaceId: "bank-command",
+    keyId: crypto.randomUUID(),
+    revision: 1,
+  });
+  openVault("bank-command", key, envelope, data);
+  t.after(() => lockVault(false));
+  const description = "Private bank statement";
+  const bodies: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init: RequestInit) => {
+      assert.equal(path, "/api/vault");
+      assert.equal(init.method, "PUT");
+      bodies.push(String(init.body));
+      return Response.json({ ok: true });
+    },
+  );
+  const result = await saveBankCommand({
+    action: "import",
+    expectedIndices: [0],
+    rows: [
+      {
+        date: "2026-03-20",
+        description,
+        externalId: "one",
+        currencyCode: "EUR",
+        account: "Studio",
+        amountMinor: 11900,
+      },
+    ],
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.result.imported, 1);
+  assert.equal(bodies.length, 1);
+  assert.equal(bodies[0].includes(description), false);
+  const saved = await decryptWorkspace(key, JSON.parse(bodies[0]).envelope);
+  assert.equal(saved.transactions![0].description, description);
+
+  const undo = {
+    action: "undo",
+    revision: 0,
+    token: crypto.randomUUID(),
+  } as const;
+  const stale = await saveBankCommand(undo);
+  assert.equal(stale.ok, false);
+  assert.equal(stale.status, 409);
+  assert.match(stale.error, /Undo/);
+  lockVault(false);
+  const locked = await saveBankCommand(undo);
+  assert.equal(locked.ok, false);
+  assert.equal(locked.status, 423);
+  assert.equal(bodies.length, 1);
+});
+
+test("local reads refresh, copy queued inputs and respect a cancelled read", async (t) => {
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const data = exampleBackup();
+  let envelope = await encryptWorkspace(key, data, {
+    workspaceId: "local",
+    keyId: crypto.randomUUID(),
+    revision: 1,
+  });
+  openVault("local", key, envelope, data);
+  t.after(() => lockVault(false));
+  const requests: string[] = [];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init: RequestInit) => {
+      assert.equal(path, "/api/vault");
+      requests.push(init.method ?? "GET");
+      if (init.method === "PUT")
+        envelope = JSON.parse(String(init.body)).envelope;
+      return Response.json({ envelope });
+    },
+  );
+  const draft = {
+    action: "save-client" as const,
+    id: data.clients[0].id,
+    name: "Sent",
+  };
+  const pending = writeLocal("workspace", draft);
+  draft.name = "Next";
+  assert.equal((await pending).ok, true);
+  const clients = await (await readLocal("workspace")).json();
+  assert.equal(clients.clients[0].name, "Sent");
+  const invoice = await readLocal(
+    "invoices",
+    new URLSearchParams({ id: data.invoices[0].id }),
+  );
+  assert.equal((await invoice.json()).invoice.id, data.invoices[0].id);
+  const csv = await readLocal("workspace", "export=csv");
+  assert.match(csv.headers.get("content-type")!, /text\/csv/);
+  const cancelled = new AbortController();
+  cancelled.abort();
+  await assert.rejects(readLocal("business-profile", "", cancelled.signal), {
+    name: "AbortError",
+  });
+  assert.deepEqual(requests, ["PUT", "GET", "GET", "GET"]);
+});
+
+test("expense staging reuses identical originals and only edits the request copy", async (t) => {
+  const key = await importRecoveryKey(generateRecoveryKey());
+  const data = exampleBackup();
+  const envelope = await encryptWorkspace(key, data, {
+    workspaceId: "originals",
+    keyId: crypto.randomUUID(),
+    revision: 1,
+  });
+  openVault("originals", key, envelope, data);
+  t.after(() => lockVault(false));
+  const objectId = crypto.randomUUID();
+  const objectPath = "/api/vault/objects";
+  let ciphertext: ArrayBuffer;
+  let reservations = 0;
+  let commits = 0;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init: RequestInit) => {
+      if (path === objectPath) {
+        assert.equal(init.method, "POST");
+        reservations++;
+        return Response.json({ id: objectId });
+      }
+      if (path === objectPath + "?id=" + objectId) {
+        if (init.method === "PUT") {
+          ciphertext = await new Response(init.body).arrayBuffer();
+          return Response.json({ ok: true });
+        }
+        return new Response(ciphertext);
+      }
+      assert.equal(path, "/api/vault");
+      assert.equal(init.method, "PUT");
+      const body = JSON.parse(String(init.body));
+      assert.deepEqual(body.commit, commits ? undefined : [objectId]);
+      const { ledger } = await decryptWorkspace(key, body.envelope);
+      assert.equal(ledger!.documents.length, 1);
+      assert.deepEqual(ledger!.expenses.at(-1)!.documents, [
+        ledger!.documents[0].id,
+      ]);
+      commits++;
+      return Response.json({ ok: true });
+    },
+  );
+
+  const file = new File(["%PDF-1.6\nFictional attachment\n"], "fictional.pdf");
+  for (const revision of [0, 1]) {
+    const expense = newExpense("REGULAR", "2026-03-20", 10000);
+    expense.supplier = "Studio";
+    const saved = await saveBankCommand(
+      {
+        action: "expense",
+        revision,
+        expense,
+        assets: [],
+        payments: [],
+        confirm: "review",
+        documents: [],
+      },
+      [file, file],
+    );
+    assert.equal(saved.ok, true, saved.ok ? undefined : saved.error);
+    assert.deepEqual(expense.documents, []);
+  }
+  assert.equal(reservations, 1);
+  assert.equal(commits, 2);
 });
 
 test("a saved timer survives session expiry and includes time spent locked", async (t) => {

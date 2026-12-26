@@ -58,9 +58,9 @@ Reviewed 25 December 2026 against the development version with payload format 8 
 
 ## P2 · Improve readability in small, tested steps
 
-- **Separate presentation from decisions.** [bank-tax.tsx](../src/components/bank-tax.tsx) combines incoming payments, saved-sale review, classification and navigation. Compare `Incoming` and `RecordedSale` for overlapping settlement, fee and statement checks. [expense-editor.tsx](../src/components/expense-editor.tsx) also mixes form state, eligibility and previews. Capture a table of inputs and expected decisions before sharing any pure calculation. Keep independent checks on save and restore.
-- **Make the local boundary obvious.** [workspaceRequest](../src/lib/vault/client.ts) implements an HTTP-shaped protocol with strings, JSON and `Response` objects. Types and command errors are hard to follow between callers and branches. Consider typed local commands at that boundary. Keep actual HTTP limited to the intended endpoints. Clarify overloaded names when touching their callers. A `receipt` action settles a sale, a `Receipt` describes a file and an `ImportReceipt` records a batch.
-- **Document comparison semantics before sharing helpers.** [taxFacts](../src/lib/ledger.ts), [issue](../src/lib/vault/invoices.ts) and [restore](../src/lib/vault/client.ts) compare JSON representations for different purposes. Property order and absent values can matter. Test equivalent objects, changed line order and historical optional fields before changing equality rules.
+Reviewed again on 26 December 2026. The [drawer decision table](testing.md#finance-drawer-decisions) and [module index](architecture.md#module-index) now separate preview rules from UI state and independent validation. Components call [typed local operations](../src/lib/vault/local.ts). The underlying dispatcher still uses JSON and local responses to preserve queue, CSV and error behaviour.
+
+**Remaining review points** include the size of [the bank chooser](../src/components/bank-tax.tsx) and [the expense form](../src/components/expense-editor.tsx), response types outside bank saves and [order-sensitive comparisons](architecture.md#comparing-saved-records). A reordered issue request can fail even with equivalent fields. Decide whether to accept that input separately from the rule protecting the order of issued invoice lines. The financial and stale-edit findings above remain open.
 
 ## Remaining documentation gaps
 

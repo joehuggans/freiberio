@@ -1,11 +1,11 @@
 /**
- * @file Home reads local aggregates via workspaceRequest. Time estimates come from
+ * @file Home reads local aggregates via readLocal. Time estimates come from
  * src/lib/dashboard.ts and upcoming dates from src/lib/tax-reminders.ts.
  */
 
 "use client";
 
-import { workspaceRequest } from "@/lib/vault/client";
+import { readLocal } from "@/lib/vault/local";
 import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useState } from "react";
@@ -56,12 +56,8 @@ export function HomeDashboard({
       controller = request;
       const now = new Date();
       try {
-        const response = await workspaceRequest(
-          `/api/dashboard?${new URLSearchParams(dashboardPeriod(now))}`,
-          {
-            cache: "no-store",
-            signal: request.signal,
-          },
+        const response = await readLocal(
+          "dashboard", new URLSearchParams(dashboardPeriod(now)), request.signal,
         );
         if (response.status === 401) {
           window.location.assign("/signin");

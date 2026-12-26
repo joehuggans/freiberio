@@ -7,6 +7,7 @@
 "use client";
 
 import { useLanguage } from "@/components/language-provider";
+import type { WorkspaceEdit } from "@/lib/vault/local";
 import { useState } from "react";
 import { ProjectColorPicker } from "./project-color-picker";
 import type { Client, Entry, Project } from "@/lib/types";
@@ -16,7 +17,7 @@ import { FutureEndWarning } from "./future-end-warning";
 import { AddressFields } from "./billing-fields";
 import { rateInput, effectiveRate, type CurrencyCode } from "@/lib/billing";
 
-type Save = (body: Record<string, unknown>) => Promise<boolean>;
+type Save = (body: WorkspaceEdit) => Promise<boolean>;
 
 const value = (f: FormData, key: string) => String(f.get(key) || "");
 
@@ -430,18 +431,16 @@ export function EntryForm({
       onSubmit={async (e) => {
         e.preventDefault();
         const f = new FormData(e.currentTarget);
-        const body = {
-          action: entry ? "edit-entry" : "manual",
-          id: entry?.id,
+        const fields = {
           description: value(f, "description"),
           projectId: value(f, "projectId"),
-          status: value(f, "status"),
+          status: value(f, "status") as Entry["status"],
           startedAt: inputTimestamp(value(f, "startedAt"), entry?.startedAt),
-          endedAt:
-            entry && !entry.endedAt
-              ? null
-              : inputTimestamp(value(f, "endedAt"), entry?.endedAt),
         };
+        const end = () => inputTimestamp(value(f, "endedAt"), entry?.endedAt);
+        const body: WorkspaceEdit = entry
+          ? { action: "edit-entry", id: entry.id, ...fields, endedAt: entry.endedAt ? end() : null }
+          : { action: "manual", ...fields, endedAt: end() };
         if (await onSave(body)) onClose();
       }}
     >

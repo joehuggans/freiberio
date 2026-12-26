@@ -22,59 +22,7 @@ import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import { PaymentChoice } from "./bank-links";
 import { Money } from "./finance-controls";
-
-const uuid = () => crypto.randomUUID();
-
-/**
- * Create an unlinked bank payment in bill currency using the bill date unless a
- * payment day is supplied.
- */
-export function makePayment(
-  e: Expense,
-  amount: number,
-  date = e.date,
-): ExpensePayment {
-  return {
-    id: uuid(),
-    date,
-    amount,
-    currency: e.currency,
-    method: "bank",
-    links: [],
-  };
-}
-
-/**
- * Propose a new match without mutating the saved payment. Limit a like-currency share
- * to both available balances. For different currencies retain both amounts for
- * review.
- * @param available - Unallocated debit magnitude in statement minor units.
- */
-export function attach(
-  p: ExpensePayment,
-  row: BankTransaction,
-  available: number,
-) {
-  const amount = p.amount - p.links.reduce((s, m) => s + m.amount, 0);
-  const same = p.currency === row.currencyCode;
-  // The two remaining amounts can only be compared directly when they use the same
-  // currency.
-  const part = same ? Math.min(available, amount) : amount;
-  return {
-    ...p,
-    links: [
-      ...p.links,
-      {
-        id: uuid(),
-        paymentId: p.id,
-        bankId: row.id,
-        amount: part,
-        bankAmount: same ? part : available,
-        rate: same ? "1" : (row.rate ?? ""),
-      },
-    ],
-  };
-}
+import { makePayment, attach } from "@/lib/expense-links";
 
 function AllocationError({ issue }: { issue?: AllocationIssue }) {
   const { t, formatRate } = useLanguage();

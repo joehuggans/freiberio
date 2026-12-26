@@ -174,4 +174,8 @@ export const bankCommandSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
+/** Draft sent by a drawer before the schema fills defaults such as import decisions. */
+export type BankRequest = z.input<typeof bankCommandSchema>;
+
+/** Validated command received by a bank handler. */
 export type BankCommand = z.infer<typeof bankCommandSchema>;

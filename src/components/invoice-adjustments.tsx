@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { prepareAdjustment, type Adjustment } from "@/lib/invoice-adjustment";
 import type { DraftInvoice } from "@/lib/invoices";
 import type { ReviewContext } from "@/lib/invoice-issue";
-import { workspaceRequest } from "@/lib/vault/client";
+import { writeLocal } from "@/lib/vault/local";
 import { invoicePath } from "@/lib/routes";
 import { useLanguage } from "./language-provider";
 import { WorkspaceLink, useUnsavedChanges } from "./navigation";
@@ -104,17 +104,14 @@ export function InvoiceAdjustments({
         return;
       }
       if (!verified) return;
-      const response = await workspaceRequest("/api/invoices", {
-        method: "POST",
-        body: JSON.stringify({
-          action: "adjust",
-          id: invoice.id,
-          document: preview,
-          received: invoice.received ?? 0,
-          format: "pdf",
-          confirmed: true,
-          reuse,
-        }),
+      const response = await writeLocal("invoices", {
+        action: "adjust",
+        id: invoice.id,
+        document: preview,
+        received: invoice.received ?? 0,
+        format: "pdf",
+        confirmed: true,
+        reuse,
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);

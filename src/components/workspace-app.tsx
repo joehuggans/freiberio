@@ -1,17 +1,17 @@
 /**
  * @file Browser shell beneath EncryptionGate. Coordinates route selection, tracker
- * filters, dialogs and refreshes. workspaceRequest dispatches business operations
- * locally in vault/client.ts even though its arguments look like HTTP.
+ * filters, dialogs and refreshes. Use vault/local.ts for reads and edits in
+ * the unlocked tab.
  */
 
 "use client";
 
 import {
   stageInvoiceEntries,
-  workspaceRequest,
   downloadFile,
   lockVault,
 } from "@/lib/vault/client";
+import { readLocal, writeLocal, type WorkspaceEdit } from "@/lib/vault/local";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import {
@@ -246,9 +246,7 @@ export function WorkspaceApp({
     // Only the latest response may replace this view or dismiss its loader.
     const requestId = ++latestFetch.current;
     try {
-      const response = await workspaceRequest("/api/workspace?" + query, {
-        cache: "no-store",
-      });
+      const response = await readLocal("workspace", query);
       if (response.status === 401) {
         window.location.assign("/signin");
         return;
@@ -316,16 +314,12 @@ export function WorkspaceApp({
    * Return false on failure or a busy editor so the caller can keep its unsaved
    * values.
    */
-  async function mutate(body: Record<string, unknown>): Promise<boolean> {
+  async function mutate(body: WorkspaceEdit): Promise<boolean> {
     if (busy) return false;
     setBusy(true);
     setError("");
     try {
-      const response = await workspaceRequest("/api/workspace", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
+      const response = await writeLocal("workspace", body);
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Unable to save.");
       if (body.action === "start") changeEntryMode("timer");
@@ -885,8 +879,8 @@ export function WorkspaceApp({
                   className="button secondary"
                   onClick={async () => {
                     try {
-                      const response = await workspaceRequest(
-                        "/api/workspace?" + query + "&export=csv",
+                      const response = await readLocal(
+                        "workspace", query + "&export=csv",
                       );
                       if (!response.ok)
                         throw new Error((await response.json()).error);

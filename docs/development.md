@@ -127,7 +127,7 @@ The public homepage is separate from the app. The sign-in page keeps the languag
 
 ## Encryption and workspace backups
 
-Read the [encryption design](encryption.md) and [backup procedures](backups.md) before changing persistence. Business logic runs in the unlocked browser. `src/lib/vault/client.ts` dispatches operations locally. The server stores authenticated ciphertext and synchronization metadata. Account metadata remains readable. Keys, unlock passphrases and plaintext business records stay out of server requests.
+Read the [encryption design](encryption.md) and [backup procedures](backups.md) before changing persistence. Business logic runs in the unlocked browser. Use [the local request functions](../src/lib/vault/local.ts) from components. `src/lib/vault/client.ts` queues the operations and publishes the encrypted result. The server stores authenticated ciphertext and synchronization metadata. Account metadata remains readable. Keys, unlock passphrases and plaintext business records stay out of server requests.
 
 Preserve mandatory browser setup, verified recovery keys, device-local wrapping, single initialization, workspace isolation, revision checks and the retired plaintext endpoints. Test changes with old payloads and complete [backups with files](backups.md#backups-with-files). Downloaded PDFs, CSVs, plaintext exports and old database copies can expose readable records.
 

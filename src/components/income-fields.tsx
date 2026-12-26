@@ -7,11 +7,10 @@
 "use client";
 
 import { taxSettingsOn } from "@/lib/profile-history";
-
 import { useId, useRef, useState } from "react";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
 import { directTypes, type Finance, type Classification } from "@/lib/ledger";
-import type { BankTransaction } from "@/lib/bank";
+import type { ExternalBillDraft as Bill } from "@/lib/incoming-payment";
 import {
   incomeTypes, includedVat, type IncomeType, type ExternalInvoice,
 } from "@/lib/external-invoice";
@@ -103,21 +102,6 @@ export function IncomeVat({ amount, currency, kind, value, set, valid }: {
     </div>
   );
 }
-
-/**
- * Prefer the statement's original amount and currency when present. Seed VAT status
- * from the booking day, leaving the invoice and service dates for review.
- */
-export function newExternalBill(row: BankTransaction, data: Finance) {
-  const currency = row.original?.currency ?? row.currencyCode;
-  return {
-    number: "", client: data.clients?.length ? "" : row.counterparty ?? "",
-    date: "", serviceDate: "", status: taxSettingsOn(data, row.date).vatStatus, currency, kind: "" as IncomeType | "",
-    total: row.original?.amount ?? row.amountMinor, vatMinor: null as number | null,
-  };
-}
-
-type Bill = ReturnType<typeof newExternalBill>;
 
 /**
  * Use client records as suggestions. Preserve a manually entered name when switching

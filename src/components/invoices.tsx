@@ -9,7 +9,8 @@
 import { berlinDay } from "@/lib/invoice-number";
 import { InvoiceReview, QuickPdf } from "./invoice-review";
 import type { ReviewContext } from "@/lib/invoice-issue";
-import { takeInvoiceEntries, workspaceRequest } from "@/lib/vault/client";
+import { takeInvoiceEntries } from "@/lib/vault/client";
+import { readLocal, writeLocal, type InvoiceEdit } from "@/lib/vault/local";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
 import { invoicePath } from "@/lib/routes";
@@ -82,18 +83,10 @@ function fromInvoice(invoice: DraftInvoice): Editor {
  * Dispatch an invoice request inside the unlocked browser. Surface a failed response
  * to the editor so its current values remain available.
  */
-async function api(path: string, body?: unknown, signal?: AbortSignal) {
-  const response = await workspaceRequest(path, {
-    cache: "no-store",
-    signal,
-    ...(body
-      ? {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {}),
-  });
+async function invoiceRequest(input: URLSearchParams | InvoiceEdit, signal?: AbortSignal) {
+  const response = await (input instanceof URLSearchParams
+    ? readLocal("invoices", input, signal)
+    : writeLocal("invoices", input));
   if (response.status === 401) {
     window.location.assign("/signin");
     throw new Error("Please sign in.");
@@ -182,10 +175,8 @@ export function Invoices({
     setError("");
     const timeout = setTimeout(
       () =>
-        void api(
-          "/api/invoices?" +
-            new URLSearchParams({ page: String(page), q: query, status }),
-          undefined,
+        void invoiceRequest(
+          new URLSearchParams({ page: String(page), q: query, status }),
           controller.signal,
         )
           .then((body) => {
@@ -243,7 +234,7 @@ export function Invoices({
       query.set("to", to.toISOString());
     }
     setEntriesLoading(true);
-    api("/api/invoices?" + query, undefined, controller.signal)
+    invoiceRequest(query, controller.signal)
       .then((body) => setCandidates(body.entries))
       .catch((e) => {
         if (!controller.signal.aborted) setEntriesError(e.message);
@@ -282,7 +273,7 @@ export function Invoices({
     setError("");
     setNotice("");
     try {
-      const body = await api("/api/invoices?id=" + encodeURIComponent(id));
+      const body = await invoiceRequest(new URLSearchParams({ id }));
       if (requestId === openRequest.current) {
         install(body.invoice);
         if (body.invoice.issued) setReview(body);
@@ -319,7 +310,7 @@ export function Invoices({
       selection.ids.forEach((id) => params.append("entry", id));
       const token = ++openRequest.current;
       setBusy(true);
-      api("/api/invoices?" + params)
+      invoiceRequest(params)
         .then(({ entries }: { entries: Candidate[] }) => {
           if (token !== openRequest.current) return;
           const client = clients.find((c) => c.id === selection.clientId);
@@ -389,7 +380,7 @@ export function Invoices({
         ),
       );
       setBusy(true);
-      const body = await api("/api/invoices", {
+      const body = await invoiceRequest({
         action: "save",
         ...parsed.data,
       });
@@ -416,9 +407,7 @@ export function Invoices({
     setError("");
     setNotice("");
     try {
-      const data = await api(
-        "/api/invoices?id=" + encodeURIComponent(editor.id),
-      );
+      const data = await invoiceRequest(new URLSearchParams({ id: editor.id }));
       if (data.invoice.version !== editor.version && !data.invoice.issued)
         throw new Error("Reload the draft before saving.");
       setReview(data);
@@ -1363,7 +1352,7 @@ export function Invoices({
                 setBusy(true);
                 setError("");
                 try {
-                  await api("/api/invoices", {
+                  await invoiceRequest({
                     action: "delete",
                     id: editor.id,
                     version: editor.version,
