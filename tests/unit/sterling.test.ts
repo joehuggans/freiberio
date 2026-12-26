@@ -335,6 +335,17 @@ test("GBP source account receipt, principal and fee reconcile without additional
     bankId: b.transactions![0].id,
   });
   assert.equal(withdrawn.ledger!.classifications.length, 0);
+  const reversal = withdrawn.ledger!.history.at(-1)!;
+  assert.equal(reversal.action, "reverse");
+  assert.deepEqual(JSON.parse(reversal.before), {
+    conversion: b.ledger!.conversions[0],
+    transfers: b.ledger!.classifications,
+    link: b.ledger!.matches[0],
+    allocations: b.ledger!.allocations.filter((a) => a.kind === "invoice"),
+    payment: b.ledger!.payments.find((p) => p.method === "bank"),
+    fee: draftOf(b.ledger!, b.ledger!.expenses[0]),
+  });
+  assert.deepEqual(withdrawn.transactions, b.transactions);
   assert.deepEqual(fields(withdrawn), []);
 });
 
