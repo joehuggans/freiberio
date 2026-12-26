@@ -1,3 +1,9 @@
+/**
+ * @file Owns the unlocked tab’s key, decrypted snapshot and serialized request queue.
+ * workspaceRequest keeps business commands local. Only ciphertext and its transport
+ * metadata cross the vault API. See docs/encryption.md.
+ */
+
 import {
   exportObjects,
   restoreObjects,
@@ -24,6 +30,10 @@ import {
 import { readData, writeData } from "./data";
 import { DataError } from "./workspace";
 
+/**
+ * The in-memory unit retired by lock or unlock. A key, envelope and parsed backup
+ * must belong to the same owner and revision.
+ */
 type Session = {
   selection?: { clientId: string; ids: string[] };
   owner: string;
@@ -31,19 +41,31 @@ type Session = {
   envelope: VaultEnvelope;
   backup: WorkspaceBackup;
 };
+
 let session: Session | null = null;
 let generation = 0;
 let operations = new AbortController();
 const downloads = new Set<string>();
+
 function revoke(url: string) {
   URL.revokeObjectURL(url);
   downloads.delete(url);
 }
+
+/**
+ * Cancel outstanding file requests and retire download URLs before switching
+ * sessions.
+ */
 function stopFiles() {
   operations.abort();
   operations = new AbortController();
   downloads.forEach(revoke);
 }
+
+/**
+ * Read and authenticate one original. Reject the result if the tab locked or switched
+ * sessions while the bytes were in flight.
+ */
 export async function readReceipt(file: Receipt) {
   const s = current(),
     epoch = generation;
@@ -56,6 +78,11 @@ export async function readReceipt(file: Receipt) {
   stillOpen(s, epoch);
   return bytes;
 }
+
+/**
+ * Start a plaintext browser download. Its temporary URL expires on timeout or when
+ * file operations are retired.
+ */
 export async function downloadReceipt(file: Receipt) {
   const bytes = await readReceipt(file);
   const a = document.createElement("a");
@@ -68,6 +95,11 @@ export async function downloadReceipt(file: Receipt) {
   a.click();
   setTimeout(() => revoke(url), 60000);
 }
+
+/**
+ * Validate a backup for the current session without installing it. A supplied
+ * recovery key can open an export made under an older key.
+ */
 export async function readBundle(text: string, recoveryKey?: CryptoKey) {
   const original = current(),
     epoch = generation;
@@ -75,17 +107,33 @@ export async function readBundle(text: string, recoveryKey?: CryptoKey) {
   stillOpen(original, epoch);
   return result;
 }
+
 let queue: Promise<unknown> = Promise.resolve();
 const listeners = new Set<() => void>();
+
+/**
+ * Subscribe to this tab opening or locking the workspace. Returns the unsubscribe
+ * callback.
+ */
 export const onVaultChange = (callback: () => void) => {
   listeners.add(callback);
   return () => {
     listeners.delete(callback);
   };
 };
+
+/**
+ * Check the tab’s session owner. This is separate from authentication on the server.
+ */
 export function isUnlocked(owner: string) {
   return session?.owner === owner;
 }
+
+/**
+ * Retire the session and notify subscribers. A previously sent save can still commit.
+ * @param broadcast - Set false for a tab-local lock or when handling a lock from
+ *   another tab.
+ */
 export function lockVault(broadcast = true) {
   if (!session) return;
   stopFiles();
@@ -98,6 +146,11 @@ export function lockVault(broadcast = true) {
   }
   listeners.forEach((listener) => listener());
 }
+
+/**
+ * Install a caller-verified key, envelope and decrypted backup. Retires earlier file
+ * operations and invalidates pending work from the previous session.
+ */
 export function openVault(
   owner: string,
   key: CryptoKey,
@@ -109,6 +162,11 @@ export function openVault(
   session = { owner, key, envelope, backup };
   listeners.forEach((listener) => listener());
 }
+
+/**
+ * Download the supplied text verbatim. Callers must decide whether to encrypt it
+ * before handing it to the browser.
+ */
 export function downloadFile(
   text: string,
   name: string,
@@ -126,6 +184,12 @@ export function downloadFile(
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 }
+
+/**
+ * Send an actual uncached HTTP request to the server. Keep decrypted business
+ * requests in workspaceRequest.
+ * @throws DataError for a failed JSON response. A 401 also locks the workspace.
+ */
 export async function serverJson(path: string, options: RequestInit = {}) {
   const response = await fetch(path, {
     ...options,
@@ -142,23 +206,38 @@ export async function serverJson(path: string, options: RequestInit = {}) {
   }
   return result;
 }
-// Reads can replace the snapshot during refresh, so queue them with edits.
-// Keep a failure local to its caller and let the next operation proceed.
+
+/**
+ * Reads can replace the snapshot during refresh, so queue them with edits. Keep a
+ * failure local to its caller and let the next operation proceed.
+ */
 function sequential<T>(work: () => Promise<T>): Promise<T> {
   const next = queue.then(work, work);
   queue = next.catch(() => {});
   return next;
 }
+
+/**
+ * Require an open tab session for local operations. A locked tab raises a 423 error.
+ */
 function current() {
   if (!session) throw new DataError(lockedMessage, 423);
   return session;
 }
-// Async work may outlive lock and unlock, even for the same owner.
-// Recheck the session that started it before publishing decrypted state.
+
+/**
+ * Async work may outlive lock and unlock, even for the same owner. Recheck the
+ * session that started it before publishing decrypted state.
+ */
 function stillOpen(original: Session, epoch: number) {
   if (session !== original || epoch !== generation)
     throw new DataError(lockedMessage, 423);
 }
+
+/**
+ * Adopt a newer, authenticated snapshot for this session. A changed workspace or key
+ * locks the tab. A lower revision is rejected as a conflict.
+ */
 async function refresh(
   original: Session,
   epoch: number,
@@ -187,6 +266,15 @@ async function refresh(
     original.envelope = envelope;
   }
 }
+
+/**
+ * Encrypt the candidate for the next revision and install it only after the
+ * conditional PUT succeeds in the same session.
+ * @param commit - Pending storage object IDs to activate alongside the snapshot.
+ * @param replaceFiles - Replace the active file inventory during restore.
+ * @throws DataError on a failed PUT. A lost acknowledgement leaves the remote outcome
+ * uncertain.
+ */
 async function save(
   original: Session,
   epoch: number,
@@ -220,6 +308,7 @@ async function save(
   original.backup = backup;
   original.envelope = envelope;
 }
+
 /**
  * Dispatch business requests within the unlocked tab. The URL and request
  * body stay local. A GET refreshes the encrypted snapshot first. An edit
@@ -282,6 +371,8 @@ export async function workspaceRequest(
         const adjustments = new Map(
           restored.ledger?.adjustments?.map((a) => [a.id, a]),
         );
+        // Compare each saved document by ID. The JSON comparison also observes the
+        // order of its lines and any object properties that survive parsing.
         if (
           original.backup.ledger?.adjustments?.some(
             (a) => JSON.stringify(a) !== JSON.stringify(adjustments.get(a.id)),
@@ -342,6 +433,8 @@ export async function workspaceRequest(
             input.expense.documents.push(object.id);
         }
       }
+      // A verified upload is still pending. Its ID becomes active only with the
+      // envelope that contains the corresponding document metadata.
       const { backup, result } = writeData(
         original.backup,
         url.pathname,
@@ -366,6 +459,11 @@ export async function workspaceRequest(
     }
   });
 }
+
+/**
+ * Refresh and verify the originals, then encrypt a timestamped export. The export
+ * reuses the saved revision without advancing or publishing it.
+ */
 export async function encryptedBackup() {
   return sequential(async () => {
     const original = current(),
@@ -390,6 +488,11 @@ export async function encryptedBackup() {
     };
   });
 }
+
+/**
+ * Open an envelope with the supplied recovery key or the current session key. Does
+ * not install a session or verify a bundle’s separate files.
+ */
 export async function readEncryptedBackup(
   input: unknown,
   recoveryKey?: CryptoKey,
@@ -397,11 +500,18 @@ export async function readEncryptedBackup(
   return decryptWorkspace(recoveryKey ?? current().key, input);
 }
 
-// A one-use handoff between routes, scoped to this unlocked tab. No IDs in
-// browser storage, router state, network requests or URLs.
+/**
+ * A one-use handoff between routes, scoped to this unlocked tab. No IDs in browser
+ * storage, router state, network requests or URLs.
+ */
 export function stageInvoiceEntries(clientId: string, ids: string[]) {
   current().selection = { clientId, ids };
 }
+
+/**
+ * Consume the staged time selection once so returning to the route cannot silently
+ * reuse it.
+ */
 export function takeInvoiceEntries() {
   const s = current(),
     selection = s.selection;

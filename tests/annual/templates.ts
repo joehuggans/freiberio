@@ -1,3 +1,8 @@
+/**
+ * @file Bind annual templates to a particular test year. Facts and expected results
+ * have separate overrides so a fixture change need not rewrite the journal.
+ */
+
 import { z } from "zod";
 import { decodeYaml, parseYearReference, yearReference, type Document, type YearReference } from "./scenario";
 
@@ -16,6 +21,7 @@ const inputs = yearReference.pick({ year: true, revision: true, rates: true }).e
   ...overrides,
 });
 const expected = yearReference.extend(overrides);
+
 export type Release = Pick<YearReference, "year" | "revision">;
 
 export function parseTestYear(release: Release, facts: string, results: string) {
@@ -30,6 +36,7 @@ export function parseTestYear(release: Release, facts: string, results: string) 
     throw new Error("Calendar and journal VAT rates disagree");
   return { input, reference, professions, edges };
 }
+
 export type TestYear = ReturnType<typeof parseTestYear>;
 export type Templates = "professions" | "edges";
 export type Template = { profile: string; calendar: Document; journal: Document };
@@ -38,7 +45,7 @@ function object(value: unknown): value is Document {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-// Resolve selectors against the untouched template, before changing any values.
+/** Resolve selectors against the untouched template, before changing any values. */
 function applyChanges(document: Document, edits: z.infer<typeof change>[] = []) {
   const targets = edits.map(({ path, value }) => {
     let node: unknown = document;
@@ -81,8 +88,10 @@ const dateKeys = new Set(["start", "at", "date", "issued", "serviceFrom", "servi
   "vatDate", "effectiveFrom", "rentPeriod", "rentDueDate", "moveTo", "removeAt", "reattachAt", "perVisit",
   "omitImport", "received", "acquired", "month", "due", "from"]);
 
-// Only bind dates, identifiers, VAT percentages and form numbers. Monetary values
-// always come verbatim from the calendar or the independently authored journal.
+/**
+ * Only bind dates, identifiers, VAT percentages and form numbers. Monetary values
+ * always come verbatim from the calendar or the independently authored journal.
+ */
 function bind(document: Document, config: TestYear["input"] | YearReference) {
   const { year, rates } = config;
   const invoice = (value: string) => value.replace(/^INV-Y-(\d+)$/, "INV-" + year + "-$1");
@@ -113,6 +122,10 @@ function bind(document: Document, config: TestYear["input"] | YearReference) {
   return resolve(document, "") as Document;
 }
 
+/**
+ * Expand the selected family of templates for the requested releases before scenario
+ * validation.
+ */
 export function resolveTemplates(kind: Templates, templates: Template[], years: TestYear[]) {
   return years.flatMap(({ input, reference, ...journals }) => {
     const { year, revision } = reference;

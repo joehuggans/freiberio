@@ -1,3 +1,8 @@
+/**
+ * @file Construct a linked 2026 workspace for the bank browser tests. Stable
+ * descriptions identify rows in the UI while the local commands generate IDs.
+ */
+
 import {
   type Receipt,
   type ExpensePayment,
@@ -8,6 +13,10 @@ import type { Category } from "../../src/lib/expense-categories";
 import { writeData } from "../../src/lib/vault/data";
 import { issuedWorkspace } from "./issued-workspace";
 
+/**
+ * Build the statement and purchase history through the bank dispatcher. Optional
+ * document records let the browser suite exercise receipt workflows.
+ */
 export function categorisationWorkspace(paper?: Receipt, hosting?: Receipt) {
   let b = issuedWorkspace();
   if (paper) {

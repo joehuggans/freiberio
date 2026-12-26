@@ -1,5 +1,9 @@
-// Run on the host: a throwaway Brave profile, virtual authenticators, DDEV DB,
-// and Mailpit only. No real account, key, credential or email is inspected.
+/**
+ * @file Exercise account access and recovery in local DDEV. Use a throwaway host
+ * browser profile with virtual authenticators, fictional accounts and Mailpit only.
+ * See docs/authentication.md.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -21,7 +25,13 @@ const missingEmail = `passkey-missing-${run}@example.test`;
 const password = "Fictional-passkey-test-only-2026!";
 const challenges = new Set<string>();
 const pending: Promise<void>[] = [];
+
 type FixtureState = {verified: boolean; passwordCount: number; passkeys: {id: string; name: string | null}[]; digest: string; sessions: number; resetTokens: number; plainResetTokens: number};
+
+/**
+ * Delegate database work to the run-scoped helper. Suppress subprocess diagnostics so
+ * a failed session bootstrap cannot print its cookie.
+ */
 function fixture(operation: string) {
   try {
     return execFileSync("ddev", ["exec", "npx", "tsx", "tests/fixtures/passkey-fixture.ts", operation, run], {
@@ -29,16 +39,25 @@ function fixture(operation: string) {
     }).trim();
   } catch { throw new Error("Fictional passkey fixture operation failed."); }
 }
+
+/**
+ * Install the fictional primary or secondary session in the supplied browser context
+ * for tests that begin after authentication.
+ */
 async function bootstrap(context: BrowserContext, foreign = false) {
   const [name, ...value] = fixture(foreign ? "session-foreign" : "session-primary").split("=");
   await context.addCookies([{name, value: value.join("="), url: origin, httpOnly: true, secure: true, sameSite: "Lax"}]);
 }
+
 const state = (): FixtureState[] => JSON.parse(fixture("inspect"));
+
 const post = (context: BrowserContext, path: string, data: unknown, requestOrigin = origin) =>
   context.request.post(origin + path, {data, headers: {Origin: requestOrigin}});
+
 function assertDenied(status: number, label: string) {
   assert.ok([400, 401, 403].includes(status), `${label}: expected authentication denial, received ${status}`);
 }
+
 async function expectText(page: Page, text: string) {
   try {
     await page.getByText(text, {exact: true}).first().waitFor({timeout: 15_000});
@@ -47,6 +66,7 @@ async function expectText(page: Page, text: string) {
     throw new Error(`Missing expected text: ${text}. Visible alerts: ${alerts.join("; ")}`);
   }
 }
+
 function watch(page: Page) {
   page.on("response", response => {
     if (!response.url().includes("/passkey/generate-")) return;
@@ -60,6 +80,7 @@ function watch(page: Page) {
     })());
   });
 }
+
 async function authenticator(context: BrowserContext, page: Page) {
   const cdp = await context.newCDPSession(page);
   await cdp.send("WebAuthn.enable");
@@ -69,11 +90,13 @@ async function authenticator(context: BrowserContext, page: Page) {
   }});
   return {cdp, authenticatorId};
 }
+
 type Assertion = {
   id: string; rawId: string; type: string;
   clientExtensionResults: Record<string, unknown>;
   response: { clientDataJSON: string; authenticatorData: string; signature: string; userHandle?: string };
 };
+
 async function assertion(page: Page): Promise<Assertion> {
   // A plain JavaScript expression avoids leaking tsx's function-name helpers
   // into the browser evaluation context.
@@ -102,6 +125,7 @@ async function messages(context: BrowserContext, address: string) {
   assert.equal(response.status(), 200, "Mailpit fixture search");
   return (await response.json()).messages as {ID: string; Subject: string}[];
 }
+
 async function mailLink(context: BrowserContext, subject: string) {
   const matches = (await messages(context, email)).filter(m => m.Subject === subject);
   assert.ok(matches.length > 0, "Expected fictional account email");
@@ -423,6 +447,7 @@ async function main() {
     }
   }
 }
+
 main().catch(error => {
   // Test-only login tokens must not leak through navigation/timeout diagnostics.
   console.error(String(error instanceof Error ? error.stack : error).replace(/([?&#]token=)[^&\s]+/g, "$1[redacted]"));

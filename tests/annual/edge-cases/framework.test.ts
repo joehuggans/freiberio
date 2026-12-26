@@ -1,3 +1,8 @@
+/**
+ * @file Exercise the test framework itself. Deliberately move cents between periods
+ * or lines to ensure equal totals cannot conceal a wrong allocation.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { stringify } from "yaml";

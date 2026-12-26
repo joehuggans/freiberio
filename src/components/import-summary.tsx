@@ -1,6 +1,17 @@
+/**
+ * @file Shared preview and history figures from src/lib/import-history.ts. A
+ * statement currency can have no added amount when all its rows were skipped.
+ */
+
 "use client";
+
 import { useLanguage } from "./language-provider";
 import type { summarizeImport } from "@/lib/import-history";
+
+/**
+ * Display exclusions separately from skipped duplicates. A disputed pair also
+ * contributes to the added or skipped count after review.
+ */
 export function ImportSummary({
   account,
   summary,

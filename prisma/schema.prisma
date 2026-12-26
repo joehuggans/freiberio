@@ -1,3 +1,7 @@
+// Server-side account records, access metadata and ciphertext inventory. Business
+// relationships are validated inside the unlocked workspace in
+// src/lib/workspace-backup.ts. See docs/encryption.md.
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -13,6 +17,8 @@ model User {
   email         String     @unique @db.VarChar(254)
   emailVerified Boolean    @default(false)
   image         String?    @db.Text
+  // The first verified registration claims a shared slot when signup is closed.
+  // Uniqueness resolves concurrent first-account requests. See src/lib/auth.ts.
   ownerSlot     String?    @unique
   createdAt     DateTime   @default(now()) @db.DateTime(3)
   updatedAt     DateTime   @updatedAt @db.DateTime(3)
@@ -94,6 +100,8 @@ model AuthMailAttempt {
   @@index([attemptedAt])
 }
 
+// One stable ID per owner, allocated before setup so the browser can bind the
+// encrypted envelope to this workspace.
 model Workspace {
   id        String              @id @default(cuid())
   ownerId   String              @unique

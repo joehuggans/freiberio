@@ -1,3 +1,8 @@
+/**
+ * @file Check which source records appear in the report and review queue. Include
+ * transaction-specific views and unresolved items spanning reporting years.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { taxOverview, annualBalance, transactionReviewItems } from "../../src/lib/tax-overview";
@@ -76,6 +81,7 @@ function direct(
   data.ledger.classifications.push(entry);
   return entry;
 }
+
 function purchase(data: Finance, amount: number, treatment: "eu" | "standard") {
   const e = newExpense(data.status, day, amount);
   Object.assign(e, {

@@ -1,5 +1,16 @@
+/**
+ * @file Public BMF exchange-rate proxy for src/lib/exchange.ts. The browser selects
+ * the month and currency locally.
+ */
+
 import { bmfSource, readBmf } from "@/lib/exchange";
-// Always fetch the whole public dataset. No request parameter or user data is forwarded.
+
+/**
+ * Always fetch the whole public dataset. No request parameter or user data is
+ * forwarded.
+ * @returns Parsed rates or a 503 with an empty object so manual entry remains
+ * available.
+ */
 export async function GET() {
   try {
     const response = await fetch(bmfSource, {

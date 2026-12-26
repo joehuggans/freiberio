@@ -1,3 +1,9 @@
+/**
+ * @file Local expense picker search and suggestions. Restrict results to the caller's
+ * allowed categories so editing history and entering new bills can use different
+ * lists.
+ */
+
 import {
   categoryIds,
   isSelectableCategory,
@@ -51,6 +57,7 @@ const normalize = (s: string) =>
     .replace(/ß/g, "ss")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
+
 const de = translator("de");
 const terms = categoryIds.map((id) => {
   const { label, group, description } = expenseCategories[id];
@@ -63,7 +70,7 @@ const terms = categoryIds.map((id) => {
   };
 });
 
-// Filters can still find retired categories in the current workspace.
+/** Filters can still find retired categories in the current workspace. */
 export function filterCategoryIds(expenses: Expense[]) {
   const used = new Set<Category>();
   for (const expense of expenses)
@@ -71,6 +78,10 @@ export function filterCategoryIds(expenses: Expense[]) {
   return categoryIds.filter((id) => isSelectableCategory(id) || used.has(id));
 }
 
+/**
+ * Require every word to match, ranking all-label matches above matches that need
+ * descriptive text.
+ */
 export function searchCategories(query: string, choices = selectableCategoryIds) {
   const words = normalize(query).split(" ");
   return terms
@@ -86,8 +97,10 @@ export function searchCategories(query: string, choices = selectableCategoryIds)
     .map((t) => t.id);
 }
 
-// Expenses are appended on save, including edits. Use only this unlocked
-// workspace and never make an inferred choice on the user's behalf.
+/**
+ * Expenses are appended on save, including edits. Use only this unlocked workspace
+ * and never make an inferred choice on the user's behalf.
+ */
 export function categorySuggestions(expenses: Expense[], supplier: string) {
   const name = supplier.trim().toLowerCase();
   const recent = new Set<Category>();

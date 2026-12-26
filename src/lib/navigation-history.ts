@@ -1,4 +1,10 @@
+/**
+ * @file Browser history integration for unsaved workspace forms. The initial position
+ * comes from the root layout before hydration. See docs/architecture.md.
+ */
+
 const positionKey = "freiberioHistoryPosition";
+
 // The root head captures this before Next's first hydration history write.
 // A client module can load after that write, so reading at module scope is too late.
 type Host = Pick<
@@ -8,8 +14,13 @@ type Host = Pick<
   __freiberioHistoryPosition?: unknown;
 };
 
-// Track positions without replacing Next.js's history state or adding dummy entries.
-// A cancelled Back/Forward returns to the original entry before Next handles popstate.
+/**
+ * Track positions without replacing Next.js's history state or adding dummy entries.
+ * A cancelled Back/Forward returns to the original entry before Next handles
+ * popstate.
+ * @returns Cleanup that detaches the listener and restores the methods if still owned
+ * by this guard.
+ */
 export function installHistoryGuard(
   host: Host,
   confirmLeave: () => boolean,

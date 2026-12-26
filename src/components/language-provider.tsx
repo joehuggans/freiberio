@@ -1,3 +1,8 @@
+/**
+ * @file Expose the English and German catalogue and display formats to client
+ * components. The request locale seeds the first render. See docs/translations.md.
+ */
+
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
@@ -18,6 +23,10 @@ import {
 } from "@/lib/billing";
 import { hours as formatHours } from "@/lib/types";
 
+/**
+ * Bind formatters to the display language. Format calendar-only dates in UTC so a
+ * browser west of UTC cannot display the preceding day.
+ */
 function languageTools(locale: Locale) {
   return {
     locale,
@@ -39,11 +48,16 @@ function languageTools(locale: Locale) {
     currencyOptions: getCurrencyOptions(locale),
   };
 }
+
 const LanguageContext = createContext<
   | (ReturnType<typeof languageTools> & { setLocale: (locale: Locale) => void })
   | null
 >(null);
 
+/**
+ * Keep the document language, preference cookie and server-rendered labels in sync
+ * without replacing open editors.
+ */
 export function LanguageProvider({
   initialLocale,
   children,

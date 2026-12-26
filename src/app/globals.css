@@ -1,3 +1,9 @@
+/*
+ * Shared theme, layout and component styles loaded by layout.tsx. ThemeToggle and the
+ * pre-hydration script select the colour scheme. Keep the system preference as the
+ * fallback.
+ */
+
 :root {
   color-scheme: light dark;
   --bg: light-dark(#f9f8f6, #161514);

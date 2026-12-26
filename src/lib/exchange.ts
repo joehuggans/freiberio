@@ -1,3 +1,9 @@
+/**
+ * @file Integer currency conversion and separate evidence for VAT and income
+ * valuations. The bank settlement and reporting values can differ. See
+ * docs/accounting.md#confirming-a-gbp-receipt-in-2026.
+ */
+
 import { z } from "zod";
 import { currencyCodes, currencyDigits, type CurrencyCode } from "./billing";
 
@@ -13,9 +19,18 @@ export const valuationSchema = z.strictObject({
   rate: rateSchema,
   direction: z.enum(["eurPerUnit", "unitsPerEur"]),
 });
+
+/**
+ * A dated, sourced quotation for one purpose. Its direction is part of the stored
+ * evidence, even when the editor displays the reciprocal.
+ */
 export type Valuation = z.infer<typeof valuationSchema>;
-// Work on magnitudes. Adding half the divisor gives half-up rounding for
-// nonnegative values and BigInt keeps the intermediate product exact.
+
+/**
+ * Work on magnitudes. Adding half the divisor gives half-up rounding for nonnegative
+ * values and BigInt keeps the intermediate product exact.
+ * @throws Error for a negative product, nonpositive divisor or unsafe result.
+ */
 export function ratio(amount: number, n: number | bigint, d: number | bigint) {
   const a = BigInt(amount) * BigInt(n),
     b = BigInt(d);
@@ -24,6 +39,13 @@ export function ratio(amount: number, n: number | bigint, d: number | bigint) {
     throw new Error("Check the amount and rate.");
   return rounded;
 }
+
+/**
+ * Convert a nonnegative amount in source minor units to target minor units.
+ * @param rate - Decimal quotation per major unit, preserved as text.
+ * @param inverse - Divide by a source-per-target quote instead of multiplying by a
+ *   target-per-source quote.
+ */
 export function convert(
   amount: number,
   from: CurrencyCode,
@@ -44,6 +66,11 @@ export function convert(
     (inverse ? a : b) * 10n ** BigInt(currencyDigits(from)),
   );
 }
+
+/**
+ * Value an amount in the quotation’s currency as euro cents using the stored
+ * direction.
+ */
 export function euros(amount: number, v: Valuation) {
   return convert(
     amount,
@@ -53,16 +80,21 @@ export function euros(amount: number, v: Valuation) {
     v.direction === "unitsPerEur",
   );
 }
-// Comparison only. Never feed a rounded reciprocal back into euros() or
-// persist it in place of the documented quotation.
+
+/**
+ * Comparison only. Never feed a rounded reciprocal back into euros() or persist it in
+ * place of the documented quotation.
+ */
 export function unitsForOneEuro(v: Valuation, locale: string) {
   const quote = Number(v.rate);
   const units = v.direction === "unitsPerEur" ? quote : 1 / quote;
   return new Intl.NumberFormat(locale, { maximumSignificantDigits: 7 }).format(units);
 }
 
-// Switching the displayed currencies is a view preference. Preserve every
-// digit of a quoted rate, including trailing zeros. Only an edit replaces it.
+/**
+ * Switching the displayed currencies is a view preference. Preserve every digit of a
+ * quoted rate, including trailing zeros. Only an edit replaces it.
+ */
 export function valuationRateInput(
   value: Valuation | undefined, direction: Valuation["direction"], locale: string,
 ) {
@@ -75,6 +107,11 @@ export function valuationRateInput(
   }).format(1 / Number(value.rate));
 }
 
+/**
+ * Reconcile a gross payment with a net credit. Subtract the fee on the side where it
+ * was charged.
+ * @returns Gross value, net proceeds and their difference, all in target minor units.
+ */
 export function settlement(
   gross: number,
   source: CurrencyCode,
@@ -103,9 +140,13 @@ export function settlement(
 
 export const bankRateMethod = z.enum(["statement", "calculated", "manual", "net"]);
 
-// The credited amount is net. A fee in the original currency reduces the
-// principal, while a fee in the receiving currency reduces the proceeds.
-// Keep all 12 available decimals and check that settlement rounds back exactly.
+/**
+ * The credited amount is net. A fee in the original currency reduces the principal,
+ * while a fee in the receiving currency reduces the proceeds. Keep all 12 available
+ * decimals and check that settlement rounds back exactly.
+ * @returns A reproducible decimal quote, or null when these amounts cannot establish
+ * one.
+ */
 export function rateFromAmounts(
   gross: number,
   source: CurrencyCode,
@@ -137,10 +178,17 @@ export function rateFromAmounts(
 
 export const bmfSource =
   "https://www.bundesfinanzministerium.de/Datenportal/Daten/offene-daten/steuern-zoelle/umsatzsteuer-umrechnungskurse/datensaetze/uu-kurse-2026-csv.csv?__blob=publicationFile";
+
+/**
+ * Monthly units per euro keyed by year, month and currency, for example 2026-03-GBP.
+ */
 export type Rates = Record<string, string>;
-// These are review suggestions only. A saved valuation takes precedence.
-// The settlement rate values the full GBP receipt *before* any fee. It is
-// not evidence of the receipt-day value if funds were converted later.
+
+/**
+ * These are review suggestions only. A saved valuation takes precedence. The
+ * settlement rate values the full GBP receipt *before* any fee. It is not evidence of
+ * the receipt-day value if funds were converted later.
+ */
 export function suggestedSaleRates(
   rates: Rates, vatDay: string, paid: string, converted: string,
   rate: string, source: string,
@@ -162,6 +210,10 @@ export function suggestedSaleRates(
   return values;
 }
 
+/**
+ * Parse the expected 2026 BMF semicolon table and normalize German decimal notation.
+ * Reject a changed heading, duplicate month and currency, or an empty result.
+ */
 export function readBmf(text: string): Rates {
   const [title, header, ...rows] = text.trim().split(/\r?\n/);
   const months =

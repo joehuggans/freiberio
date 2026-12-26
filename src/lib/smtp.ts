@@ -1,3 +1,8 @@
+/**
+ * @file Parse the relay settings used by auth-mail.ts and the standalone SMTP check.
+ * Keep development delivery isolated. See docs/smtp.md.
+ */
+
 import { isIP } from "node:net";
 import nodemailer from "nodemailer";
 import addressparser from "nodemailer/lib/addressparser";
@@ -16,7 +21,10 @@ export function smtpEnabled(env: Record<string, string | undefined>) {
   return env.SMTP_ENABLED === undefined || env.SMTP_ENABLED === "true";
 }
 
-// The server-only account mailer and the standalone check use the same settings.
+/**
+ * Return a usable relay configuration or null when disabled or invalid. Local DDEV
+ * delivery takes precedence over external credentials.
+ */
 export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig | null {
   if (!smtpEnabled(env)) return null;
   // Never fall through to a real relay in DDEV, even with a custom project URL.
@@ -56,6 +64,10 @@ export function smtpConfig(env: Record<string, string | undefined>): SmtpConfig 
   return { local: false, from, host, port, secure, auth: user && pass ? { user, pass } : undefined };
 }
 
+/**
+ * Create a transport with bounded timeouts and remote TLS requirements. The caller
+ * owns the connection and closes it after use.
+ */
 export function createSmtpTransport(config: SmtpConfig) {
   const { local, from, ...connection } = config;
   return nodemailer.createTransport({

@@ -1,4 +1,10 @@
+/**
+ * @file Shared react-select integration for localised forms. Keep text labels
+ * searchable and accessible when a richer option is displayed.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -14,6 +20,10 @@ export type SelectOption = {
   keywords?: string;
 };
 
+/**
+ * Support both controlled selections and named form values. Place the menu inside an
+ * enclosing native dialog so it stays in the interactive layer.
+ */
 export function SelectField({
   options,
   value,

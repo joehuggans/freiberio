@@ -1,4 +1,10 @@
+/**
+ * @file Expense list and asset register over the unlocked ledger. Join bills to
+ * payments and evidence by ID. The shared finance dialogs own edits.
+ */
+
 "use client";
+
 import { useSearchParams } from "next/navigation";
 import { workspacePaths } from "@/lib/routes";
 import { BookkeepingTabs, assetRegisterPath } from "./workspace-tabs";
@@ -78,6 +84,11 @@ const filters = {
   ],
   review: ["Review status", "Confirmed", "Needs review"],
 } as const;
+
+/**
+ * Calculate payment progress and tax readiness separately. Clear the selection after
+ * drawer actions so bulk review uses the refreshed records.
+ */
 export function Expenses({
   data,
   refresh,

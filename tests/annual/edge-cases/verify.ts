@@ -1,3 +1,9 @@
+/**
+ * @file Reconcile posted records and tax figures against the independent journal
+ * after each edge action. Include cumulative comparisons for corrections affecting
+ * earlier months.
+ */
+
 import assert from "node:assert/strict";
 import { assetSchedule, impact } from "../../../src/lib/accounting";
 import { bankBalances, draftOf, invoiceBalances, progress } from "../../../src/lib/ledger";
@@ -11,8 +17,10 @@ import { sources } from "../expected-sources";
 import { checkResults, type AnnualCase } from "../scenario";
 import type { Outcome } from "./stages";
 
-// After a correction, reconcile the cumulative fields against the revised journal.
-// The final close includes any adjacent-year rent assigned to this reporting year.
+/**
+ * After a correction, reconcile the cumulative fields against the revised journal.
+ * The final close includes any adjacent-year rent assigned to this reporting year.
+ */
 function checkCumulative(year: number, fields: TaxFields, journal: ReturnType<typeof sources>["EÜR"]) {
   for (let month = 1; month <= 12; month++) {
     const through = year + "-" + String(month).padStart(2, "0");
@@ -23,7 +31,10 @@ function checkCumulative(year: number, fields: TaxFields, journal: ReturnType<ty
   }
 }
 
-// Read only the independent journal. Never infer expectations from the ledger or tax preview.
+/**
+ * Read only the independent journal. Never infer expectations from the ledger or tax
+ * preview.
+ */
 export function adjustedChecks(item: AnnualCase, change: Outcome) {
   const expected = structuredClone(item.expected);
   const revised = new Set<string>();

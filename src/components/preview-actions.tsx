@@ -1,12 +1,20 @@
+/**
+ * @file Shared footer for saving a financial record with or without a tax decision.
+ * Keep keyboard submission separate from explicit confirmation.
+ */
+
 "use client";
+
 import { useState, type KeyboardEvent } from "react";
 import { Dialog } from "./dialog";
 import { TermHelp } from "./term-help";
 import { useLanguage } from "./language-provider";
 import type { Actions } from "./finance-controls";
 
-// The first submitter always saves without granting a new tax confirmation.
-// Ctrl/⌘+Enter has the same meaning even when focus is on the confirm button.
+/**
+ * The first submitter always saves without granting a new tax confirmation.
+ * Ctrl/⌘+Enter has the same meaning even when focus is on the confirm button.
+ */
 export function saveWithoutConfirming(event: KeyboardEvent<HTMLDialogElement>) {
   if (
     (event.target as Element).closest("dialog") !== event.currentTarget ||
@@ -21,6 +29,10 @@ export function saveWithoutConfirming(event: KeyboardEvent<HTMLDialogElement>) {
   if (review && !review.disabled) review.form?.requestSubmit(review);
 }
 
+/**
+ * Present available actions for the current review state. Preserve a save path for
+ * records that still need tax checks.
+ */
 export function PreviewActions({
   actions,
   form,

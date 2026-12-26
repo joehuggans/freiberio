@@ -1,3 +1,9 @@
+/**
+ * @file Pure draft calculations shared by the editor, vault/invoices.ts and
+ * issued-document validation. Keep source seconds, displayed hours and money in minor
+ * units distinct. See docs/business-rules.md.
+ */
+
 import { z } from "zod";
 import { calculateVat, type VatInput } from "./vat";
 import { currencySchema } from "./billing-validation";
@@ -46,7 +52,14 @@ export const draftSchema = z
         value.periodFrom <= value.periodTo),
     "The end date must be on or after the start date.",
   );
+
 export type DraftInput = z.infer<typeof draftSchema>;
+
+/**
+ * Snapshot of billed work. updatedAt identifies the entry version the user selected,
+ * while durationSeconds lets the invoice reproduce its price independently of the
+ * tracker.
+ */
 export type SourceEntry = {
   id: string;
   updatedAt: string;
@@ -100,13 +113,21 @@ export type DraftSummary = {
   periodTo: string | null;
 };
 export type DraftInvoice = DraftSummary & { notes: string; lines: DraftLine[] };
+
+/**
+ * Editable strings before pricing. Entry references identify the selected work and
+ * sourceEntries provide the values used to calculate the line.
+ */
 export type EditorLine = z.infer<typeof lineSchema> &
   VatInput & {
     key: string;
     sourceEntries: SourceEntry[];
   };
 
-// Integer arithmetic avoids floating-point money errors, including partial hours.
+/**
+ * Parse a positive decimal quantity as millionths. Reject more than six fractional
+ * digits so pricing never rounds the input before multiplying by the rate.
+ */
 export function quantityUnits(value: string): bigint {
   const text = value.trim().replace(",", ".");
   if (!/^\d{1,6}(\.\d{1,6})?$/.test(text))
@@ -116,9 +137,15 @@ export function quantityUnits(value: string): bigint {
   if (quantity <= 0n) throw new Error("Quantity must be greater than zero.");
   return quantity;
 }
+
 function halfUp(numerator: bigint, denominator: bigint) {
   return (numerator + denominator / 2n) / denominator;
 }
+
+/**
+ * Round seconds to an editable decimal hour string. Retain the source entries because
+ * this representation alone cannot reproduce every price.
+ */
 export function trackedQuantity(seconds: number): string {
   if (!Number.isSafeInteger(seconds) || seconds <= 0)
     throw new Error("Invalid tracked duration.");
@@ -128,6 +155,11 @@ export function trackedQuantity(seconds: number): string {
     "",
   );
 }
+
+/**
+ * Return source seconds when the displayed quantity still matches the tracked work.
+ * Manual lines and quantity overrides use decimal pricing instead.
+ */
 export function exactTrackedSeconds(
   quantity: string,
   entries: SourceEntry[],
@@ -143,6 +175,13 @@ export function exactTrackedSeconds(
     ? seconds
     : null;
 }
+
+/**
+ * Round a non-negative line once, half up, then enforce the invoice limit.
+ * @param trackedSeconds - Exact duration from exactTrackedSeconds, or null to price
+ *   the entered quantity.
+ * @returns Integer minor units in the invoice currency.
+ */
 export function lineAmount(
   quantity: string,
   unitRateMinor: number,
@@ -161,6 +200,8 @@ export function lineAmount(
     );
   return Number(amount);
 }
+
+/** Require an explicit rate and preserve the distinction between blank and zero. */
 export function calculateLine(
   line: Pick<EditorLine, "quantity" | "unitRate" | "sourceEntries">,
   currency: CurrencyCode,
@@ -175,6 +216,11 @@ export function calculateLine(
     amountMinor: lineAmount(line.quantity, unitRateMinor, trackedSeconds),
   };
 }
+
+/**
+ * Sum already rounded amounts, rejecting totals that exceed the supported invoice
+ * range.
+ */
 export function invoiceSubtotal(amounts: number[]): number {
   const total = amounts.reduce((sum, value) => sum + value, 0);
   if (!Number.isSafeInteger(total) || total < 0 || total > MAX_INVOICE_MINOR)
@@ -183,6 +229,11 @@ export function invoiceSubtotal(amounts: number[]): number {
     );
   return total;
 }
+
+/**
+ * Build editable lines with VAT left undecided. Project grouping combines entries
+ * only when they can share one currency and rate.
+ */
 export function linesFromEntries(
   entries: Candidate[],
   grouping: "PROJECT" | "ENTRY",
@@ -235,10 +286,19 @@ export function linesFromEntries(
   });
 }
 
+/**
+ * Price the net line first so the VAT calculation uses the amount shown to the
+ * customer.
+ */
 export function calculateInvoiceLine(line: EditorLine, currency: CurrencyCode) {
   const net = calculateLine(line, currency);
   return { ...net, ...calculateVat(net.amountMinor, line) };
 }
+
+/**
+ * Sum per-line amounts in one currency. The subtotal remains available while any VAT
+ * decision is still outstanding.
+ */
 export function invoiceTotals(
   lines: { amountMinor: number; vatAmountMinor: number | null }[],
 ) {

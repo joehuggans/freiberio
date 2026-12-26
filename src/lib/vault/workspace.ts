@@ -1,3 +1,9 @@
+/**
+ * @file Local client, project and time-entry operations. Reads also assemble filtered
+ * report data. Writes run on the private copy supplied by data.ts. Server-side
+ * account resolution lives in lib/workspace.ts.
+ */
+
 import { finance } from "../ledger-validation";
 import { summary as taxSummary } from "../accounting";
 import { z } from "zod";
@@ -19,6 +25,10 @@ import { nextProjectColor } from "../project-colors";
 import { statusLabels, type ReviewCounts } from "../types";
 import { translator, type Locale } from "../i18n";
 
+/**
+ * A domain failure with an HTTP-style status. workspaceRequest translates it into a
+ * local error response for callers.
+ */
 export class DataError extends Error {
   constructor(
     message: string,
@@ -27,20 +37,35 @@ export class DataError extends Error {
     super(message);
   }
 }
+
+/**
+ * Abort the current operation with a client-facing error and optional status. No
+ * partial candidate should be published.
+ */
 export function invalid(message: string, status = 400): never {
   throw new DataError(message, status);
 }
+
 export const idSchema = z.string().min(1).max(100);
+
 export const nowISO = () => new Date().toISOString();
+
 const sameName = (a: string, b: string) =>
   a.localeCompare(b, "en", { sensitivity: "base" }) === 0;
+
 const duplicate = () =>
   invalid(
     "That name already exists, or you already have a timer running.",
     409,
   );
+
 type Snapshot = WorkspaceBackup;
 type Entry = Snapshot["entries"][number];
+
+/**
+ * Expand a validated time entry with its project, client and optional invoice
+ * reference for the UI.
+ */
 export function withRelations(data: Snapshot, entry: Entry) {
   const project = data.projects.find((p) => p.id === entry.projectId)!;
   const invoice = data.invoices.find((i) =>
@@ -55,6 +80,11 @@ export function withRelations(data: Snapshot, entry: Entry) {
     invoiceLine: invoice ? { invoiceId: invoice.id } : null,
   };
 }
+
+/**
+ * Aggregate entry count and stored seconds by project and status. A running entry
+ * with no duration contributes zero seconds.
+ */
 export function entryGroups(entries: Entry[]) {
   const groups = new Map<
     string,
@@ -79,9 +109,16 @@ export function entryGroups(entries: Entry[]) {
   }
   return [...groups.values()];
 }
+
 // Reads share an immutable unlocked snapshot. A save, restore or remote
 // revision replaces it. Retain only the counts between reads of that snapshot.
 const countsBySnapshot = new WeakMap<Snapshot, ReviewCounts>();
+
+/**
+ * Cache workspace-wide counts by snapshot identity. Replacing the snapshot
+ * invalidates this lookup. Mutating a previously counted object in place would leave
+ * stale counts.
+ */
 export function reviewCounts(data: Snapshot): ReviewCounts {
   const cached = countsBySnapshot.get(data);
   if (cached) return cached;
@@ -91,6 +128,10 @@ export function reviewCounts(data: Snapshot): ReviewCounts {
   return counts;
 }
 
+/**
+ * Build the requested workspace view. Time totals and CSV use the complete filtered
+ * selection before pagination.
+ */
 export function workspaceRead(
   data: Snapshot,
   s: URLSearchParams,
@@ -249,7 +290,13 @@ export function workspaceRead(
     defaultCurrencyCode: data.businessProfile?.currencyCode ?? "GBP",
   });
 }
-// Runs against a private clone. The caller publishes it only after ciphertext CAS succeeds.
+
+/**
+ * Mutate the caller’s private copy. A linked invoice line protects its source time
+ * from editing or deletion. Saving client and project fields relies on the enclosing
+ * save for revision checks.
+ * @throws DataError for an invalid transition or missing target.
+ */
 export function workspaceWrite(data: Snapshot, input: unknown) {
   const body = z.record(z.string(), z.unknown()).parse(input);
   const id = () => idSchema.parse(body.id);
@@ -284,6 +331,9 @@ export function workspaceWrite(data: Snapshot, input: unknown) {
         duplicate();
       const existing = data.clients.find((c) => c.id === clientId);
       if (clientId && !existing) invalid("This item no longer exists.", 404);
+      // This checks existence only. A stale form can overwrite newer client fields if
+      // the tab refreshed its snapshot while the form stayed open. See
+      // docs/codebase-review.md#confirmed-lost-edit-in-two-tabs.
       if (existing)
         Object.assign(
           existing,

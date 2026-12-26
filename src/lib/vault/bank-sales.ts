@@ -1,3 +1,9 @@
+/**
+ * @file Apply invoice payments to the unlocked ledger. Plain EUR shares and
+ * whole-invoice settlements share payment records but differ in fee and currency
+ * handling. See docs/accounting.md and ledger-validation.ts.
+ */
+
 import { settlement } from "../exchange";
 import { externalSale } from "../external-invoice";
 import {
@@ -24,8 +30,10 @@ type AllocationCommand = Extract<BankCommand, { action: "allocate" }>;
 type ReceiptCommand = Extract<BankCommand, { action: "receipt" }>;
 type ReversalCommand = Extract<BankCommand, { action: "reverse" }>;
 
-// The invoice balance falls by the gross payment in invoice currency.
-// The match consumes only the net credit in the bank account's currency.
+/**
+ * The invoice balance falls by the gross payment in invoice currency. The match
+ * consumes only the net credit in the bank account's currency.
+ */
 function addInvoicePayment(
   ledger: Ledger,
   invoice: SalesInvoice,
@@ -47,6 +55,10 @@ function addInvoicePayment(
   return paymentId;
 }
 
+/**
+ * Allocate one credit across distinct EUR invoices, allowing unpaid and unallocated
+ * remainders. Reconcile instalment order only after all shares have been recorded.
+ */
 export function allocateInvoicePayments(
   data: BankWorkspace,
   command: AllocationCommand,
@@ -107,6 +119,11 @@ export function allocateInvoicePayments(
   return { ok: true };
 }
 
+/**
+ * Select an issued invoice or reconstruct an external sale identified by this
+ * conversion. Reject a second invoice identity, a duplicate external number or an
+ * unrelated attachment.
+ */
 function resolveReceiptInvoice(
   invoices: SalesInvoice[],
   { external, invoiceId, documents }: ReceiptCommand,
@@ -142,6 +159,12 @@ function resolveReceiptInvoice(
   return externalSale(conversionId, external);
 }
 
+/**
+ * Settle one fully outstanding invoice against an exact net credit. Payment date
+ * drives instalments, conversion date drives the fee, and the VAT date awaits review.
+ * @throws DataError if the invoice is unavailable or the net settlement differs from
+ * the statement.
+ */
 export function recordInvoiceReceipt(
   data: BankWorkspace,
   command: ReceiptCommand,
@@ -216,6 +239,10 @@ export function recordInvoiceReceipt(
   return { ok: true };
 }
 
+/**
+ * Clear the rule and confirmation for subsequent allocations to this invoice in
+ * stored order. Call before removing the allocation that anchors the search.
+ */
 function reopenLaterInstalments(ledger: Ledger, paymentId: string) {
   // Detaching first would lose the payment's position. Only later shares
   // of this invoice can inherit a different rounding cent after reversal.
@@ -242,6 +269,11 @@ function reopenLaterInstalments(ledger: Ledger, paymentId: string) {
   }
 }
 
+/**
+ * Release one sale's match and linked transfer classifications. Remove the payment
+ * and any derived fee expense. A grouped credit needs an explicit payment ID.
+ * Uploaded originals and statement rows survive.
+ */
 export function reverseInvoicePayment(
   ledger: Ledger,
   command: ReversalCommand,

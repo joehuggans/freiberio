@@ -1,3 +1,8 @@
+/**
+ * @file Run dated settings checks in the bank browser suite. Verify that profile
+ * changes are interpreted in the selected historical period.
+ */
+
 import assert from "node:assert/strict";
 import type { Page } from "playwright-core";
 import { translator, type Locale, type Message } from "../../src/lib/i18n";

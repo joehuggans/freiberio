@@ -1,5 +1,14 @@
+/**
+ * @file Fictional version-one workspace for validation, encryption and compatibility
+ * tests. Keep the historical format intact when introducing a newer backup version.
+ */
+
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
 
+/**
+ * Return a fresh object graph so a test can corrupt a field without leaking that
+ * mutation into another case.
+ */
 export function exampleBackup(): WorkspaceBackup {
   const date = "2026-12-01T10:00:00.000Z";
   return {

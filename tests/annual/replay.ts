@@ -1,3 +1,8 @@
+/**
+ * @file Node driver for run-scenario.ts. Check monthly and annual results, saved
+ * review items and the reporting boundary in the next January.
+ */
+
 import assert from "node:assert/strict";
 import type { TestContext } from "node:test";
 import { draftOf } from "../../src/lib/ledger";
@@ -12,6 +17,10 @@ import type { Practice } from "./practice";
 import { runScenario } from "./run-scenario";
 import { withReviewPurchases, type AnnualCase } from "./scenario";
 
+/**
+ * Distinguish a supported empty year with zero amounts from a year without a
+ * calculator, where figures must be unavailable.
+ */
 function checkAdjacentYear(data: WorkspaceBackup, period: string, year: number) {
   const report = taxOverview(finance(data), period, year);
   assert.deepEqual(report.income.fields, []);
@@ -28,6 +37,10 @@ function checkAdjacentYear(data: WorkspaceBackup, period: string, year: number) 
   return report;
 }
 
+/**
+ * Run a validated case on the test clock and compare the resulting workspace to its
+ * journal at reporting checkpoints.
+ */
 export async function replay(t: TestContext, item: AnnualCase, restore = false) {
   const { scenario } = item;
   const checks = yearChecks(item);
@@ -46,8 +59,10 @@ export async function replay(t: TestContext, item: AnnualCase, restore = false) 
   return book;
 }
 
-// Replay the same year with additional documented bills saved for review.
-// A review earns coverage only if the real confirmation path also rejects it.
+/**
+ * Replay the same year with additional documented bills saved for review. A review
+ * earns coverage only if the real confirmation path also rejects it.
+ */
 export async function replayReviews(t: TestContext, item: AnnualCase) {
   const { expected } = item;
   const calendar = withReviewPurchases(item.scenario);
@@ -74,7 +89,7 @@ export async function replayReviews(t: TestContext, item: AnnualCase) {
   return { review: categories };
 }
 
-// Keep this extra import separate from the independently balanced calendar.
+/** Keep this extra import separate from the independently balanced calendar. */
 export async function checkRollover(book: Practice, item: AnnualCase) {
   const { year, business } = item.scenario;
   const next = year + 1;

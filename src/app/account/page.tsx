@@ -1,3 +1,8 @@
+/**
+ * @file Authenticated account settings outside the vault gate. A user can manage
+ * sign-in methods while business data stays locked. See docs/authentication.md.
+ */
+
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -7,6 +12,11 @@ import { authMailConfigured } from "@/lib/auth-mail";
 import { AccountAccess } from "@/components/account-access";
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Redirect anonymous requests. Supply AccountAccess with credential presence and
+ * passkey metadata, keeping password hashes and credential material on the server.
+ */
 export default async function AccountPage({ searchParams }: {
   searchParams: Promise<{ next?: string | string[]; error?: string }>;
 }) {

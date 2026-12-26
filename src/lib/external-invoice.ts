@@ -1,3 +1,9 @@
+/**
+ * @file Adapt evidence of an invoice issued elsewhere for bank reconciliation and
+ * reporting. Keep it outside the local invoice numbering sequence. See
+ * docs/business-rules.md.
+ */
+
 import { z } from "zod";
 import { maxBankAmount } from "./bank";
 import { currencyCodes } from "./billing";
@@ -7,8 +13,13 @@ import { reportingRules } from "./tax-rules";
 import { outsideEuExport } from "./vat";
 
 export const incomeTypes = ["standard", "reduced", "eu", "domestic", "export", "small"] as const;
+
 export type IncomeType = (typeof incomeTypes)[number];
 
+/**
+ * Extract the tax already contained in a gross amount using the reporting rate.
+ * Return null for treatments outside the standard and reduced rates.
+ */
 export function includedVat(gross: number, kind: string) {
   if (kind !== "standard" && kind !== "reduced") return null;
   const rate = reportingRules[kind];
@@ -35,8 +46,13 @@ export const externalInvoiceSchema = z.strictObject({
     : i.vatMinor !== null && i.vatMinor > 0 && i.vatMinor < i.total &&
       Math.abs(i.vatMinor - tax) <= 1;
 });
+
 export type ExternalInvoice = z.infer<typeof externalInvoiceSchema>;
 
+/**
+ * Represent a full external payment as one sales line and retain its original
+ * details. The external ID prefix distinguishes it from a locally issued invoice.
+ */
 export function externalSale(id: string, original: ExternalInvoice): SalesInvoice {
   const { number, client, date, serviceDate, currency, total, status, kind, vatMinor } = original;
   const vat = vatMinor ?? 0;
@@ -48,6 +64,8 @@ export function externalSale(id: string, original: ExternalInvoice): SalesInvoic
   return {
     id: "external:" + id, external: original,
     number, client, date, serviceDate, currency, total, status,
+    // Review the domestic assumption for small-business sales before using this field
+    // as independent evidence of the buyer's location.
     country: kind === "small" ? "DE" : "",
     lines: [{
       net: total - vat, vat, reason: reasons[kind],

@@ -1,4 +1,10 @@
+/**
+ * @file Advanced purchase choices shared by the expense editor. Align conditional
+ * fields with inputVatApplies and impact in src/lib/accounting.ts.
+ */
+
 "use client";
+
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { inputVatApplies, type impact } from "@/lib/accounting";
 import { vatStatusOptions, type CurrencyCode } from "@/lib/billing";
@@ -6,8 +12,10 @@ import type { Expense, Item } from "@/lib/ledger";
 import { Money } from "./finance-controls";
 import { useLanguage } from "./language-provider";
 
-// Open saved exceptions and new checks without closing the panel mid-edit
-// when a percentage returns to its default.
+/**
+ * Open saved exceptions and new checks without closing the panel mid-edit when a
+ * percentage returns to its default.
+ */
 export function AdvancedPurchase({ attention, children }: { attention: boolean; children: ReactNode }) {
   const panel = useRef<HTMLDetailsElement>(null);
   useEffect(() => {
@@ -16,6 +24,10 @@ export function AdvancedPurchase({ attention, children }: { attention: boolean; 
   return <details ref={panel} className="finance-advanced">{children}</details>;
 }
 
+/**
+ * Expose a currency override when requested or needed to explain existing valuations.
+ * Keep the saved VAT status visible alongside current defaults.
+ */
 export function PurchaseSettings({
   expense, current, matchingCurrency, fee, changeStatus, changeCurrency,
 }: {
@@ -86,6 +98,10 @@ export function PurchaseSettings({
   );
 }
 
+/**
+ * Edit deductible cost and input VAT entitlement independently. Only expose the VAT
+ * percentage when it can affect the calculation.
+ */
 export function ItemDeductions({
   item, index, expense, amounts, edit,
 }: {

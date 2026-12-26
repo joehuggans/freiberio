@@ -1,3 +1,8 @@
+/**
+ * @file Check the explicit empty-workspace response and local setup prerequisites.
+ * Distinguish storing a wrapped device key from a recovery-key-only setup.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { vaultStatusSchema } from "../../src/lib/vault/format";

@@ -1,3 +1,8 @@
+/**
+ * @file Test the rate and fee evidence behind a bank settlement. A balanced payment
+ * can still require a separate fee review. See docs/business-rules.md.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { finance } from "../../src/lib/ledger-validation";

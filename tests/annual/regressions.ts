@@ -1,3 +1,8 @@
+/**
+ * @file Targeted variations on annual practice data. Change selected facts and check
+ * that the corresponding financial assertions detect the difference.
+ */
+
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
 import { originalInputs } from "./suite";
@@ -21,7 +26,10 @@ import { sources } from "./expected-sources";
 import type { ExpenseTest } from "./expense-coverage";
 import { checkPurchases, checkSettled, compareFields, compareSources, yearChecks } from "./checks";
 
-// Each mutation starts from the same resolved inputs as this year's financial and browser replay.
+/**
+ * Each mutation starts from the same resolved inputs as this year's financial and
+ * browser replay.
+ */
 export function registerRegressions(item: AnnualCase, expenseTest: ExpenseTest) {
   const { profile } = item.expected;
   function editedCalendar(edit: (input: ScenarioInput) => void) {

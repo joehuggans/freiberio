@@ -1,9 +1,19 @@
+/**
+ * @file Local attachment controls for an uploaded receipt or a newly selected file.
+ * See src/lib/vault/receipts.ts and docs/encryption.md.
+ */
+
 "use client";
+
 import { useEffect, useState } from "react";
 import type { Receipt } from "@/lib/ledger";
 import { downloadReceipt, readReceipt } from "@/lib/vault/client";
 import { useLanguage } from "./language-provider";
 
+/**
+ * Load the original on demand. Restrict inline previews to images and revoke
+ * temporary URLs when the preview is no longer needed.
+ */
 export function ReceiptFile({
   file,
   remove,

@@ -1,3 +1,8 @@
+/**
+ * @file Check project colour assignment and contrast against the application
+ * surfaces. Include custom stored colours as well as presets.
+ */
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";

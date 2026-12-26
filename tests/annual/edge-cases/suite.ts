@@ -1,3 +1,8 @@
+/**
+ * @file Match annual edge inputs and expected revisions to their base practice.
+ * Validate references and permitted case inheritance before executing commands.
+ */
+
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { annualSchemas, checkCalendar, checkResults, decodeYaml, validatePair, type AnnualCase, type Document } from "../scenario";
@@ -127,6 +132,10 @@ function variant(base: AnnualCase, changes: z.infer<typeof edits>, journal: z.in
   return validatePair(scenario.profile + "-" + scenario.year + ".yaml", scenario, expected, reference);
 }
 
+/**
+ * Require a matching calendar and journal for every variant. A dependent case must
+ * name the same standalone parent on both sides.
+ */
 export function parsePair(file: string, calendar: string | Document, journal: string | Document, bases = annualCases) {
   const input = facts.parse(decodeYaml(calendar));
   const output = results.parse(decodeYaml(journal));
@@ -190,6 +199,7 @@ export function parsePair(file: string, calendar: string | Document, journal: st
     return { name, item, changes, journal };
   });
 }
+
 export type Edge = ReturnType<typeof parsePair>[number];
 
 export function loadEdges(years = testYears, bases = annualCases) {
@@ -203,6 +213,7 @@ export function loadEdges(years = testYears, bases = annualCases) {
   });
 }
 
+/** Filter by practice, year and case together. Reject an empty result. */
 export function selectEdges(edges: Edge[], args: string[]) {
   const string = { type: "string" } as const;
   const { values } = parseArgs({ args, options: { profile: string, year: string, edge: string } });

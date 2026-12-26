@@ -1,3 +1,8 @@
+/**
+ * @file Optional progress display for headed annual browser runs. Labels describe the
+ * simulated practice and business clock. Assertions stay in annual-browser.ts.
+ */
+
 import type { Locale } from "../../src/lib/i18n";
 import type { Step as Label } from "./practice";
 

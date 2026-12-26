@@ -1,3 +1,9 @@
+/**
+ * @file Read and advance one owner's encrypted workspace. The server validates
+ * envelope metadata and file ownership. Content authentication happens in the
+ * browser. See docs/encryption.md.
+ */
+
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { getWorkspace } from "@/lib/workspace";
@@ -8,8 +14,13 @@ import {
   boundedJson,
   inputFailure,
 } from "@/lib/vault/server";
+
 export const dynamic = "force-dynamic";
 
+/**
+ * Return a null envelope only for an uninitialised workspace. A stored payload that
+ * disagrees with its revision, key or owner is an error.
+ */
 export async function GET(req: Request) {
   const ctx = await getWorkspace(req.headers);
   if (!ctx) return json({ error: "Please sign in." }, 401);
@@ -29,6 +40,11 @@ export async function GET(req: Request) {
   } catch {}
   return json({ error: "Invalid encrypted workspace." }, 500);
 }
+
+/**
+ * Advance exactly one revision and commit the referenced uploads in one transaction.
+ * Recovery may change the key. A 409 requires the client to reload the current state.
+ */
 export async function PUT(req: Request) {
   if (!sameOrigin(req)) return json({ error: "Invalid request origin." }, 403);
   const ctx = await getWorkspace(req.headers);

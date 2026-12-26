@@ -1,10 +1,18 @@
-// Bootstrap only fictional local HTTP fixtures. Real sign-in is exercised by
-// the WebAuthn/email browser suite; production code must not import this helper.
+/**
+ * @file Test-only session bootstrap for fictional local requests that start past
+ * sign-in. Production code must never import this helper. See
+ * tests/browser/passkeys-browser.ts for authentication coverage.
+ */
+
 import { randomUUID } from "node:crypto";
 import { getCookies } from "better-auth/cookies";
 import { serializeSignedCookie } from "better-call";
 import { db } from "../../src/lib/db";
 
+/**
+ * Check the DDEV target, test ID and address before creating a one-hour session.
+ * Return a signed cookie for the test client. Keep it out of logs.
+ */
 export async function createFictionalSession(userId: string) {
   const origin = process.env.BETTER_AUTH_URL!;
   if (process.env.IS_DDEV_PROJECT !== "true" || new URL(process.env.DATABASE_URL!).hostname !== "db" ||

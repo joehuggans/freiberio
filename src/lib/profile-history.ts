@@ -1,3 +1,9 @@
+/**
+ * @file Effective dates for business details and tax settings. Invoice issue and
+ * reporting must resolve the date they are describing, since the latest flat fields
+ * can include a scheduled change.
+ */
+
 import { z } from "zod";
 import { berlinDay } from "./invoice-number";
 import type { Finance } from "./ledger";
@@ -23,17 +29,25 @@ export const taxFields = {
 };
 const details = z.object(detailsFields);
 const tax = z.object(taxFields);
+
 type Dated<T> = { from: string | null; values: T };
+
+/**
+ * Require an undated baseline followed by strictly increasing ISO dates. This
+ * guarantees a unique answer for any as-of lookup.
+ */
 function timeline<T extends z.ZodType>(schema: T) {
   return z.array(z.strictObject({ from: z.iso.date().nullable(), values: schema }))
     .min(2).max(1000).refine((versions) =>
       versions.every(({ from }, i) => i === 0 ? from === null :
         from !== null && from > (versions[i - 1].from ?? "")));
 }
+
 export const profileHistorySchema = z.strictObject({
   details: timeline(details.strict()).optional(),
   tax: timeline(tax.strict()).optional(),
 });
+
 export type ProfileHistory = z.infer<typeof profileHistorySchema>;
 export type DatedSection = keyof ProfileHistory;
 type Profile = z.infer<typeof details> & z.infer<typeof tax> & { history?: ProfileHistory };
@@ -42,6 +56,10 @@ function asOf<T>(entries: Dated<T>[] | undefined, date: string) {
   return entries?.findLast((entry) => !entry.from || entry.from <= date)?.values;
 }
 
+/**
+ * Return a copy with the two independently dated sections resolved for the requested
+ * day. Older profiles without history use the flat fields.
+ */
 export function profileOn<T extends Profile>(profile: T, date = berlinDay()): T {
   return {
     ...profile,
@@ -50,6 +68,10 @@ export function profileOn<T extends Profile>(profile: T, date = berlinDay()): T 
   };
 }
 
+/**
+ * Identify sections with existing settings that require an effective date on edit.
+ * The initial undated values form the baseline.
+ */
 export function hasSettings(profile: Profile, section: DatedSection) {
   if (profile.history?.[section]) return true;
   return section === "details"
@@ -58,6 +80,10 @@ export function hasSettings(profile: Profile, section: DatedSection) {
         !!profile.vatId || !!profile.taxNumber;
 }
 
+/**
+ * Preserve the original settings as the baseline on the first change. Replacing an
+ * effective date leaves later scheduled versions in place.
+ */
 function record<T extends object>(
   prior: Dated<T>[] | undefined, original: T, values: T, date: string,
 ) {
@@ -69,8 +95,12 @@ function record<T extends object>(
     .sort((a, b) => (a.from ?? "").localeCompare(b.from ?? ""));
 }
 
-// Store the latest version in the flat fields for format compatibility.
-// Every date-aware reader resolves the timeline, including future changes.
+/**
+ * Store the latest version in the flat fields for format compatibility. Every
+ * date-aware reader resolves the timeline, including future changes.
+ * @param next - Mutable candidate profile. Receives the updated history and latest
+ *   field values.
+ */
 export function saveProfileHistory(
   current: Profile, next: Profile, section: string | undefined, effectiveFrom?: string,
 ) {
@@ -87,6 +117,10 @@ export function saveProfileHistory(
   if (history.tax || history.details) next.history = history;
 }
 
+/**
+ * Check the duplicate flat values against the end of both timelines during workspace
+ * validation.
+ */
 export function matchesLatest(profile: Profile) {
   const latest = profileOn(profile, "9999-12-31");
   return [...Object.keys(detailsFields), ...Object.keys(taxFields)].every((key) =>
@@ -95,11 +129,20 @@ export function matchesLatest(profile: Profile) {
 
 export type TaxDefaults = Pick<Profile, "vatStatus" | "vatFrequency">;
 export type TaxTimeline = Dated<TaxDefaults>[];
+
+/**
+ * Resolve the reporting defaults in effect on the event date, falling back to the
+ * undated settings on older workspaces.
+ */
 export function taxSettingsOn(data: Pick<Finance, "status" | "vatFrequency" | "taxHistory">, date: string) {
   return (date && asOf(data.taxHistory, date)) ||
     { vatStatus: data.status, vatFrequency: data.vatFrequency };
 }
 
+/**
+ * Include settings carried into January as well as changes during the year. Callers
+ * must allow the same setting to appear more than once.
+ */
 export function settingsInYear(data: Finance, year: number) {
   return [
     taxSettingsOn(data, year + "-01-01"),

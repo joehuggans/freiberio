@@ -1,4 +1,10 @@
+/**
+ * @file Row actions in a native popover. Keyboard navigation follows visible actions
+ * and dismissal can return focus to the trigger.
+ */
+
 "use client";
+
 import { useId, useRef, useState, useLayoutEffect } from "react";
 import { Ellipsis } from "lucide-react";
 import { WorkspaceLink } from "./navigation";
@@ -10,6 +16,10 @@ type Item = {
   touch?: boolean;
 } & ({ run: () => void } | { href: string });
 
+/**
+ * Use the browser's popover state as the source of truth. Hidden menu items are
+ * excluded from arrow-key navigation at narrow widths.
+ */
 export function ActionMenu({
   label,
   showLabel,
@@ -41,6 +51,11 @@ export function ActionMenu({
     if (!open) return;
     const panel = menu.current!;
     const anchor = button.current!;
+
+    /**
+     * Reposition against the visible trigger and choose a side for the narrow-screen
+     * sheet. Close when scrolling removes the trigger from view.
+     */
     function place() {
       if (!panel.matches(":popover-open")) return;
       const rect = anchor.getBoundingClientRect();

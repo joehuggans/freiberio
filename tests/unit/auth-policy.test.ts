@@ -1,3 +1,8 @@
+/**
+ * @file Test mailbox eligibility, registration policy and request language without
+ * opening a session or delivering email. See docs/authentication.md.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { confirmedRegistration } from "../../src/lib/registration";

@@ -1,11 +1,18 @@
+/**
+ * @file Server plugin for adding an account credential after mailbox verification.
+ * This operation never touches the vault passphrase. See docs/authentication.md.
+ */
+
 import { randomUUID } from "node:crypto";
 import { createAuthEndpoint, APIError, sensitiveSessionMiddleware, freshSessionMiddleware } from "better-auth/api";
 import { z } from "zod";
 import { db } from "./db";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./password-policy";
 
-// Better Auth's setPassword API is server-only. Expose a narrower initial-setup
-// endpoint: authoritative fresh session, verified mailbox, and no existing hash.
+/**
+ * Allow initial password setup once per verified user with a fresh session. Commit
+ * the new credential and revoke the user's other sessions in the same transaction.
+ */
 export const accountPassword = {
   id: "account-password",
   endpoints: {

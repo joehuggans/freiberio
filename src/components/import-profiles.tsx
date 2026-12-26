@@ -1,4 +1,10 @@
+/**
+ * @file Edit account-specific CSV layouts. src/lib/import-profiles.ts translates
+ * between named headers in saved settings and column positions in a file.
+ */
+
 "use client";
+
 import { useState } from "react";
 import { currencyCodes } from "@/lib/billing";
 import {
@@ -21,6 +27,11 @@ type Options = Pick<
   Mapping,
   "monthFirst" | "decimal" | "split" | "currencyCode"
 >;
+
+/**
+ * Adapt the required column choices to signed, split and history formats so the form
+ * matches the parser's expected inputs.
+ */
 export function MappingFields({
   history,
   options,
@@ -136,6 +147,10 @@ export function MappingFields({
   );
 }
 
+/**
+ * Keep the revision from the start of an edit or deletion. Saving a profile changes
+ * future import defaults without rewriting existing transactions.
+ */
 export function Profiles({
   actions,
   profiles,

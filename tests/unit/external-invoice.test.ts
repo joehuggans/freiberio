@@ -1,3 +1,8 @@
+/**
+ * @file Exercise evidence for a sale issued outside the local sequence. Check VAT,
+ * totals and references before accepting a payment.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { includedVat, type ExternalInvoice } from "../../src/lib/external-invoice";
@@ -23,6 +28,7 @@ const example: ExternalInvoice = {
   number: "EXT-101", client: "Example", date: day, serviceDate: day,
   currency: "EUR", total: 11900, kind: "standard", status: "REGULAR", vatMinor: 1900,
 };
+
 const statement = (amountMinor = 11900) => bankWrite(issuedWorkspace(), {
   action: "import", expectedIndices: [0, 1],
   rows: ["A", "B"].map((externalId) => ({
@@ -30,12 +36,14 @@ const statement = (amountMinor = 11900) => bankWrite(issuedWorkspace(), {
     date: day, amountMinor, externalId,
   })),
 }).backup;
+
 const payment = (b: WorkspaceBackup, index = 0) => ({
   action: "receipt", external: example,
   revision: b.ledger!.revision, bankId: b.transactions![index].id,
   date: day, conversionDate: day, source: "Example", rate: "1",
   fee: 0, feeCurrency: "EUR", valuations: [],
 });
+
 const review = (b: WorkspaceBackup) => ({
   action: "reviewSale", revision: b.ledger!.revision,
   id: b.ledger!.conversions[0].id, vatDate: day, confirmed: true, valuations: [],

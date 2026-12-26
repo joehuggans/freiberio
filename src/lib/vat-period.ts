@@ -1,8 +1,16 @@
+/**
+ * @file Bridge the period selector and the exact ISO days stored with review
+ * decisions. Use profile-history.ts to resolve the frequency applicable on each day.
+ */
+
 import { taxSettingsOn } from "./profile-history";
 import type { Finance } from "./ledger";
 import type { VatFrequency } from "./billing";
 
-// Select values are period identifiers. The ledger continues to store ISO days.
+/**
+ * Map a ledger day to its year, quarter or month identifier. An unset frequency
+ * follows the monthly display path.
+ */
 export function vatPeriod(day: string, frequency: VatFrequency) {
   if (frequency === "YEARLY") return day.slice(0, 4);
   if (frequency === "QUARTERLY")
@@ -10,6 +18,10 @@ export function vatPeriod(day: string, frequency: VatFrequency) {
   return day.slice(0, 7);
 }
 
+/**
+ * Format the selected period for display while preserving the original calendar month
+ * across time zones.
+ */
 export function formatVatPeriod(day: string, frequency: VatFrequency, locale: string) {
   const period = vatPeriod(day, frequency);
   if (frequency === "YEARLY") return period;
@@ -19,6 +31,10 @@ export function formatVatPeriod(day: string, frequency: VatFrequency, locale: st
   });
 }
 
+/**
+ * Prefer a known day within the selected period. Fall back to the first day as a
+ * marker only when no source date matches.
+ */
 export function periodDate(
   period: string,
   frequency: VatFrequency,
@@ -35,8 +51,10 @@ export function periodDate(
   return period + "-01";
 }
 
-// A menu may span several filing frequencies. Keep changes within a month
-// addressable and preserve exact dates when returning to an original period.
+/**
+ * A menu may span several filing frequencies. Keep changes within a month addressable
+ * and preserve exact dates when returning to an original period.
+ */
 export function vatPeriodOptions(
   settings: Pick<Finance, "status" | "vatFrequency" | "taxHistory">,
   reference: string,

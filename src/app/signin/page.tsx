@@ -1,3 +1,8 @@
+/**
+ * @file Server entry for registration and sign-in. These form choices reflect current
+ * policy. src/lib/auth.ts enforces it at verification time.
+ */
+
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
@@ -18,6 +23,11 @@ export async function generateMetadata() {
 }
 
 export const dynamic = "force-dynamic";
+
+/**
+ * Redirect existing sessions to an allowed destination. Otherwise expose the
+ * first-account exception and email availability to the form.
+ */
 export default async function SignInPage({
   searchParams,
 }: {

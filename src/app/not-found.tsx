@@ -1,3 +1,8 @@
+/**
+ * @file Localised fallback for unknown routes. Invoice detail has a separate recovery
+ * link under invoices/[id]/.
+ */
+
 import { translator } from "@/lib/i18n";
 import { getLocale } from "@/lib/locale-server";
 import Link from "next/link";

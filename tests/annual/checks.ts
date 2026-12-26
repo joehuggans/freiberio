@@ -1,3 +1,9 @@
+/**
+ * @file Compare the replayed workspace to independently authored calendar and journal
+ * data. Check individual contributions as well as totals so offsetting errors remain
+ * visible.
+ */
+
 import assert from "node:assert/strict";
 import { bankBalances, draftOf, invoiceBalances, progress, type Ledger } from "../../src/lib/ledger";
 import { finance } from "../../src/lib/ledger-validation";
@@ -10,6 +16,7 @@ import { sources } from "./expected-sources";
 type Contribution = { source: string; date: string; amount: number };
 type Sources = Record<number, Contribution[]>;
 
+/** Compare the reported form fields with the expected journal values. */
 export function compareFields(
   label: string,
   actual: TaxFields,
@@ -25,7 +32,7 @@ export function compareFields(
     label + " unexpected or duplicate fields");
 }
 
-// Resolve random IDs locally. Failures contain stable fictional references only.
+/** Resolve random IDs locally. Failures contain stable fictional references only. */
 export function compareSources(
   label: string, data: WorkspaceBackup, fields: TaxFields, sources: Sources,
   include: (date: string) => boolean = () => true,
@@ -64,8 +71,10 @@ export function compareSources(
   }
 }
 
-// Compare the saved facts to the calendar. Tax amounts are checked separately
-// against the independent journal, even when two categories use the same field.
+/**
+ * Compare the saved facts to the calendar. Tax amounts are checked separately against
+ * the independent journal, even when two categories use the same field.
+ */
 export function checkPurchases(data: WorkspaceBackup, calendar: Scenario, month = 12) {
   const ledger = data.ledger!;
   const until = Date.UTC(calendar.year, month, 1);
@@ -97,6 +106,10 @@ export function checkPurchases(data: WorkspaceBackup, calendar: Scenario, month 
   assert.equal(ledger.documents.length, documents);
 }
 
+/**
+ * Check invoice balances and review state against the expected rule revision,
+ * allowing explicitly outstanding balances.
+ */
 export function checkSettled(data: WorkspaceBackup, revision: string, outstanding = new Map<string, number>()) {
   const ledger = data.ledger!;
   const used = bankBalances(ledger);
@@ -154,6 +167,10 @@ function checkSterlingReceipt(ledger: Ledger, paymentId: string, number: string,
   assert.equal(feePayments[0].links.length, 0);
 }
 
+/**
+ * Bind checks to one practice and journal. Reuse them at reporting checkpoints and
+ * after restoring the workspace.
+ */
 export function yearChecks(item: AnnualCase, journal = sources(item)) {
   const { scenario, expected, reference } = item;
   const { profile, year, revision, months, income, annual } = expected;

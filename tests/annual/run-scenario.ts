@@ -1,3 +1,9 @@
+/**
+ * @file Execute the activity half of an annual case through Practice. Both drivers
+ * follow this sequence. Keep the expected journal in checks.ts so it cannot supply
+ * command inputs.
+ */
+
 import { assetOptions, impact } from "../../src/lib/accounting";
 import { emptyBusinessProfile } from "../../src/lib/billing-validation";
 import { linesFromEntries, type DraftInvoice } from "../../src/lib/invoices";
@@ -9,6 +15,7 @@ import { transferLegs } from "./calendar";
 import type { Activity, Scenario } from "./scenario";
 
 const decimal = (cents: number) => (cents / 100).toFixed(2);
+
 const day = (at: number) => new Date(at).toISOString().slice(0, 10);
 
 function setup(book: Practice, { business, clients }: Scenario) {
@@ -31,6 +38,10 @@ function setup(book: Practice, { business, clients }: Scenario) {
   }
 }
 
+/**
+ * Encode a fictional EUR booking as semicolon-delimited CSV for the real statement
+ * parser.
+ */
 export function statementRow(date: string, description: string, amount: number, reference?: string) {
   const quoted = '"' + description.replaceAll('"', '""') + '"';
   const columns = [date, quoted, decimal(amount), "EUR"];
@@ -88,6 +99,10 @@ function recordPurchase(book: Practice, { purchase, file }: Bill, review: boolea
   });
 }
 
+/**
+ * Resolve a stable fixture reference to the generated bank row. Fail at the current
+ * step if its import is missing.
+ */
 export function transaction(book: Practice, externalId: string) {
   const row = book.data.transactions?.find((r) => r.externalId === externalId);
   requireStep(row, "Missing transaction " + externalId);
@@ -124,6 +139,10 @@ function classify(book: Practice, item: NonNullable<StatementEntry["classificati
   });
 }
 
+/**
+ * Follow every match on a credit to its receipt data. A grouped payment needs one
+ * conversion record per invoice share.
+ */
 export function conversionsFor(book: Practice, ref: string) {
   const ledger = book.data.ledger!;
   const bankId = transaction(book, ref).id;
@@ -136,7 +155,10 @@ export function conversionsFor(book: Practice, ref: string) {
   });
 }
 
-// Both drivers execute this same validated calendar. This module has no access to the expected results.
+/**
+ * Both drivers execute this same validated calendar. This module has no access to the
+ * expected results.
+ */
 export async function runScenario(scenario: Scenario, driver: Driver, restore = true) {
   await driver.advance(scenario.start, "empty workspace");
   const book = new Practice(driver);

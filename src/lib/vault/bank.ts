@@ -1,3 +1,9 @@
+/**
+ * @file Local command entry point for Bank, Expenses and tax review. One command
+ * edits a private snapshot. client.ts handles the encrypted save. See
+ * docs/architecture.md and the command table in docs/testing.md.
+ */
+
 import {
   undoConflict,
   emptyLedger,
@@ -48,10 +54,13 @@ const inverses = new WeakMap<
     prior: Omit<Ledger, "revision" | "history" | "documents">;
   }
 >();
+
 /**
  * Build a validated candidate snapshot and the UI result for one command.
  * The caller still has to commit the encrypted save. Keep the returned
  * ledger instance intact because a single-use Undo is tied to its identity.
+ * @throws On invalid input, a stale revision or an inconsistent result.
+ *   The original snapshot remains unchanged.
  */
 export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   const req = bankCommandSchema.parse(input);
@@ -82,6 +91,8 @@ export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   const backup = parseWorkspaceBackup(data);
   const b = backup.ledger!;
   result.revision = b.revision;
+  // These commands return no immediate Undo token. A batch has a separate reversal
+  // path based on saved row IDs that survives a reload.
   if (
     req.action === "import" ||
     req.action === "undoImport" ||
@@ -112,15 +123,20 @@ export function bankWrite(snapshot: WorkspaceBackup, input: unknown) {
   result.undo = { action: "undo", token, revision: b.revision };
   return { backup, result };
 }
-// Mutate only bankWrite's private copy. One command can change several
-// records under one ledger revision. parseWorkspaceBackup checks the
-// complete graph afterwards, so no branch has to roll back partial edits.
+
+/**
+ * Mutate only bankWrite's private copy. One command can change several records under
+ * one ledger revision. parseWorkspaceBackup checks the complete graph afterwards, so
+ * no branch has to roll back partial edits.
+ */
 function applyChange(
   data: WorkspaceBackup,
   req: Exclude<BankCommand, { action: "undo" }>,
 ): BankSaveResult {
   beginBankChange(data, req.revision);
   const { ledger } = data;
+  // Release the old personal amount before any handler measures the unused balance.
+  // Keep both steps under the same ledger revision.
   if (
     req.action === "expense" ||
     req.action === "receipt" ||

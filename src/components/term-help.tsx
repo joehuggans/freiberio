@@ -1,3 +1,8 @@
+/**
+ * @file Contextual explanations for bookkeeping terms. Keep the display copy in the
+ * translation catalogue and the underlying rules in docs/business-rules.md.
+ */
+
 "use client";
 
 import { CircleHelp } from "lucide-react";
@@ -62,6 +67,10 @@ const definitions = {
 
 export type BookkeepingTerm = keyof typeof definitions;
 
+/**
+ * Position the explanation near its trigger using the visible viewport, including
+ * when space below the field is limited.
+ */
 export function TermHelp({ term }: { term: BookkeepingTerm }) {
   const { t } = useLanguage();
   const id = useId();

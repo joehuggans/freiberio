@@ -1,3 +1,8 @@
+/**
+ * @file Bootstrap an empty local DDEV database from the current Prisma schema.
+ * Existing installations use a separate migration workflow. See docs/development.md.
+ */
+
 import { execFileSync } from "node:child_process";
 import { loadEnvConfig } from "@next/env";
 import { translator, type Message } from "../src/lib/i18n";
@@ -9,6 +14,10 @@ function fail(message: Message) {
   process.exitCode = 1;
 }
 
+/**
+ * Check the environment and target before invoking MySQL. Refuse an occupied database
+ * and generate the initial SQL relative to an empty schema.
+ */
 function initialize() {
   loadEnvConfig(process.cwd(), true);
   const env = process.env;

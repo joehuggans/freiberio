@@ -1,4 +1,11 @@
+/**
+ * @file Shared address inputs for client and business records. Use the same keys as
+ * the billing validation schemas and store country codes independently of display
+ * language.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 import { SelectField } from "./select-field";
 
@@ -10,6 +17,10 @@ export type AddressValues = {
   countryCode?: string;
 };
 
+/**
+ * Use controlled values when the profile supplies onChange. Otherwise initialise the
+ * client form's named inputs for submission via FormData.
+ */
 export function AddressFields({
   values,
   disabled = false,

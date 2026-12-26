@@ -1,3 +1,8 @@
+/**
+ * @file Standalone relay check using the same settings as account mail. The optional
+ * test delivery contains no authentication link. See docs/smtp.md.
+ */
+
 import { loadEnvConfig } from "@next/env";
 import { z } from "zod";
 import { translator, type Message } from "../src/lib/i18n";
@@ -11,6 +16,10 @@ function fail(message: Message) {
   process.exitCode = 1;
 }
 
+/**
+ * Verify connectivity by default. Only --send attempts delivery, using the local sink
+ * or the configured test recipient. Report failures without transport diagnostics.
+ */
 async function main() {
   if (args.some(arg => !["--send", "--lang=en", "--lang=de"].includes(arg)))
     return fail("Use npm run smtp:check with optional --send and --lang=en or --lang=de.");

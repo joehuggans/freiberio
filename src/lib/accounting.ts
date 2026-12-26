@@ -1,3 +1,9 @@
+/**
+ * @file Aggregate reviewed ledger facts into year-specific worksheet amounts and a
+ * cross-year review queue. See tax-rules.ts for releases and docs/business-rules.md
+ * for recognition examples.
+ */
+
 import { bankBalances, feeStatementIndex, indexLedger, invoiceBalances, type Finance } from "./ledger";
 import type { Message } from "./i18n";
 import { reportingRules, reviewMatches, rulesForDate, rulesForYear } from "./tax-rules";
@@ -7,21 +13,46 @@ import type { Field } from "./accounting-2026";
 // Editors may still record unsupported dates. The calculator returns a reason
 // and no postings for them. Register a separately tested engine for each release.
 export * from "./accounting-2026";
+
+/**
+ * Whether the registry covers the event date. Eligibility of a particular posting
+ * still depends on the calculator.
+ */
 export const supported = (date: string) => !!rulesForDate(date);
+
 const calculators = [calculator2026] as const;
+
+/**
+ * Select the engine that understands a saved rule ID. Unknown revisions have no
+ * implicit fallback.
+ */
 export function calculatorForRevision(id: string | undefined) {
   return calculators.find((calculator) => calculator.revision === id);
 }
+
+/**
+ * Resolve a worksheet engine by year, returning undefined for years without a
+ * registered calculator.
+ */
 export function calculatorFor(year: number) {
   return calculatorForRevision(rulesForYear(year)?.id);
 }
 
+/**
+ * Stable drill-down target for a worksheet contribution. A single bank row can fund
+ * several reviewed allocations.
+ */
 export type TaxSource = { kind: "expense" | "bank"; id: string; label: string };
 type Contribution = TaxSource & {
   date: string;
   amount: number;
   difference?: boolean;
 };
+
+/**
+ * Match a date to a year and optionally a two-digit month or Q1–Q4. An empty period
+ * includes the whole year.
+ */
 export function inVatPeriod(date: string, period: string, year: number = reportingRules.year) {
   if (date.slice(0, 4) !== String(year)) return false;
   const month = date.slice(5, 7);
@@ -30,11 +61,17 @@ export function inVatPeriod(date: string, period: string, year: number = reporti
     period === (period.startsWith("Q") ? "Q" + Math.ceil(+month / 3) : month)
   );
 }
+
+/**
+ * One excluded source with blocking reasons and the years in which it may need
+ * attention.
+ */
 export type TaxReview = TaxSource & {
   date: string;
   years: number[];
   reasons: Message[];
 };
+
 /**
  * Group confirmed contributions by form and field for one tax year.
  * The period (e.g. "02" or "Q1") narrows UStVA alone. The pending and
@@ -51,8 +88,11 @@ export function summary(data: Finance, period: string, year: number = reportingR
   const fields = new Map<string, Field & { contributions: Contribution[] }>();
   const pending = new Map<string, TaxReview>();
   const rentYears = new Set<number>();
-  // Combine reasons for saved records across all affected tax years.
-  // The unallocated part of a statement row belongs to Bank alone.
+
+  /**
+   * Combine reasons for saved records across all affected tax years. The unallocated
+   * part of a statement row belongs to Bank alone.
+   */
   function review(
     source: TaxSource,
     reasons: Message[],
@@ -75,6 +115,11 @@ export function summary(data: Finance, period: string, year: number = reportingR
     }
     pending.set(key, item);
   }
+
+  /**
+   * Keep each source contribution for drill-down even after summing amounts for a
+   * form. Only the periodic VAT worksheet uses the requested month or quarter.
+   */
   function include(entries: Field[], source: TaxSource) {
     if (!worksheet) return;
     for (const e of entries) {

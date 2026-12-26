@@ -1,3 +1,9 @@
+/**
+ * @file Read and edit invoice drafts, reserve time and issue frozen documents inside
+ * a private workspace copy. See docs/development.md for source-entry and numbering
+ * invariants.
+ */
+
 import { profileOn } from "../profile-history";
 import { invoiceChecks } from "../tax-overview";
 import { finance } from "../ledger-validation";
@@ -18,6 +24,11 @@ import {
 import { calculateVat, vatRateInput } from "../vat";
 import { idSchema, invalid, nowISO } from "./workspace";
 
+/**
+ * Select invoice details, source time or the invoice list from the unlocked snapshot.
+ * Source selection is bounded so preparing a draft cannot silently drop excess
+ * entries.
+ */
 export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
   const { balance } = invoiceBalances(data.ledger);
   if (params.get("id")) {
@@ -152,6 +163,13 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     count: matches.length,
   };
 }
+
+/**
+ * Apply a draft, issue or adjustment command in place. Issuing rechecks the approved
+ * document and consumes its number together with the time links.
+ * @throws DataError on stale approvals or incompatible source entries. The caller
+ * must discard the whole candidate on failure.
+ */
 export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
   const request = z.record(z.string(), z.unknown()).parse(body);
   const action = z
@@ -163,6 +181,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     const profile = data.businessProfile;
     const b = (data.ledger ??= emptyLedger());
     const history = (b.adjustments ??= []);
+    // A payment can change the balance without changing the issued document. Reject
+    // an adjustment reviewed against an earlier amount received.
     if (
       !target?.issued ||
       !profile?.numbering ||
@@ -235,6 +255,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
         409,
       );
     const ids = new Set(target.lines.map((l) => l.id));
+    // Replacement lines refer back to time already billed on the original. The entry
+    // may still carry the original line ID.
     const reused = new Set(
       target.replacementOf
         ? target.lines.flatMap((l) => l.sourceEntries.map((s) => s.id))

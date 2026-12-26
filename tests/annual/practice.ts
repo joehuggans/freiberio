@@ -1,3 +1,9 @@
+/**
+ * @file In-memory workspace used by the Node and browser annual tests. Exercise real
+ * local commands and encrypted backups with fictional data and a driver-controlled
+ * clock.
+ */
+
 import { previewImport, type BankTransaction } from "../../src/lib/bank";
 import type { Activity } from "./scenario";
 import { mapStatement, readStatement, suggestMapping } from "../../src/lib/bank-csv";
@@ -11,6 +17,11 @@ import { bundle, inspect, sealFile, unpack, type Objects } from "../../src/lib/v
 
 // Used in Node and inside the isolated browser. No real account, storage or network.
 export type Step = Exclude<Activity["action"], "work"> | "empty workspace" | "start timer" | "stop timer";
+
+/**
+ * Hooks for advancing time and substituting browser interactions at selected points
+ * in the same calendar.
+ */
 export type Driver = {
   advance: (utc: number, event: Step) => void | Promise<void>;
   enterFee?: (row: BankTransaction, invoiceGbp: number, feeGbp: number) => Promise<{ fee: number; rate: string }>;
@@ -24,14 +35,20 @@ export function requireStep(condition: unknown, detail: string): asserts conditi
   if (!condition) throw new Error(detail);
 }
 
-// Migration can insert properties in a different order. Preserve array order and
-// every JSON value while comparing object keys independently of insertion order.
+/**
+ * Migration can insert properties in a different order. Preserve array order and
+ * every JSON value while comparing object keys independently of insertion order.
+ */
 function canonical(value: unknown) {
   return JSON.stringify(value, (_, entry) => entry && typeof entry === "object" && !Array.isArray(entry)
     ? Object.fromEntries(Object.keys(entry).sort().map((key) => [key, entry[key]]))
     : entry);
 }
 
+/**
+ * Own one fictional practice's evolving snapshot, encryption key and attachments. Use
+ * a fresh instance for each replay.
+ */
 export class Practice {
   private instant = Date.now();
   private key = importRecoveryKey(generateRecoveryKey());
@@ -44,6 +61,10 @@ export class Practice {
     this.data = createEmptyWorkspace();
   }
 
+  /**
+   * Advance the driver before running an action. Reject non-increasing instants and
+   * add the event date and action to failures.
+   */
   async at(instant: number, event: Step, run: () => void | Promise<void>) {
     try {
       requireStep(instant > this.instant, "Events must advance in time");
@@ -57,11 +78,19 @@ export class Practice {
     }
   }
 
+  /**
+   * Apply one command through the local write dispatcher. Supply the current ledger
+   * revision on bank commands.
+   */
   save(area: "workspace" | "business-profile" | "invoices" | "bank", input: Record<string, unknown>) {
     const body = area === "bank" ? { ...input, revision: this.data.ledger?.revision } : input;
     this.data = writeData(this.data, "/api/" + area, body).backup;
   }
 
+  /**
+   * Use the browser approval hook when provided. The Node path builds and submits a
+   * document using the same issue rules.
+   */
   async issue(draft: DraftInvoice) {
     if (this.driver.issue) {
       const key = await this.key;
@@ -80,6 +109,10 @@ export class Practice {
     });
   }
 
+  /**
+   * Check overlap before importing, then require a second pass over the same file to
+   * skip every row.
+   */
   importCsv(csv: string, account: string, overlap?: number) {
     const statement = readStatement(csv);
     const mapped = mapStatement(statement, suggestMapping(statement), account);
@@ -93,6 +126,10 @@ export class Practice {
     return first.skipped;
   }
 
+  /**
+   * Seal a fictional XML receipt and retain its original bytes separately for
+   * comparison after restore.
+   */
   async receipt(filename: string, xml: string) {
     const bytes = new TextEncoder().encode(xml);
     const objectId = crypto.randomUUID();
@@ -102,8 +139,10 @@ export class Practice {
     return { ...await inspect(filename, bytes), id: crypto.randomUUID(), objectId, salt, iv };
   }
 
-  // Reconstruct the earlier payload only from this fictional practice. Version 5
-  // stored exact account names and had no account directory or adjustment history.
+  /**
+   * Reconstruct the earlier payload only from this fictional practice. Version 5
+   * stored exact account names and had no account directory or adjustment history.
+   */
   async restoreVersionFive() {
     const payload = structuredClone(this.data);
     const ledger = payload.ledger!;
@@ -141,6 +180,10 @@ export class Practice {
     this.meta.revision++;
   }
 
+  /**
+   * Round-trip the complete bundle in memory. Compare both workspace values and
+   * original file bytes before continuing from the restored state.
+   */
   async restore() {
     const key = await this.key;
     const sealed = await encryptWorkspace(key, this.data, this.meta);

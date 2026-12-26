@@ -1,3 +1,9 @@
+/**
+ * @file Rebuild the application icons from the Brand SVG path and global CSS. Source
+ * extraction depends on the shape of the markup and literal theme declarations.
+ * Running this script overwrites generated assets.
+ */
+
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -19,20 +25,32 @@ const height = Number(brand.match(/\bheight:\s*(\d+)px/)?.[1]);
 const radius = Number(brand.match(/border-radius:\s*(\d+)px/)?.[1]);
 if (!width || !height || !radius)
   throw new Error("Could not read the logo geometry.");
+
+/**
+ * Extract a literal hex value by custom property name. Fail on unfamiliar CSS so
+ * generated icons cannot silently use a fallback colour.
+ */
 function themeColour(name) {
   const match = css.match(new RegExp(`--${name}:\\s*(#[\\da-f]+);`, "i"));
   if (!match) throw new Error(`Could not read the theme colour for --${name}.`);
   return match[1];
 }
+
 const fill = themeColour("brand");
 const ink = themeColour("accent-ink");
 const scale = 64 / height,
   x = (64 - width * scale) / 2;
 const translateX = x + ((width - 24) / 2) * scale,
   translateY = ((height - 24) / 2) * scale;
+
+/**
+ * Build a centred vector mark for the requested output. Pinned tabs need only the
+ * glyph, while square icons fill the canvas.
+ */
 function svg({ square = false, mask = false } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none">${mask ? "" : `<rect x="${square ? 0 : x}" width="${square ? 64 : width * scale}" height="64" rx="${square ? 0 : radius * scale}" fill="${fill}"/>`}<path d="${glyph}" transform="translate(${translateX} ${translateY}) scale(${scale})" stroke="${mask ? "#000" : ink}" stroke-width="${stroke}" stroke-linecap="round" fill="none"/></svg>\n`;
 }
+
 const iconDir = path.join(root, "public/icons");
 await mkdir(iconDir, { recursive: true });
 await writeFile(path.join(root, "src/app/icon.svg"), svg());

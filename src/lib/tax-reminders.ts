@@ -1,3 +1,9 @@
+/**
+ * @file Generate general calendar reminders for Home using the profile frequency. The
+ * linked sources accompany each suggestion. Individual notices and local exceptions
+ * need human review.
+ */
+
 import { intlLocale, translator, type Locale } from "./i18n";
 import type { VatFrequency } from "./billing";
 
@@ -10,6 +16,7 @@ export type TaxReminder = {
 };
 
 const day = 86_400_000;
+
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
 // Gregorian Easter; used only for nationwide movable public holidays.
@@ -30,6 +37,10 @@ function easter(year: number) {
   return new Date(Date.UTC(year, Math.floor(n / 31) - 1, (n % 31) + 1));
 }
 
+/**
+ * Advance a copy of the UTC date past weekends and the listed nationwide holidays.
+ * Regional holidays are outside this calculation.
+ */
 export function nextGermanWorkingDay(date: Date): Date {
   const result = new Date(date);
   const holidays = (year: number) =>
@@ -52,8 +63,11 @@ export function nextGermanWorkingDay(date: Date): Date {
   return result;
 }
 
-// General rules checked on 13 December 2026. Individual notices, regional
-// holidays, adviser deadlines and permanent VAT extensions need separate setup.
+/**
+ * Select general reminders using the Berlin calendar date and VAT frequency. Rules
+ * last checked on 13 December 2026. Individual notices, regional holidays, adviser
+ * deadlines and permanent extensions require separate checks.
+ */
 export function nextTaxReminders(
   now: Date,
   vatFrequency: VatFrequency = "NOT_SET",

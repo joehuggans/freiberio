@@ -1,3 +1,8 @@
+/**
+ * @file Check correction history and reversal constraints across backup versions.
+ * Preserve the issued original and account separately for any credit still held.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -26,8 +31,10 @@ import { receivables, allocate } from "../fixtures/receivables";
 
 const post = (data: WorkspaceBackup, request: object) =>
   writeData(data, "/api/invoices", request).backup;
+
 const balance = (d: WorkspaceBackup) =>
   invoiceBalances(d.ledger).balance(d.invoices[0].id, 59500);
+
 function change(data: WorkspaceBackup, kind: Adjustment["kind"]) {
   const i = data.invoices[0];
   return {
@@ -50,6 +57,7 @@ function change(data: WorkspaceBackup, kind: Adjustment["kind"]) {
     ),
   };
 }
+
 test("a reversal cannot be duplicated, issued from a stale counter or replace the original", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-20") });
   const d = receivables([50000], []);

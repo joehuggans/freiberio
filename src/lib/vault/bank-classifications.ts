@@ -1,3 +1,9 @@
+/**
+ * @file Apply direct classifications to statement rows and release personal shares
+ * for replacement. Changes to transfer evidence can also reopen an expense through
+ * the checks in bank-tax-review.ts. See docs/business-rules.md.
+ */
+
 import {
   bankBalances,
   sameClassification,
@@ -15,6 +21,10 @@ type ReplacementCommand = Extract<
   { action: "expense" | "receipt" | "allocate" }
 >;
 
+/**
+ * Prepare a replacement on the private ledger. If the new allocation fails, bankWrite
+ * discards the removal along with the rest of the attempted command.
+ */
 export function releasePersonalShare(
   ledger: Ledger,
   command: ReplacementCommand,
@@ -47,6 +57,10 @@ export function releasePersonalShare(
   );
 }
 
+/**
+ * Reassess a confirmed fee after changing its source-account transfer. Another form
+ * of evidence may still support the existing review.
+ */
 function recheckTransferFee(data: BankWorkspace, conversionId: string) {
   const { ledger } = data;
   const feeId = ledger.conversions.find(
@@ -60,6 +74,12 @@ function recheckTransferFee(data: BankWorkspace, conversionId: string) {
   fee.rule = null;
 }
 
+/**
+ * Replace or clear a row’s direct classification. The result tells the caller whether
+ * to resume an unfinished debit.
+ * A null entry currently allows a redundant clear, even for an absent row. See the
+ * open question in docs/codebase-review.md.
+ */
 export function classifyTransaction(
   data: BankWorkspace,
   { bankId, entry }: ClassifyCommand,

@@ -1,4 +1,11 @@
+/**
+ * @file Shared VAT and evidence fields for income recorded from a bank credit.
+ * External invoice details feed src/lib/external-invoice.ts without issuing a new
+ * document.
+ */
+
 "use client";
+
 import { taxSettingsOn } from "@/lib/profile-history";
 
 import { useId, useRef, useState } from "react";
@@ -20,6 +27,10 @@ export function ExportHelp() {
   return <small>{t(outsideEuExport.help)}</small>;
 }
 
+/**
+ * Edit VAT status for this sale only. The current profile value is shown for
+ * comparison and remains unchanged.
+ */
 export function IncomeStatus({ current, status, set }: {
   current: Finance["status"];
   status: Finance["status"];
@@ -51,6 +62,10 @@ export function IncomeStatus({ current, status, set }: {
   );
 }
 
+/**
+ * Suggest the VAT included in the gross amount for supported rates. Let the user
+ * restore the calculated value after editing.
+ */
 export function IncomeVat({ amount, currency, kind, value, set, valid }: {
   amount: number;
   currency: CurrencyCode;
@@ -89,6 +104,10 @@ export function IncomeVat({ amount, currency, kind, value, set, valid }: {
   );
 }
 
+/**
+ * Prefer the statement's original amount and currency when present. Seed VAT status
+ * from the booking day, leaving the invoice and service dates for review.
+ */
 export function newExternalBill(row: BankTransaction, data: Finance) {
   const currency = row.original?.currency ?? row.currencyCode;
   return {
@@ -100,6 +119,10 @@ export function newExternalBill(row: BankTransaction, data: Finance) {
 
 type Bill = ReturnType<typeof newExternalBill>;
 
+/**
+ * Use client records as suggestions. Preserve a manually entered name when switching
+ * between options.
+ */
 function ExternalClient({ clients = [], value, set }: {
   clients: Finance["clients"];
   value: string;
@@ -151,6 +174,10 @@ function ExternalClient({ clients = [], value, set }: {
   );
 }
 
+/**
+ * Capture the details of an invoice issued elsewhere so one bank receipt can be
+ * reconciled against its original total.
+ */
 export function ExternalFields({ data, bill, change, file, attach, vatValid, setVatValid, setTotalValid }: {
   data: Finance;
   bill: Bill;

@@ -1,3 +1,8 @@
+/**
+ * @file Correction, cancellation and replacement controls for a frozen invoice.
+ * src/lib/invoice-adjustment.ts builds a linked document from the adjustment history.
+ */
+
 import { useEffect, useRef, useState } from "react";
 import { prepareAdjustment, type Adjustment } from "@/lib/invoice-adjustment";
 import type { DraftInvoice } from "@/lib/invoices";
@@ -9,6 +14,11 @@ import { WorkspaceLink, useUnsavedChanges } from "./navigation";
 import { Dialog, DiscardChanges, DrawerActions, exitDrawer } from "./dialog";
 
 type RecordView = { invoice: DraftInvoice; context: ReviewContext };
+
+/**
+ * Keep the existing history available for download while preparing the next change in
+ * a separate drawer.
+ */
 export function InvoiceAdjustments({
   invoice,
   context,
@@ -72,6 +82,11 @@ export function InvoiceAdjustments({
       setError((e as Error).message);
     }
   }
+
+  /**
+   * First prepare an adjustment and check that it renders. Only submit the verified
+   * preview on a later action, including the amount received when it was reviewed.
+   */
   async function submit() {
     if (!kind || busy) return;
     setBusy(true);

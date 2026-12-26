@@ -1,4 +1,10 @@
+/**
+ * @file Choose a VAT treatment for one purchase line. The selected group controls
+ * which reasons apply. See expense-editor.tsx and src/lib/accounting.ts.
+ */
+
 "use client";
+
 import { useState } from "react";
 import { feeCategory, purchaseVat, type Item } from "@/lib/ledger";
 import { vatReasons } from "@/lib/vat";
@@ -15,7 +21,13 @@ const choices = {
   foreign: "Foreign VAT",
   reverse: "Reverse charge",
 } as const;
+
 type Group = keyof typeof choices;
+
+/**
+ * Mark zero-rate and reverse-charge groups pending until the user supplies a specific
+ * treatment. The exempt fee shortcut already identifies a reason.
+ */
 export function PurchaseVat({
   item,
   set,

@@ -1,3 +1,10 @@
+/**
+ * @file Browser Web Crypto primitives for workspace snapshots, originals and the
+ * device’s wrapped recovery key. The account password never enters this module.
+ * Format compatibility is covered in docs/encryption.md and
+ * tests/unit/vault-crypto.test.ts.
+ */
+
 import { z } from "zod";
 import {
   MAX_BACKUP_BYTES,
@@ -8,7 +15,16 @@ import { envelopeSchema, decryptMessage, type VaultEnvelope } from "./format";
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { fatal: true });
+
+/**
+ * Version 1 accepts this exact cost. Changing the constant also changes which stored
+ * copies the reader will accept.
+ */
 export const WRAP_ITERATIONS = 600_000;
+
+/**
+ * Encode bytes in the unpadded base64url form used by envelopes and portable keys.
+ */
 export function encode(bytes: Uint8Array): string {
   let value = "";
   for (let offset = 0; offset < bytes.length; offset += 8192)
@@ -18,6 +34,11 @@ export function encode(bytes: Uint8Array): string {
     .replaceAll("/", "_")
     .replace(/=+$/, "");
 }
+
+/**
+ * Accept only canonical base64url. Re-encoding rejects alternate spellings of the
+ * same bytes.
+ */
 export function decode(value: string): Uint8Array<ArrayBuffer> {
   if (!/^[A-Za-z0-9_-]+$/.test(value)) throw new Error(decryptMessage);
   const bytes = Uint8Array.from(
@@ -27,9 +48,15 @@ export function decode(value: string): Uint8Array<ArrayBuffer> {
   if (encode(bytes) !== value) throw new Error(decryptMessage);
   return bytes;
 }
+
+/**
+ * Generate the portable secret shown during setup. Anyone holding this string can
+ * import the root key. Keep it out of logs and server requests.
+ */
 export function generateRecoveryKey() {
   return `freiberio-key-v1:${encode(crypto.getRandomValues(new Uint8Array(32)))}`;
 }
+
 function secretBytes(secret: string) {
   const match = /^freiberio-key-v1:([A-Za-z0-9_-]{43})$/.exec(secret.trim());
   if (!match) throw new Error(decryptMessage);
@@ -37,6 +64,11 @@ function secretBytes(secret: string) {
   if (bytes.length !== 32) throw new Error(decryptMessage);
   return bytes;
 }
+
+/**
+ * Import a versioned recovery string as a non-extractable derivation key. Clearing
+ * the temporary byte array does not erase the caller’s string.
+ */
 export async function importRecoveryKey(secret: string) {
   const bytes = secretBytes(secret);
   try {
@@ -47,9 +79,12 @@ export async function importRecoveryKey(secret: string) {
     bytes.fill(0);
   }
 }
-// These exact bytes are used as HKDF info and AES-GCM additional data.
-// Changing the field order or encoding breaks existing envelopes. The
-// revision binds this save to its metadata, while refresh checks freshness.
+
+/**
+ * These exact bytes are used as HKDF info and AES-GCM additional data. Changing the
+ * field order or encoding breaks existing envelopes. The revision binds this save to
+ * its metadata, while refresh checks freshness.
+ */
 function context(
   envelope: Pick<VaultEnvelope, "workspaceId" | "keyId" | "revision">,
 ) {
@@ -63,6 +98,12 @@ function context(
     ]),
   );
 }
+
+/**
+ * Derive an AES-GCM key for one snapshot or file.
+ * @param info - Exact format-specific context bytes, also used to authenticate the
+ *   metadata.
+ */
 export async function dataKey(
   root: CryptoKey,
   salt: Uint8Array<ArrayBuffer>,
@@ -76,6 +117,13 @@ export async function dataKey(
     ["encrypt", "decrypt"],
   );
 }
+
+/**
+ * Serialize and seal the entire backup under a fresh salt and IV.
+ * @param metadata - Public workspace ID, key ID and revision to bind to this
+ *   ciphertext. The caller chooses the intended revision.
+ * @returns A transport envelope. This operation does not save it.
+ */
 export async function encryptWorkspace(
   root: CryptoKey,
   backup: WorkspaceBackup,
@@ -105,6 +153,13 @@ export async function encryptWorkspace(
     plaintext.fill(0);
   }
 }
+
+/**
+ * Authenticate the envelope, decode UTF-8 and validate the resulting workspace graph.
+ * The caller still checks which workspace and revision it expects.
+ * @throws Error with a common message for invalid data, an incompatible backup or a
+ * wrong key.
+ */
 export async function decryptWorkspace(
   root: CryptoKey,
   input: unknown,
@@ -135,6 +190,7 @@ export async function decryptWorkspace(
     throw new Error(decryptMessage);
   }
 }
+
 const wrappedSchema = z.strictObject({
   version: z.literal(1),
   iterations: z.literal(WRAP_ITERATIONS),
@@ -142,6 +198,11 @@ const wrappedSchema = z.strictObject({
   iv: z.string().length(16),
   ciphertext: z.string().max(200),
 });
+
+/**
+ * Derive the local wrapping key from the device passphrase. Workspace data keys
+ * derive separately from the recovery key.
+ */
 async function passphraseKey(
   passphrase: string,
   salt: Uint8Array<ArrayBuffer>,
@@ -161,8 +222,13 @@ async function passphraseKey(
     ["encrypt", "decrypt"],
   );
 }
-// The passphrase protects a local copy of the recovery key. Rewrapping
-// that copy leaves the workspace and receipt encryption keys unchanged.
+
+/**
+ * The passphrase protects a local copy of the recovery key. Rewrapping that copy
+ * leaves the workspace and receipt encryption keys unchanged.
+ * @param deviceContext - Exact string the gate must supply again to authenticate this
+ *   device copy.
+ */
 export async function wrapRecoveryKey(
   secret: string,
   passphrase: string,
@@ -197,6 +263,11 @@ export async function wrapRecoveryKey(
     bytes.fill(0);
   }
 }
+
+/**
+ * Recover the portable key string for a matching device context and passphrase. A
+ * damaged wrapper and incorrect credentials share one error.
+ */
 export async function unwrapRecoveryKey(
   value: string,
   passphrase: string,

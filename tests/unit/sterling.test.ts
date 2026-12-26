@@ -1,3 +1,8 @@
+/**
+ * @file Trace GBP invoice settlement in EUR through fees, valuation dates, reversal
+ * and rematching. See docs/accounting.md#confirming-a-gbp-receipt-in-2026.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { issuedWorkspace } from "../fixtures/issued-workspace";
@@ -13,11 +18,13 @@ import {
 
 const paid = "2026-12-05",
   exchanged = "2026-12-10";
+
 const post = (b: WorkspaceBackup, request: object) =>
   writeData(b, "/api/bank", {
     ...(b.ledger ? { revision: b.ledger.revision } : {}),
     ...request,
   }).backup;
+
 function match(
   unit: string,
   fee = unit === "GBP" ? 500 : 580,
@@ -56,6 +63,7 @@ function match(
   assert.throws(() => post(matched, request));
   return matched;
 }
+
 const review = (b: WorkspaceBackup, rate = "1.16") => ({
   action: "reviewSale",
   id: b.ledger!.conversions[0].id,
@@ -81,6 +89,7 @@ const review = (b: WorkspaceBackup, rate = "1.16") => ({
     },
   ],
 });
+
 const fields = (b: WorkspaceBackup) => summary(finance(b), "").fields;
 
 test("the EUR credit proves a GBP conversion charge only with matching fee details", () => {

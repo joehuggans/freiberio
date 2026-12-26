@@ -1,8 +1,14 @@
+/**
+ * @file Database-backed delivery limits for account email. Separate requests and
+ * server processes share the same counters. See docs/smtp.md and auth-mail.ts.
+ */
+
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
 
 type Settings = Record<string, string | undefined>;
+
 const hour = 3_600_000;
 const day = 24 * hour;
 const positiveInt = z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.int().positive());
@@ -14,16 +20,25 @@ const limits = z.object({
   BETTER_AUTH_SECRET: z.string().min(32),
 });
 
+/**
+ * Check the production limits and secret without sending mail or reserving a slot.
+ */
 export function validMailLimits(env: Settings) {
   return limits.safeParse(env).success;
 }
 
-// Reserve before SMTP and count even timeouts. A relay may have accepted the
-// message before the connection failed. Never hold a DB lock during network I/O.
+/**
+ * Reserve before SMTP and count even timeouts. A relay may have accepted the message
+ * before the connection failed. Never hold a DB lock during network I/O.
+ * @returns False on invalid input or exhausted quota. A true result has already
+ * consumed one attempt.
+ */
 export async function reserveAuthEmail(db: PrismaClient, to: string, env: Settings) {
   const parsed = limits.safeParse(env);
   if (!parsed.success || !z.email().safeParse(to).success) return false;
   const config = parsed.data;
+  // The keyed digest lets the limiter group attempts without storing a second copy of
+  // the mailbox address.
   const recipientHash = createHmac("sha256", config.BETTER_AUTH_SECRET)
     .update("freiberio:auth-mail:v1\0").update(to.toLowerCase()).digest("hex");
 

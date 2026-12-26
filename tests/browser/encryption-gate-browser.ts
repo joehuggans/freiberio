@@ -1,4 +1,8 @@
-// Host-only, against local DDEV. All vault responses and writes stay in this fixture.
+/**
+ * @file Host tests of setup, unlock and recovery against local DDEV. Intercept vault
+ * responses and writes inside the fixture. See docs/encryption.md.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -265,6 +269,7 @@ async function main() {
     fixture("cleanup");
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

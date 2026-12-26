@@ -1,3 +1,9 @@
+/**
+ * @file Shared ledger record shapes and read models for Bank, Expenses and Taxes.
+ * Allocations assign payments to bills or invoices. Matches connect payments to
+ * statement rows. See docs/architecture.md and ledger-validation.ts.
+ */
+
 import { importReceiptSchema } from "./import-history";
 import { importProfileSchema } from "./import-profiles";
 import { adjustmentSchema } from "./invoice-adjustment";
@@ -49,8 +55,10 @@ export const directTypes = {
   export: outsideEuExport.label,
   small: "Domestic small business sale",
 } as const satisfies Record<string, Message>;
+
 export const values = <T extends object>(o: T) =>
   Object.keys(o) as (keyof T & string)[];
+
 export const itemSchema = z.strictObject({
   id,
   category: z.enum(categoryIds),
@@ -67,7 +75,13 @@ export const itemSchema = z.strictObject({
   path: ["vat"],
   message: "No VAT charged",
 });
+
+/**
+ * One purchase line. inclusive determines whether amount includes VAT. Business use
+ * and input entitlement are separate shares in basis points.
+ */
 export type Item = z.infer<typeof itemSchema>;
+
 export const assetSchema = z.strictObject({
   id,
   itemId: id,
@@ -78,7 +92,13 @@ export const assetSchema = z.strictObject({
   basis: text.optional(),
   standalone: z.boolean(),
 });
+
+/**
+ * Acquisition details for one expense item. The applicable calculator derives the
+ * schedule from these values and the item's cost.
+ */
 export type Asset = z.infer<typeof assetSchema>;
+
 export const expenseSchema = z.strictObject({
   id,
   supplier: text.min(1),
@@ -101,7 +121,13 @@ export const expenseSchema = z.strictObject({
   confirmed: z.boolean(),
   rule: z.string().max(50).nullable(),
 });
+
+/**
+ * Supplier bill and evidence references. Payments and assets live in separate ledger
+ * collections and are joined by indexLedger.
+ */
 export type Expense = z.infer<typeof expenseSchema>;
+
 export const methods = {
   bank: "Bank",
   cash: "Cash",
@@ -115,7 +141,13 @@ export const paymentSchema = z.strictObject({
   currency,
   method: z.enum(values(methods)),
 });
+
+/**
+ * Cash event in the target’s currency. Its date may differ from both the statement
+ * booking and the VAT period.
+ */
 export type Payment = z.infer<typeof paymentSchema>;
+
 const allocationSchema = z.strictObject({
   id,
   paymentId: id,
@@ -132,7 +164,13 @@ export const matchSchema = z.strictObject({
   bankAmount: positive,
   rate: rateSchema,
 });
+
+/**
+ * The payment-side amount and bank-side consumption can use different currencies.
+ * Optional origin metadata limits what Undo match may remove.
+ */
 export type BankMatch = z.infer<typeof matchSchema>;
+
 export const conversionSchema = z.strictObject({
   external: externalInvoiceSchema.optional(),
   id,
@@ -152,7 +190,13 @@ export const conversionSchema = z.strictObject({
   source: text.min(1),
   valuations: z.array(valuationSchema).max(2),
 });
+
+/**
+ * One invoice payment’s settlement and review record, including plain EUR shares. A
+ * null fee means unresolved. Zero explicitly records no fee.
+ */
 export type Conversion = z.infer<typeof conversionSchema>;
+
 export const classificationSchema = z.strictObject({
   id,
   bankId: id,
@@ -166,9 +210,17 @@ export const classificationSchema = z.strictObject({
   confirmed: z.boolean(),
   rule: expenseSchema.shape.rule.optional(),
 });
+
+/**
+ * Direct treatment of money on a statement row. A personal share can coexist with
+ * matches against the rest of the row.
+ */
 export type Classification = z.infer<typeof classificationSchema>;
-// Confirmation belongs to these facts. Presentation and the confirmation
-// flag itself do not turn an unchanged classification into a new one.
+
+/**
+ * Confirmation belongs to these facts. Presentation and the confirmation flag itself
+ * do not turn an unchanged classification into a new one.
+ */
 export function sameClassification(a: Classification, b: Classification) {
   return (
     a.bankId === b.bankId &&
@@ -182,21 +234,34 @@ export function sameClassification(a: Classification, b: Classification) {
   );
 }
 
-// Use bank-side amounts even when the bill is denominated in another currency.
-// The existing personal allocation is being replaced, so only matches count.
+/**
+ * Use bank-side amounts even when the bill is denominated in another currency. The
+ * existing personal allocation is being replaced, so only matches count.
+ */
 export function personalLimit(row: BankTransaction, matches: BankMatch[]) {
   return matches.reduce(
     (left, match) => (match.bankId === row.id ? left - match.bankAmount : left),
     Math.abs(row.amountMinor),
   );
 }
+
 export const undoConflict =
   "Undo is unavailable because the workspace changed. Your newer changes are safe." satisfies Message;
+
+/**
+ * A reference to a single in-memory inverse. Restoring an identical ledger from JSON
+ * cannot recreate the association.
+ */
 export type BankUndo = {
   action: "undo";
   token: string;
   revision: number;
 };
+
+/**
+ * UI effects of one successful command. continueBank selects work to resume and
+ * releasedBank identifies newly available money. The writer attaches the revision.
+ */
 export type BankSaveResult = {
   continueBank?: string;
   releasedBank?: string;
@@ -209,6 +274,7 @@ export type BankSaveResult = {
   skipped?: number;
   disputed?: number;
 };
+
 export const documentSchema = z.strictObject({
   id,
   objectId: id,
@@ -222,7 +288,13 @@ export const documentSchema = z.strictObject({
   salt: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   iv: z.string().regex(/^[A-Za-z0-9_-]{16}$/),
 });
+
+/**
+ * Private metadata for one original. Bills reference id, while objectId locates
+ * ciphertext and may change on restore.
+ */
 export type Receipt = z.infer<typeof documentSchema>;
+
 const historySchema = z.strictObject({
   revision: z.int().nonnegative().optional(),
   at: z.iso.datetime(),
@@ -230,7 +302,9 @@ const historySchema = z.strictObject({
   record: z.string().max(100),
   before: z.string().max(2000000),
 });
+
 const list = <T extends z.ZodType>(schema: T) => z.array(schema).max(100000);
+
 export const ledgerSchema = z.strictObject({
   adjustments: list(adjustmentSchema).optional(),
   imports: list(importReceiptSchema).optional(),
@@ -246,7 +320,14 @@ export const ledgerSchema = z.strictObject({
   documents: list(documentSchema),
   history: list(historySchema),
 });
+
+/**
+ * Normalized financial records inside a workspace backup. This revision counts ledger
+ * changes independently of encrypted envelope saves.
+ */
 export type Ledger = z.infer<typeof ledgerSchema>;
+
+/** Return fresh collections for a workspace that has never saved a bank command. */
 export const emptyLedger = (): Ledger => ({
   revision: 0,
   expenses: [],
@@ -259,9 +340,13 @@ export const emptyLedger = (): Ledger => ({
   documents: [],
   history: [],
 });
-// Cumulative rounding follows receipt dates. Preserve same-day order and the
-// slots of unrelated allocations. Only an edit or a match opts into reordering,
-// so reading an existing workspace never changes its confirmed postings.
+
+/**
+ * Cumulative rounding follows receipt dates. Preserve same-day order and the slots of
+ * unrelated allocations. Only an edit or a match opts into reordering, so reading an
+ * existing workspace never changes its confirmed postings.
+ * @param edit - Optional proposed date to preview without changing the saved payment.
+ */
 export function orderInstalments(ledger: Ledger, targets: Set<string>, edit?: Pick<Payment, "id" | "date">) {
   const slots = new Map<string, number[]>();
   ledger.allocations.forEach((a, index) => {
@@ -282,8 +367,13 @@ export function orderInstalments(ledger: Ledger, targets: Set<string>, edit?: Pi
   return { ...ledger, allocations };
 }
 
-// One payment per allocation keeps dates, tax review and unlinking independent.
-// A statement credit may fund several of these payments.
+/**
+ * One payment per allocation keeps dates, tax review and unlinking independent. A
+ * statement credit may fund several of these payments.
+ * Build one balance lookup for the current allocation order. before returns
+ * cumulative minor units preceding a payment, which fixes the rounding basis. A
+ * cancelled receivable can still hold a customer credit.
+ */
 export function invoiceBalances(ledger: Ledger | undefined) {
   const reversals = new Set(
     ledger?.adjustments
@@ -318,6 +408,11 @@ export function invoiceBalances(ledger: Ledger | undefined) {
     },
   };
 }
+
+/**
+ * Common read model reconstructed from an issued snapshot or the external invoice
+ * facts on a conversion. See finance in ledger-validation.ts.
+ */
 export type SalesInvoice = {
   external?: ExternalInvoice;
   due?: string;
@@ -332,6 +427,11 @@ export type SalesInvoice = {
   serviceDate: string;
   lines: { net: number; vat: number; reason: string | null; rate: number }[];
 };
+
+/**
+ * Statement rows, invoices and tax settings projected over a ledger. Treat references
+ * as belonging to the source snapshot.
+ */
 export type Finance = {
   taxHistory?: import("./profile-history").TaxTimeline;
   clients?: Pick<import("./types").Client, "id" | "name" | "billingName" | "archived">[];
@@ -342,15 +442,28 @@ export type Finance = {
   invoices: SalesInvoice[];
   status: Expense["status"];
 };
+
+/**
+ * Editor view of a payment with all its bank links attached, including partial
+ * matches.
+ */
 export type ExpensePayment = Payment & { links: BankMatch[] };
+
+/**
+ * A complete expense edit assembled from several ledger collections. Clone before
+ * editing because some records may still be shared.
+ */
 export type Draft = {
   expense: Expense;
   assets: Asset[];
   payments: ExpensePayment[];
 };
-// Compare the facts that determine amounts and timing in both the editor
-// and writer. Evidence and bank links can change independently, so callers
-// still have to check eligibility before preserving a confirmed review.
+
+/**
+ * Compare the facts that determine amounts and timing in both the editor and writer.
+ * Evidence and bank links can change independently, so callers still have to check
+ * eligibility before preserving a confirmed review.
+ */
 export function taxFacts(d: Draft) {
   const { notes, documents, external, feeStatementKept, confirmed, rule, ...facts } = d.expense;
   return JSON.stringify({
@@ -359,7 +472,12 @@ export function taxFacts(d: Draft) {
     payments: d.payments.map(({ links, ...p }) => p),
   });
 }
-// Build once per ledger view or validation. The editor modifies only its own copies.
+
+/**
+ * Index a single ledger snapshot by payment and item IDs. Reuse for batches of
+ * drafts. Rebuild after a mutation unless the operation explicitly needs the prior
+ * links.
+ */
 export function indexLedger(b: Ledger) {
   const links = new Map<string, BankMatch[]>();
   for (const m of b.matches) {
@@ -386,10 +504,19 @@ export function indexLedger(b: Ledger) {
   }
   return { draft, links, targets };
 }
+
+/**
+ * Assemble one bill with its assets and linked payments. Use indexLedger once for a
+ * list of bills.
+ */
 export function draftOf(b: Ledger, e: Expense) {
   return indexLedger(b).draft(e);
 }
-// Only the original match may remove records created by the bank workflow.
+
+/**
+ * Determine what an individual match may undo from its recorded origin, coverage and
+ * surviving dependencies. Old matches without an origin keep the payment.
+ */
 export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankMatch) {
   const removePayment = !!match.created && payment.links.length === 1 && match.amount === payment.amount;
   const deleteExpense = removePayment && match.created === "expense" && d.payments.length === 1;
@@ -399,12 +526,20 @@ export function expenseMatchUndo(d: Draft, payment: ExpensePayment, match: BankM
 export function feeCategory(category: Item["category"]) {
   return category === "bank" || category === "conversion";
 }
+
+/**
+ * Require every line to be a fee recorded without VAT before accepting the special
+ * statement evidence route.
+ */
 export function exemptFee(e: Expense) {
   return e.items.length > 0 && e.items.every((i) => feeCategory(i.category) && i.vat === "exempt");
 }
 
-// Rebuild proof from the current statement links. A payment with its fee
-// deducted only proves the net credit unless the statement identifies the fee.
+/**
+ * Rebuild proof from the current statement links. A payment with its fee deducted
+ * only proves the net credit unless the statement identifies the fee.
+ * @returns A lookup that can check proposed links on a draft against this snapshot.
+ */
 export function feeStatementIndex({ ledger, rows }: Finance) {
   const bank = new Map(rows.map((r) => [r.id, r]));
   const credits = new Map(ledger.matches.map((m) => [m.paymentId, bank.get(m.bankId)]));
@@ -443,11 +578,19 @@ export function feeStatementIndex({ ledger, rows }: Finance) {
   };
 }
 
+/**
+ * Apply the app’s rent and fee exceptions to the evidence check. Legal sufficiency of
+ * the records remains a separate review.
+ */
 export function receiptOptional(e: Expense, statement?: BankTransaction) {
   return (e.items.length > 0 && e.items.every((item) => item.category === "homeRent")) ||
     (exemptFee(e) && (!!statement || !!e.feeStatementKept));
 }
 
+/**
+ * Choose the evidence label and missing-proof status used by the editor and tax
+ * preview. Supply the verified statement when one qualifies.
+ */
 export function evidence(e: Expense, statement?: BankTransaction) {
   if (e.documents.length) return "Receipt uploaded" as const;
   if (e.external && e.reference.trim()) return "Evidence stored externally" as const;
@@ -457,6 +600,11 @@ export function evidence(e: Expense, statement?: BankTransaction) {
   }
   return receiptOptional(e) ? "Receipt optional" as const : "Missing evidence" as const;
 }
+
+/**
+ * Compute bill settlement and bank matching independently in bill minor units. A paid
+ * bill can still have an open bank match.
+ */
 export function progress(payments: ExpensePayment[], total: number) {
   const paid = payments.reduce((sum, p) => sum + p.amount, 0);
   // "open" is the paid amount still awaiting a statement match, in bill
@@ -478,8 +626,11 @@ export function progress(payments: ExpensePayment[], total: number) {
         : "Fully matched";
   return { paid, open, remaining: total - paid, status, matching } as const;
 }
-// Return the positive amount already consumed on each statement row.
-// A foreign payment's amount is in the wrong currency for this limit.
+
+/**
+ * Return the positive amount already consumed on each statement row. A foreign
+ * payment's amount is in the wrong currency for this limit.
+ */
 export function bankBalances(b: Ledger) {
   const used = new Map<string, number>();
   for (const m of b.matches)
@@ -494,8 +645,12 @@ export type AllocationIssue =
   | { kind: "positive" | "link" | "rate" }
   | { kind: "conversion"; expected: number; currency: CurrencyCode };
 
-// Replace only this expense's saved links with its draft. A row's maximum
-// leaves room for every other allocation, including a personal remainder.
+/**
+ * Replace only this expense's saved links with its draft. A row's maximum leaves room
+ * for every other allocation, including a personal remainder.
+ * @returns Per-payment and per-link issues and available amounts for the editor.
+ * Final persistence checks run independently in validateLedger.
+ */
 export function expenseAllocations(
   data: Finance,
   { expense, payments }: Draft,
@@ -590,8 +745,11 @@ export function expenseAllocations(
     invalid: !!(paymentIssues.size || linkIssues.size),
   };
 }
-// Some providers export the original gross, others the amount exchanged
-// after deducting a source-currency fee. Neither permits a conflicting fee.
+
+/**
+ * Some providers export the original gross, others the amount exchanged after
+ * deducting a source-currency fee. Neither permits a conflicting fee.
+ */
 export function matchesStatement(
   row: BankTransaction,
   invoice: Pick<SalesInvoice, "total" | "currency">,
@@ -611,8 +769,11 @@ export function matchesStatement(
     (row.original.amount === invoice.total || row.original.amount === principal)
   );
 }
-// A later statement for the source account can document the same conversion.
-// These are reconciliation links only. They never create a second payment.
+
+/**
+ * A later statement for the source account can document the same conversion. These
+ * are reconciliation links only. They never create a second payment.
+ */
 export function conversionLeg(
   c: Conversion,
   p: Payment,
@@ -626,6 +787,11 @@ export function conversionLeg(
   if (fee && r.amountMinor === -fee) return "fee";
   return null;
 }
+
+/**
+ * Return the weighted clues shown for a candidate bill. They rank suggestions only
+ * and never establish a payment.
+ */
 export function matchReasons(
   e: Expense,
   ps: ExpensePayment[],
@@ -662,6 +828,11 @@ export function matchReasons(
     reasons.push(["Reference matches", 5]);
   return reasons;
 }
+
+/**
+ * Sum the visible clues from matchReasons so ranking and the user’s explanation stay
+ * aligned.
+ */
 export function matchScore(
   e: Expense,
   ps: ExpensePayment[],
@@ -669,6 +840,8 @@ export function matchScore(
 ) {
   return matchReasons(e, ps, row).reduce((s, [, weight]) => s + weight, 0);
 }
+
+/** Create a line with a fresh ID for a gross amount in bill minor units. */
 export function newItem(amount: number): Item {
   return {
     id: crypto.randomUUID(),
@@ -682,6 +855,11 @@ export function newItem(amount: number): Item {
     vat: "pending",
   };
 }
+
+/**
+ * Seed an unsaved bill and its initial line. This creates no payment, match or tax
+ * confirmation.
+ */
 export function newExpense(
   status: Expense["status"],
   day: string,
@@ -710,8 +888,11 @@ export function newExpense(
   };
 }
 
-// A strong suggestion requires all three facts. Keep other available credits
-// selectable, including instalments and single-invoice conversions.
+/**
+ * List credits with unused funds for an outstanding invoice. Prefer an exact amount
+ * and currency, client name and complete invoice reference consistent with the
+ * statement. Keep weaker candidates available for manual review.
+ */
 export function invoiceCredits(data: Finance, id: string) {
   const invoice = data.invoices.find((i) => i.id === id);
   if (!invoice) return [];

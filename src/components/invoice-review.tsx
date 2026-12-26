@@ -1,3 +1,9 @@
+/**
+ * @file Review an invoice snapshot, render its PDF locally and explicitly approve
+ * issuance. See src/lib/invoice-issue.ts for snapshot checks and
+ * docs/business-rules.md for numbering.
+ */
+
 import { useEffect, useMemo, useState } from "react";
 import { InvoicePayments } from "./invoice-payments";
 import { InvoiceAdjustments } from "./invoice-adjustments";
@@ -19,6 +25,10 @@ import { formatRate as documentMoney } from "@/lib/billing";
 import { intlLocale, isLocale } from "@/lib/i18n";
 import { berlinDay } from "@/lib/invoice-number";
 
+/**
+ * Load the PDF renderer on demand and return a browser object URL. The caller must
+ * revoke it when the preview or download is finished.
+ */
 async function generate(invoice: DraftInvoice, doc: Issued) {
   const { renderInvoice } = await import("@/lib/invoice-pdf");
   const bytes = await renderInvoice(invoice, doc, !invoice.issued);
@@ -27,6 +37,10 @@ async function generate(invoice: DraftInvoice, doc: Issued) {
   );
 }
 
+/**
+ * Regenerate an issued PDF from saved document data. Delay URL cleanup so the browser
+ * has time to start the download.
+ */
 export function QuickPdf({ invoice }: { invoice: DraftInvoice }) {
   const { t, errorText } = useLanguage();
   const [error, setError] = useState("");
@@ -74,6 +88,10 @@ export function QuickPdf({ invoice }: { invoice: DraftInvoice }) {
   );
 }
 
+/**
+ * Associate each rendered URL with its source document. Edits clear verification and
+ * superseded renders must release their URLs.
+ */
 export function InvoiceReview({
   invoice,
   context,
@@ -139,6 +157,11 @@ export function InvoiceReview({
     setReview({ ...review, ...patch });
     setVerified(false);
   }
+
+  /**
+   * Send the reviewed document and draft version together. The vault checks that the
+   * current state still produces the document the user approved.
+   */
   async function issue() {
     if (!verified || !url || problem || busy) return;
     setBusy(true);

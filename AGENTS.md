@@ -41,6 +41,15 @@ New registrations must verify mailbox ownership before account/session creation,
 - Cover new and changed behaviour with focused tests including boundaries and failures. Reproduce fixes with regression cases. Check historical data and both languages where affected. Run `npm test` and the relevant [additional checks](docs/testing.md). Report skipped or failed checks.
 - Verify changed links, symbols and examples against the implementation. Keep one detailed explanation per topic and link to it. Leave unaffected documentation alone.
 
+### Source documentation and spacing
+
+- Start each source module with a short `/** @file … */` block. State what the module owns, where callers enter, and any important boundary or dependency. Point to a related module or a repository-relative guide such as `docs/architecture.md` when it helps navigation. Use the native comment syntax for other languages. Leave generated files and data formats without comments alone.
+- Put JSDoc directly above functions, classes, methods, interfaces and types whose contract needs explaining. Describe what callers can rely on, especially units, date meanings, mutation, I/O, failure and ownership. Use `@param`, `@returns` and `@throws` for information missing from the signature. Skip obvious wrappers and avoid repeating types or the file summary.
+- Use inline comments at the decision they explain. Record why a check, order of operations or apparent duplication matters. Keep legal sources, applicable years and unresolved assumptions with the business rules. Link to them from the relevant implementation. Flag unverified interpretations for human review.
+- Update file headers, declaration docs, inline comments and linked guides in the same change as the code they describe. Remove stale explanations. For documentation-only edits, check the diff for changes to executable code, directives and literal text.
+- Use **one blank line** after the file header, after a directive such as `"use client"`, after the import group and between top-level functions, classes and distinct declaration groups. Keep related imports or short constants together. Keep directives before imports.
+- Leave **one blank line before a declaration's JSDoc** when it follows another declaration or statement, including documented class members. Leave **no blank line between JSDoc and its declaration**. Keep the first member next to the opening brace. Inside functions, separate logical steps with a single blank line and keep explanatory comments with the code they describe.
+
 ## Contextual form fields
 
 Show fields, checks and guidance only when they affect the current task. Use the same applicability rules for display, validation and calculations. Hide empty sections and keep irrelevant values from blocking a save or review. Preserve existing user input when a field becomes temporarily irrelevant. Check that changing the selection brings required fields back, including on mixed-item records.

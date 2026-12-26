@@ -1,6 +1,13 @@
+/**
+ * @file Input contracts for clients, projects and time entries applied by
+ * vault/workspace.ts. Validate form data before it becomes part of a workspace.
+ * Backup validation lives in workspace-backup.ts.
+ */
+
 import { z } from "zod";
 import { billingAddressShape, currencySchema } from "./billing-validation";
 import { isProjectColor } from "./project-colors";
+
 export const statusSchema = z.enum(["NON_BILLABLE", "UNBILLED", "BILLED"]);
 const id = z.string().min(1).max(100);
 const title = z.string().trim().min(1, "Please enter a name.").max(120);
@@ -60,6 +67,11 @@ export const editSchema = entrySchema.extend({
   endedAt: z.iso.datetime().nullable(),
 });
 export const idsSchema = z.array(id).min(1).max(500);
+
+/**
+ * Reject future starts, reversed or empty intervals and spans over 31 days. Positive
+ * durations use whole elapsed seconds with a minimum of one.
+ */
 export function duration(
   start: string | Date,
   end: string | Date,
@@ -75,6 +87,11 @@ export function duration(
     throw new Error("An entry can span at most 31 days.");
   return Math.max(1, Math.floor((b - a) / 1000));
 }
+
+/**
+ * Quote a field for CSV export and prefix common spreadsheet formula markers. Quoting
+ * alone does not stop evaluation when a spreadsheet opens the file.
+ */
 export function csvCell(value: unknown): string {
   let s = String(value ?? "");
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;

@@ -1,4 +1,11 @@
+/**
+ * @file Edit one bill, its item and asset details, evidence and payment links as a
+ * single draft. The preview can use unsaved files. vault/bank-expenses.ts validates
+ * the submitted values again. See docs/business-rules.md.
+ */
+
 "use client";
+
 import { taxSettingsOn } from "@/lib/profile-history";
 import { useState, useMemo, useEffect, useRef, useId } from "react";
 import { Paperclip } from "lucide-react";
@@ -62,6 +69,10 @@ import { formatVatPeriod } from "@/lib/vat-period";
 import { VatPeriodField } from "./vat-period-field";
 import { useUnsavedChanges } from "./navigation";
 
+/**
+ * Suggest an asset method only when the supported year, currency, business use and
+ * VAT treatment allow it. Other eligible assets remain for manual review.
+ */
 function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
   const options = assetOptions(item, e);
   if (!options) return;
@@ -93,7 +104,13 @@ function suggest(item: Item, e: Expense, prev?: Asset): Asset | undefined {
     standalone,
   };
 }
+
 export type ExpenseSection = "receipt" | "payment" | "review" | "delete";
+
+/**
+ * Compare against the saved bill even when opened with a proposed match. Keep tax
+ * confirmation, evidence and payment changes together until the user submits.
+ */
 export function ExpenseEditor({
   section,
   data,
@@ -261,6 +278,11 @@ export function ExpenseEditor({
   const unchanged =
     !!saved && !dirty && JSON.stringify(initial) === JSON.stringify(saved);
   useUnsavedChanges(dirty && !actions.busy, t("Discard unsaved changes?"));
+
+  /**
+   * Apply a change to the draft and update dependent suggestions. Preserve explicit
+   * choices of VAT status or period and independently edited payment shares.
+   */
   function patch(p: Partial<Expense>, updatedAssets?: Asset[]) {
     const expense = { ...e, ...p };
     if (p.status !== undefined) manualStatus.current = true;
@@ -365,6 +387,11 @@ export function ExpenseEditor({
           : d.assets),
     });
   }
+
+  /**
+   * Ask before discarding amounts, rates and payment links in the old currency. Only
+   * seed amounts supported by the remaining statement evidence.
+   */
   function switchCurrency(currency: CurrencyCode) {
     if (
       (e.total || d.payments.length || e.items.some((i) => i.amount)) &&
@@ -423,6 +450,11 @@ export function ExpenseEditor({
       ),
     });
   }
+
+  /**
+   * Replace a purchase line and its asset suggestion. A single ordinary item can
+   * determine the bill total. For mixed items the user retains control of that total.
+   */
   function edit(item: Item, changes: Partial<Item>) {
     const next = { ...item, ...changes };
     const items = e.items.map((i) => (i === item ? next : i));
@@ -464,6 +496,11 @@ export function ExpenseEditor({
       assets: d.assets.map((x) => (x === a ? { ...a, ...p } : x)),
     });
   }
+
+  /**
+   * Inspect originals locally and deduplicate by digest against stored and queued
+   * files. Keep new bytes in the editor until the expense is saved.
+   */
   async function choose(list: File[]) {
     if (checking || actions.busy || !list.length) return;
     setChecking(true);
@@ -484,6 +521,8 @@ export function ExpenseEditor({
         else if (!seen.has(info.digest)) selected.push(file);
         seen.add(info.digest);
       }
+      // Include the per-file authentication tag when estimating encrypted storage, as
+      // the object quota applies to ciphertext bytes.
       if (
         docs.size + selected.length > 100 ||
         b.documents.length + selected.length > 1000 ||
@@ -545,6 +584,12 @@ export function ExpenseEditor({
       ) ?? form?.querySelector<HTMLElement>(".tax-dates summary, .tax-impact summary");
     if (target) revealField(target);
   }, [formId, section]);
+
+  /**
+   * Map each preview blocker to the field that can resolve it. Keep these selectors
+   * in sync with the conditional controls and the reason keys in the accounting
+   * rules.
+   */
   function check(reason: (typeof preview.reasons)[number]) {
     switch (reason) {
       case "Check whether this fee was charged for just this conversion.":

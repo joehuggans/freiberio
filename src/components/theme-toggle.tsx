@@ -1,10 +1,17 @@
+/**
+ * @file Browser colour preference shared with the startup script in
+ * src/app/layout.tsx. Keep the storage key and supported values aligned.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 
 import { useEffect, useRef, useState } from "react";
 import { Moon, Sun } from "lucide-react";
 
 type Theme = "light" | "dark";
+
 const storageKey = "freiberio-theme";
 
 function savedTheme(): Theme | null {
@@ -16,6 +23,10 @@ function savedTheme(): Theme | null {
   }
 }
 
+/**
+ * Follow the system theme until the user chooses one. Track changes from other tabs
+ * and keep an in-memory preference if storage fails.
+ */
 export function ThemeToggle() {
   const { t } = useLanguage();
   const [theme, setTheme] = useState<Theme | null>(null);

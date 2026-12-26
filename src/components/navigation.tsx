@@ -1,4 +1,10 @@
+/**
+ * @file Coordinate unsaved work across links, browser history and page unload. See
+ * src/lib/navigation-history.ts for restoring a cancelled Back or Forward action.
+ */
+
 "use client";
+
 import {
   createContext,
   useCallback,
@@ -18,8 +24,13 @@ type NavigationGuard = {
   confirmLeave: (path?: string) => boolean;
   clear: () => void;
 };
+
 const NavigationContext = createContext<NavigationGuard | null>(null);
 
+/**
+ * Collect active form blockers and ask once using the first applicable message. The
+ * lock and restore flows can clear them before leaving.
+ */
 export function NavigationProvider({
   children,
 }: {
@@ -88,11 +99,18 @@ export function NavigationProvider({
     </NavigationContext.Provider>
   );
 }
+
+/** Read the current guard. Calling outside NavigationProvider is a setup error. */
 export function useNavigationGuard() {
   const context = useContext(NavigationContext);
   if (!context) throw new Error("NavigationProvider is missing.");
   return context;
 }
+
+/**
+ * Register a blocker only while the form is dirty. The optional predicate exempts
+ * destinations that retain this draft, such as profile tabs.
+ */
 export function useUnsavedChanges(
   dirty: boolean,
   message: string,
@@ -104,6 +122,11 @@ export function useUnsavedChanges(
     [dirty, message, preservesDraft, register],
   );
 }
+
+/**
+ * Check the destination before navigating. Reselecting the active URL can reset local
+ * filters while preserving an open form.
+ */
 export function WorkspaceLink({
   onNavigate,
   onReselect,

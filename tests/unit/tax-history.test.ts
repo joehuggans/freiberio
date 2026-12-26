@@ -1,3 +1,8 @@
+/**
+ * @file Distinguish availability of a reporting release from the dated settings on a
+ * workspace. Test historical boundaries and invalid profile timelines.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import { calculatorFor, inVatPeriod, summary } from "../../src/lib/accounting";
@@ -15,6 +20,7 @@ import { exampleBackup } from "../fixtures/workspace-backup";
 import { issuedWorkspace } from "../fixtures/issued-workspace";
 
 const path = "/api/business-profile";
+
 function taxChange(b: WorkspaceBackup, effectiveFrom: string, vatStatus: string, vatFrequency: string) {
   return writeData(b, path, {
     section: "tax", effectiveFrom,

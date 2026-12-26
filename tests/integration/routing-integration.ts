@@ -1,4 +1,9 @@
-// Isolated fictional workspace; no real user data is read or changed.
+/**
+ * @file Verify sign-in destinations and the locked response on direct workspace
+ * requests, including checks that the fictional workspace’s business details stay out
+ * of server HTML.
+ */
+
 import "dotenv/config";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
@@ -157,6 +162,7 @@ async function main() {
     await db.$disconnect();
   }
 }
+
 main().catch((error) => {
   console.error(error);
   process.exitCode = 1;

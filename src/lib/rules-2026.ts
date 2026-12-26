@@ -1,9 +1,18 @@
+/**
+ * @file DE-2026.2 form mappings and preview parameters used by accounting-2026.ts.
+ * See the BMF forms, ELSTER instructions and unverified category assumptions in
+ * docs/accounting.md#form-definitions-and-assumptions.
+ */
+
 import type { Message } from "./i18n";
 import type { Category } from "./expense-categories";
 import { outsideEuExport } from "./vat";
-// Product interpretations of the 2026 Anlage EÜR. Each number is a line,
-// resolved to a Kennzahl through rules2026.euer. Keep released mappings
-// stable. See docs/accounting.md#form-definitions-and-assumptions.
+
+/**
+ * Product interpretations of the 2026 Anlage EÜR. Each number is a line, resolved to
+ * a Kennzahl through rules2026.euer. Keep released mappings stable. See
+ * docs/accounting.md#form-definitions-and-assumptions.
+ */
 export const category2026 = {
   software: 51,
   ai: 51,
@@ -91,6 +100,11 @@ export const category2026 = {
   otherSupplies: 61,
   other: "review",
 } as const satisfies Record<Category, number | string>;
+
+/**
+ * Release identity and form coordinates for the 2026 preview. Monetary thresholds are
+ * cents. A changed interpretation needs an explicit compatibility decision.
+ */
 export const rules2026 = {
   id: "DE-2026.2",
   year: 2026,
@@ -229,6 +243,10 @@ const vatLabels = {
   reverseInput: "Deductible input VAT under reverse charge",
 } as const satisfies Record<keyof typeof rules2026.vat, Message>;
 
+/**
+ * Resolve a displayed label from an EÜR line or a form-specific VAT field. A Kennzahl
+ * alone is not unique across forms.
+ */
 export function fieldDescription(field: {
   line?: number;
   field: number;

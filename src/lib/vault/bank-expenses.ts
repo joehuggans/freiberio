@@ -1,3 +1,9 @@
+/**
+ * @file Translate complete expense drafts and bill matches into ledger edits. Payment
+ * identity and match origin determine what unlinking can remove. See
+ * docs/accounting.md and the examples in docs/testing.md.
+ */
+
 import { conversionFees } from "../accounting";
 import type { BankTransaction } from "../bank";
 import { billPairs, type BillShare } from "../bill-pairs";
@@ -23,6 +29,10 @@ type ExpenseCommand = Extract<BankCommand, { action: "expense" }>;
 type UnlinkCommand = Extract<BankCommand, { action: "unlink" }>;
 type BillsCommand = Extract<BankCommand, { action: "bills" }>;
 
+/**
+ * Archive the original draft and free its allocations for the replacement. A payment
+ * shared by several debits must survive until those links are resolved.
+ */
 function detachForEdit(ledger: Ledger, previous: Draft, replacement: Draft) {
   const { expense, payments } = previous;
   const retained = new Set(replacement.payments.map((payment) => payment.id));
@@ -42,6 +52,10 @@ function detachForEdit(ledger: Ledger, previous: Draft, replacement: Draft) {
   ledger.expenses = ledger.expenses.filter((entry) => entry.id !== expense.id);
 }
 
+/**
+ * Rebuild the payment graph using the allocation IDs captured before detachment.
+ * Derive deletion rights from stored matches and the initiating bank row.
+ */
 function saveExpensePayments(
   ledger: Ledger,
   command: ExpenseCommand,
@@ -74,6 +88,10 @@ function saveExpensePayments(
   }
 }
 
+/**
+ * Choose which unfinished debit the caller should reopen, if any. An explicit
+ * originating row takes priority over all other links.
+ */
 function expenseContinuation(
   { ledger, transactions }: BankWorkspace,
   { bankId, payments }: ExpenseCommand,
@@ -95,6 +113,10 @@ function expenseContinuation(
   return split ? { ok: true, continueBank: split.id } : { ok: true };
 }
 
+/**
+ * Create or replace a bill, its item assets and payments. Append new evidence and
+ * recheck tax eligibility before publishing the replacement on the working copy.
+ */
 export function saveExpense(
   data: BankWorkspace,
   command: ExpenseCommand,
@@ -138,6 +160,10 @@ export function saveExpense(
   return expenseContinuation(data, command);
 }
 
+/**
+ * Archive and remove the bill, assets and payment links. Conversion fees must be
+ * removed through their parent settlement.
+ */
 function removeExpenseDraft(ledger: Ledger, draft: Draft) {
   const { expense, payments, assets } = draft;
   if (ledger.conversions.some((sale) => sale.feeExpense === expense.id))
@@ -149,6 +175,10 @@ function removeExpenseDraft(ledger: Ledger, draft: Draft) {
   ledger.expenses = ledger.expenses.filter((entry) => entry.id !== expense.id);
 }
 
+/**
+ * Delete the selected bill independently of any one bank match. A stale selection
+ * raises a conflict.
+ */
 export function deleteExpense(ledger: Ledger, id: string): BankSaveResult {
   const expense = ledger.expenses.find((entry) => entry.id === id);
   if (!expense)
@@ -157,6 +187,11 @@ export function deleteExpense(ledger: Ledger, id: string): BankSaveResult {
   return { ok: true, notice: "Expense deleted." };
 }
 
+/**
+ * Apply the requested unlink choice to one verified expense match. Removing cash or
+ * losing fee evidence can invalidate the saved tax review.
+ * @returns The released statement row and a notice describing which records remain.
+ */
 export function unlinkExpensePayment(
   data: BankWorkspace,
   command: UnlinkCommand,
@@ -230,6 +265,10 @@ export function unlinkExpensePayment(
   };
 }
 
+/**
+ * Match one share to an existing payment or record a new payment on the debit date.
+ * Only the latter needs a fresh review.
+ */
 function linkBillShare(
   ledger: Ledger,
   row: BankTransaction,
@@ -266,6 +305,10 @@ function linkBillShare(
   expense.rule = null;
 }
 
+/**
+ * Recompute the suggested pair and apply both shares together. A stale payment ID
+ * invalidates the pair even if the two amounts still add up.
+ */
 export function linkBills(
   data: BankWorkspace,
   command: BillsCommand,

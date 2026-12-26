@@ -1,3 +1,9 @@
+/**
+ * @file Playwright driver for the isolated annual replay. Keep the expected journal
+ * on the test side and check the rendered controls and figures against it. See
+ * docs/tax-year-testing.md.
+ */
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
@@ -7,7 +13,7 @@ import type { AnnualCase } from "./scenario";
 import { annualCases, selectCases } from "./suite";
 import { periodsFor } from "./calendar";
 
-// This is the only layer that knows how to operate the screens.
+/** This is the only layer that knows how to operate the screens. */
 async function installSteps(page: Page, locale: Locale, { scenario, expected }: AnnualCase) {
   const { annual, income, months } = expected;
   const invoices = months.flatMap((m) => m.invoices);

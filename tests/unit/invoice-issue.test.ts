@@ -1,3 +1,8 @@
+/**
+ * @file Exercise the transition from draft to frozen document and billed time. Check
+ * sequence consumption, snapshot independence and subsequent payment handling.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";

@@ -1,15 +1,28 @@
+/**
+ * @file Suggest a two-bill explanation for one bank debit in the reconciliation UI.
+ * The suggestion has no effect until vault/bank-expenses.ts processes the user's
+ * choice.
+ */
+
 import type { BankTransaction } from "./bank";
 import { progress, type Draft } from "./ledger";
 
+/**
+ * Amount in minor units assigned to one bill. A null paymentId means the share needs
+ * a new payment.
+ */
 export type BillShare = {
   expenseId: string;
   paymentId: string | null;
   amount: number;
 };
+
 const normal = (s: string) => s.toLowerCase().trim().replace(/\s+/gu, " ");
 
-// A suggestion must explain the entire remaining debit. Keep ambiguous
-// pairs separate, and leave competing payment choices to the manual picker.
+/**
+ * A suggestion must explain the entire remaining debit. Keep ambiguous pairs
+ * separate, and leave competing payment choices to the manual picker.
+ */
 export function billPairs(drafts: Draft[], row: BankTransaction) {
   const text = normal(
     [row.counterparty, row.description, row.reference].join(" "),

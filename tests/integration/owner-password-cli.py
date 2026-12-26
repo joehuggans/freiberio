@@ -1,4 +1,5 @@
 """Exercise the real interactive command only against a disposable DDEV database."""
+
 import os, pty, select, subprocess, time, uuid
 from pathlib import Path
 
@@ -17,6 +18,8 @@ def sql(query):
     return result.stdout.strip()
 
 def terminal(answers=(), german=False):
+    # A pipe should fail the interactive-only guard. Use a pseudo-terminal here
+    # so the test also detects password echo and waits for each translated prompt.
     master, slave = pty.openpty()
     process = subprocess.Popen(cmd + (['--', '--lang=de'] if german else []), cwd=repo,
                                stdin=slave, stdout=slave, stderr=slave, start_new_session=True)

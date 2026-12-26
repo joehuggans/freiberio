@@ -1,4 +1,11 @@
+/**
+ * @file Controls shared by Bank, Expenses and Taxes. Save through the local vault
+ * dispatcher. Public BMF reference data uses a separate network request. See
+ * docs/accounting.md.
+ */
+
 "use client";
+
 import {
   createContext,
   useContext,
@@ -22,8 +29,10 @@ import { undoConflict, type BankSaveResult } from "@/lib/ledger";
 import { reportingRules } from "@/lib/tax-rules";
 import type { Field } from "@/lib/accounting";
 
-// Keep a readable preview before confirmation, without repeating the same
-// VAT entry on both the periodic and annual forms.
+/**
+ * Keep a readable preview before confirmation, without repeating the same VAT entry
+ * on both the periodic and annual forms.
+ */
 export function PostingEstimate({ entries, frequency }: { entries: Field[]; frequency: VatFrequency }) {
   const { t, formatRate, formatDay, dateLocale } = useLanguage();
   if (!entries.length) return null;
@@ -45,6 +54,10 @@ export function PostingEstimate({ entries, frequency }: { entries: Field[]; freq
   );
 }
 
+/**
+ * Turn a known reporting blocker into a next step. Leave other reason keys intact for
+ * the translation catalogue.
+ */
 export function reviewMessage(reason: Message): Message {
   switch (reason) {
     case "Missing evidence":
@@ -72,6 +85,10 @@ export function reviewMessage(reason: Message): Message {
   }
 }
 
+/**
+ * Collect the user's assessment of recurring payments near year end. See the 2026
+ * timing rules in docs/accounting.md.
+ */
 export function YearEndCheck({
   date, checked, onChange, fee = false, paymentDate = date,
 }: {
@@ -119,6 +136,11 @@ export type Actions = {
   close: () => void;
   save: (request: object, receipts?: File[]) => Promise<void>;
 };
+
+/**
+ * Own the current drawer's pending edits, save state and discard prompt. Let the
+ * caller decide which record to show after a save.
+ */
 export function useFinance(
   refresh: () => Promise<void>,
   close: (saved?: BankSaveResult) => void,
@@ -136,6 +158,12 @@ export function useFinance(
   }
   const [busy, setBusy] = useState(false),
     [error, setError] = useState("");
+
+  /**
+   * Pass receipt files separately from the bank command. Refresh after an Undo
+   * conflict and surface the error in the drawer. A successful save also signals
+   * other tabs.
+   */
   async function save(request: object, receipts?: File[]) {
     if (busy || drawer.current?.inert) return;
     setBusy(true);
@@ -196,11 +224,19 @@ export function useFinance(
     },
   };
 }
-// Native validity blocks form submission. Also let an expense's footer know
-// about invalid text that has no representation in the numeric draft.
+
+/**
+ * Native validity blocks form submission. Also let an expense's footer know about
+ * invalid text that has no representation in the numeric draft.
+ */
 export const InvalidAmounts = createContext<React.Dispatch<
   React.SetStateAction<number>
 > | null>(null);
+
+/**
+ * Keep editable text separate from the last valid minor-unit value. Report invalid
+ * input to the form even when no new numeric value can be emitted.
+ */
 export function Money({
   label,
   currency,
@@ -320,6 +356,11 @@ export function Money({
     </label>
   );
 }
+
+/**
+ * Fetch the public rate table for non-EUR inputs. The currency stays local and
+ * missing suggestions leave manual entry available.
+ */
 export function useVatRates(currency: CurrencyCode | null) {
   const [rates, setRates] = useState<Rates>({});
   useEffect(() => {
@@ -334,6 +375,10 @@ export function useVatRates(currency: CurrencyCode | null) {
   return rates;
 }
 
+/**
+ * Edit values by reporting purpose. A payment and its VAT event can use different
+ * amounts or dates, even on the same record.
+ */
 export function Valuations({
   currency,
   date,

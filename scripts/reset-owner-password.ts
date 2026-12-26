@@ -1,5 +1,10 @@
-// Run interactively as the application OS user, from the deployed app directory.
-// Never pass a password through arguments, environment variables or shell history.
+/**
+ * @file Emergency account reset for the sole verified owner. Run interactively as the
+ * application OS user from the deployed app directory. Never pass passwords in
+ * arguments, environment variables or shell history. Vault recovery still needs the
+ * user’s key. See docs/authentication.md.
+ */
+
 import "dotenv/config";
 import {randomUUID} from "node:crypto";
 import {createInterface} from "node:readline/promises";
@@ -9,7 +14,17 @@ import {translator, type Message} from "../src/lib/i18n";
 import {validAccountPassword} from "../src/lib/password-policy";
 
 const t = translator(process.argv.includes("--lang=de") ? "de" : "en");
+
+/**
+ * Carry a catalogue key for safe CLI output without exposing underlying database
+ * errors.
+ */
 class ResetError extends Error {constructor(public key: Message) {super(key);}}
+
+/**
+ * Read a secret from the terminal with echo and command history suppressed. Release
+ * the terminal on completion or interruption.
+ */
 async function hiddenPassword(prompt: Message) {
   // Readline handles editing/paste and restores terminal mode; its output is
   // discarded, so neither the password nor a character count is echoed.
@@ -21,6 +36,11 @@ async function hiddenPassword(prompt: Message) {
   try {return await rl.question("", {signal: abort.signal});}
   finally {rl.close(); muted.end(); process.stdout.write("\n");}
 }
+
+/**
+ * Require an interactive terminal and a sole verified account. Recheck ownership
+ * under lock and invalidate sessions and pending challenges with the password update.
+ */
 async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw new ResetError("Run this command in an interactive terminal. Passwords cannot be supplied through pipes or arguments.");
@@ -58,6 +78,7 @@ async function main() {
     console.log(t("Account password reset. Sign in with your new password, then unlock your workspace."));
   } finally {await db.$disconnect();}
 }
+
 main().catch(error => {
   // Database/driver errors may contain infrastructure details: never print them.
   console.error(t(error instanceof ResetError ? error.key : "Password reset did not complete. Check the server configuration and try again."));

@@ -1,3 +1,8 @@
+/**
+ * @file Pin statement parsing, amount precision and duplicate matching independently
+ * of ledger writes. See imports.test.ts for saved profiles and batch undo.
+ */
+
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -41,6 +46,7 @@ const row: StatementRow = {
   account: "Business",
   externalId: "",
 };
+
 const load = (rows: StatementRow[]) => ({
   action: "import",
   rows,

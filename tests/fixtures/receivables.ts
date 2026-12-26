@@ -1,7 +1,16 @@
+/**
+ * @file Controlled EUR invoices and statement credits for allocation, reversal and
+ * outstanding-balance tests. All fixture amounts are in cents.
+ */
+
 import { issuedWorkspace } from "./issued-workspace";
 import { writeData } from "../../src/lib/vault/data";
 import { parseWorkspaceBackup } from "../../src/lib/workspace-backup";
 
+/**
+ * Construct one issued invoice per net amount with 19% VAT for the 2026 scenarios.
+ * Import supplied credits through the local dispatcher.
+ */
 export function receivables(nets: number[], credits: number[]) {
   const data = issuedWorkspace(nets.map(() => "EUR"));
   for (const [k, i] of data.invoices.entries()) {
@@ -36,6 +45,11 @@ export function receivables(nets: number[], credits: number[]) {
     expectedIndices: credits.map((_, k) => k),
   }).backup;
 }
+
+/**
+ * Apply one credit by zero-based row index. Positional amounts refer to invoices in
+ * fixture order. Return the resulting snapshot.
+ */
 export function allocate(
   data: ReturnType<typeof receivables>,
   row: number,

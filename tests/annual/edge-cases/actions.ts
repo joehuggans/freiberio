@@ -1,3 +1,8 @@
+/**
+ * @file Apply an edge-case stage to the fictional practice using the same ledger and
+ * invoice commands as the application. See stages.ts for the action vocabulary.
+ */
+
 import assert from "node:assert/strict";
 import { mapStatement, readStatement, suggestMapping } from "../../../src/lib/bank-csv";
 import { prepareAdjustment } from "../../../src/lib/invoice-adjustment";
@@ -8,7 +13,7 @@ import type { Practice } from "../practice";
 import { conversionsFor, statementRow, transaction } from "../run-scenario";
 import type { Action } from "./stages";
 
-// Only facts reach this driver. All writes use the unlocked workspace handlers.
+/** Only facts reach this driver. All writes use the unlocked workspace handlers. */
 export async function execute(book: Practice, account: string, step: Action) {
   const { data } = book;
   const ledger = data.ledger!;

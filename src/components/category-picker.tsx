@@ -1,4 +1,10 @@
+/**
+ * @file Category search and browsing for new items and expense filters. Suggestions
+ * use only the current workspace through src/lib/category-search.ts.
+ */
+
 "use client";
+
 import { useId, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -33,6 +39,7 @@ import { Dialog } from "./dialog";
 import { useLanguage } from "./language-provider";
 
 type Group = (typeof expenseCategories)[Category]["group"];
+
 const groups: Record<Group, LucideIcon> = {
   "Software and online services": Globe,
   "Equipment and assets": Monitor,
@@ -57,6 +64,10 @@ type Props = {
   all?: boolean;
 };
 
+/**
+ * Return focus to the trigger after the nested picker closes, including when a
+ * selection changes the surrounding form.
+ */
 export function CategoryPicker(props: Props) {
   const { t } = useLanguage();
   const [open, show] = useState(false);
@@ -96,6 +107,10 @@ export function CategoryPicker(props: Props) {
   );
 }
 
+/**
+ * Include previously used retired keys in filter mode. Only offer selectable
+ * categories for a new purchase.
+ */
 function CategoryDialog({
   expenses,
   supplier,

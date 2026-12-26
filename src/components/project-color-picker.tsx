@@ -1,10 +1,20 @@
+/**
+ * @file Edit a project colour as a preset or custom hex value. Keep the saved
+ * identity separate from theme-specific shades in src/lib/project-colors.ts.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 
 import { useState } from "react";
 import { Check } from "lucide-react";
 import { PROJECT_COLORS, projectColorCss } from "@/lib/project-colors";
 
+/**
+ * Preserve the custom colour while the user tries a preset. Submit the selected hex
+ * value under the form's project colour field.
+ */
 export function ProjectColorPicker({
   value,
   disabled,

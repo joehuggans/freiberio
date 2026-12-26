@@ -1,6 +1,16 @@
+/**
+ * @file Convert the time editor's local calendar fields to stored instants.
+ * validation.ts checks elapsed seconds. Invoice service dates use their own Berlin
+ * calendar.
+ */
+
 import { localDate, localInput } from "./types";
 import { duration } from "./validation";
 
+/**
+ * Suggest an overnight entry only when the end clock is earlier. Advance the calendar
+ * date at local noon to avoid adding a fixed 24 hours across a clock change.
+ */
 export function suggestedEndDate(date: string, start: string, end: string) {
   if (!date || !start || !end || end >= start) return date;
   const next = new Date(`${date}T12:00:00`);
@@ -8,6 +18,10 @@ export function suggestedEndDate(date: string, start: string, end: string) {
   return Number.isFinite(next.getTime()) ? localDate(next) : date;
 }
 
+/**
+ * Return UTC timestamps and elapsed seconds, rejecting invalid wall times and
+ * intervals outside the tracker limits.
+ */
 export function manualInterval(
   date: string,
   start: string,
@@ -24,6 +38,10 @@ export function manualInterval(
   };
 }
 
+/**
+ * Round-trip the local fields to reject silently normalised dates and skipped hours.
+ * Repeated hours use the runtime's default offset.
+ */
 export function parseLocalTime(day: string, time: string) {
   const value = `${day}T${time}`;
   const parsed = new Date(value);

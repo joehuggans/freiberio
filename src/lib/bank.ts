@@ -1,9 +1,20 @@
+/**
+ * @file Statement facts and duplicate checks shared by the import preview and
+ * vault/bank-imports.ts. Amounts are signed minor units. Keep account identity
+ * separate from display text. See docs/business-rules.md.
+ */
+
 import { rateSchema } from "./exchange";
 import { z } from "zod";
 import { currencyCodes, currencyDigits, type CurrencyCode } from "./billing";
 
 // Even a full collection of 100,000 rows must sum to a safe integer.
 export const maxBankAmount = 90_000_000_000;
+
+/**
+ * Validate one incoming row before assigning a local ID and version. Positive amounts
+ * are credits. The optional original amount and fee carry their own currencies.
+ */
 export const statementRowSchema = z.strictObject({
   accountId: z.uuid().optional(),
   account: z.string().trim().min(1).max(100),
@@ -32,16 +43,20 @@ export const statementRowSchema = z.strictObject({
   rate: rateSchema.optional(),
   externalId: z.string().trim().max(200),
 });
+
 export type StatementRow = z.infer<typeof statementRowSchema>;
 
 export const bankTransactionSchema = statementRowSchema.extend({
   id: z.uuid(),
   version: z.int().positive(),
 });
+
 export type BankTransaction = z.infer<typeof bankTransactionSchema>;
 
-// Extract a display name only from recognised statement wording. The raw facts
-// remain available for details, duplicate checks and exports.
+/**
+ * Extract a display name only from recognised statement wording. The raw facts remain
+ * available for details, duplicate checks and exports.
+ */
 export function statementParty(description: string, counterparty?: string) {
   const name = counterparty?.trim() || description;
   const card = /^(?:Kartentransaktion über [\d.,]+ [A-Z]{3} bei |Card transaction of [\d.,]+ [A-Z]{3} (?:issued by|at) )(.+)$/u;
@@ -52,12 +67,18 @@ export function statementParty(description: string, counterparty?: string) {
 
 export const accountKey = (name: string) =>
   name.trim().replace(/\s+/gu, " ").toLowerCase();
+
 export const accountSchema = z.strictObject({
   id: z.uuid(),
   name: statementRowSchema.shape.account,
 });
+
 export type BankAccount = z.infer<typeof accountSchema>;
 
+/**
+ * Index normalised account names for older rows. A null value means more than one ID
+ * used that name. A missing key means no known account.
+ */
 export function accountLookup(accounts: BankAccount[]) {
   const names = new Map<string, string | null>();
   for (const { name, id } of accounts) {
@@ -67,6 +88,10 @@ export function accountLookup(accounts: BankAccount[]) {
   return names;
 }
 
+/**
+ * Scope the provider's transaction ID to one account. Rows without an external ID
+ * need the separate pairing rules below.
+ */
 export function bankReference(row: StatementRow) {
   return JSON.stringify([
     row.accountId ?? accountKey(row.account),
@@ -100,9 +125,11 @@ function signature(row: StatementRow) {
 export type PossibleDuplicate = { index: number; bankId: string };
 export type ImportDecision = PossibleDuplicate & { choice: "skip" | "import" };
 
-// Compare all ID policies at each strength before falling back to weaker
-// evidence. Distinct nonempty IDs never match. Each bucket is a stack so
-// even a statement full of identical purchases needs only linear passes.
+/**
+ * Compare all ID policies at each strength before falling back to weaker evidence.
+ * Distinct nonempty IDs never match. Each bucket is a stack so even a statement full
+ * of identical purchases needs only linear passes.
+ */
 function pairRows(
   saved: BankTransaction[],
   incoming: number[],
@@ -123,6 +150,11 @@ function pairRows(
   );
   const order = [...withoutId, ...withId];
   type Key = (row: StatementRow) => string | undefined;
+
+  /**
+   * Consume unmatched occurrences at one level of evidence. A row reserved in this
+   * pass cannot be used again by a weaker comparison.
+   */
   function pair(incomingKey: Key, savedKey = incomingKey) {
     if (pairs.size === incoming.length || pairs.size === candidates.length)
       return;
@@ -180,6 +212,11 @@ function pairRows(
   return pairs;
 }
 
+/**
+ * Return new row indices, uncertain pairs for review and the count safe to skip. Each
+ * previously imported occurrence can explain only one candidate in the pairing pass.
+ * @throws If a name is ambiguous or a provider ID conflicts with the statement facts.
+ */
 export function previewImport(
   existing: BankTransaction[],
   rows: StatementRow[],
@@ -250,7 +287,10 @@ export function previewImport(
   };
 }
 
-// Recalculate at write time. A decision only covers the exact pair reviewed.
+/**
+ * Recalculate at write time. A decision only covers the exact pair reviewed.
+ * @returns Indices in file order, or null if the review is stale or incomplete.
+ */
 export function resolvedImport(
   preview: ReturnType<typeof previewImport>,
   decisions: ImportDecision[],
@@ -266,6 +306,10 @@ export function resolvedImport(
   return indices.sort((a, b) => a - b);
 }
 
+/**
+ * Sum credits and absolute debits separately per currency. There is no conversion or
+ * netting in the import summary.
+ */
 export function bankTotals(rows: StatementRow[]) {
   const totals = new Map<
     string,
@@ -291,9 +335,12 @@ export function bankTotals(rows: StatementRow[]) {
 }
 
 const digits = new Map(currencyCodes.map((c) => [c, currencyDigits(c)]));
-// A single separator in a typed amount is decimal. Never silently turn
-// excess precision (e.g. 1,234 EUR) into a thousand-fold larger purchase.
-// Pasted currency codes must match the field. CSV parsing stays explicit.
+
+/**
+ * Parse typed amounts in minor units. For currencies with fractional units, treat one
+ * separator as decimal so excess precision cannot magnify a purchase. A pasted
+ * currency must match. CSV callers specify the separator explicitly.
+ */
 export function parseInteractiveAmount(
   input: string,
   currency: CurrencyCode,
@@ -323,6 +370,11 @@ export function parseInteractiveAmount(
     : amount;
 }
 
+/**
+ * Parse a signed statement cell using the selected decimal mark and currency
+ * precision. Return null for malformed grouping, excess precision or an out-of-range
+ * amount.
+ */
 export function parseBankAmount(
   text: string,
   currency: CurrencyCode,

@@ -1,3 +1,9 @@
+/**
+ * @file Server authentication configuration for Better Auth. Account sessions
+ * authorise access to encrypted storage. The separate browser unlock is described in
+ * docs/encryption.md. See docs/authentication.md for registration and recovery.
+ */
+
 import { randomBytes } from "node:crypto";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
@@ -16,6 +22,11 @@ const origin = new URL(process.env.BETTER_AUTH_URL ?? "http://localhost:3000");
 // required confirmation cannot acquire this version at redemption.
 const linkVersion = "v2.";
 
+/**
+ * Configure account endpoints and persistence hooks. Request checks control email and
+ * passkey access. Creation hooks enforce the registration rules again when the link
+ * is redeemed.
+ */
 export const auth = betterAuth({
   appName: "Freiberio",
   baseURL: process.env.BETTER_AUTH_URL,
@@ -73,6 +84,8 @@ export const auth = betterAuth({
           // failure. Never log the link, recipient, credentials or provider error.
           console.error("Account email delivery failed.");
         } finally {
+          // A minimum response time reduces the difference between skipped and
+          // attempted delivery. A slow relay can still take longer.
           const remaining = 500 - (Date.now() - started);
           if (remaining > 0) await new Promise((resolve) => setTimeout(resolve, remaining));
         }
@@ -144,6 +157,8 @@ export const auth = betterAuth({
     after: createAuthMiddleware(async (ctx) => {
       const signedIn = ctx.context.newSession;
       if (!signedIn) return;
+      // A mailbox link also serves as recovery. Retain the newly verified session and
+      // revoke any older sessions for that account.
       if (ctx.path === "/magic-link/verify") {
         await db.session.deleteMany({ where: { userId: signedIn.user.id, id: { not: signedIn.session.id } } });
       }

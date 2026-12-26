@@ -1,5 +1,15 @@
+/**
+ * @file Server-side owner lookup shared by the vault endpoints. The authenticated
+ * session determines which workspace can be accessed. See docs/encryption.md.
+ */
+
 import { auth } from "./auth";
 import { db } from "./db";
+
+/**
+ * Return null without a session. The first authenticated lookup may create the
+ * owner's workspace row so the browser has a stable ID before encryption setup.
+ */
 export async function getWorkspace(headers: Headers) {
   const session = await auth.api.getSession({ headers });
   if (!session) return null;

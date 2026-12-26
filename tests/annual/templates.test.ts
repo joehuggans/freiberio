@@ -1,3 +1,8 @@
+/**
+ * @file Guard annual template expansion, including year-specific changes and the
+ * separation between activity inputs and expected values.
+ */
+
 import assert from "node:assert/strict";
 import test from "node:test";
 import { stringify } from "yaml";
@@ -10,6 +15,7 @@ import { parseTestYear, resolveTemplates } from "./templates";
 // Exercise the complete loader in memory. There is no calculator for this fictional release.
 const baseline = testYears.find((y) => y.reference.year === 2026)!;
 const leap = { year: 2096, revision: "fictional-leap-year" };
+
 function sample(facts = {}, results = {}) {
   return parseTestYear(leap, stringify({ ...baseline.input, ...leap, ...facts }),
     stringify({ ...baseline.reference, ...leap, ...results }));

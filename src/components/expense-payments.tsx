@@ -1,4 +1,10 @@
+/**
+ * @file Edit payment records and bank matches inside the expense draft. A bill can be
+ * paid while some payments still lack statement evidence. See src/lib/ledger.ts.
+ */
+
 "use client";
+
 import { useState, useRef, useEffect } from "react";
 import { CircleCheck } from "lucide-react";
 import {
@@ -18,6 +24,11 @@ import { PaymentChoice } from "./bank-links";
 import { Money } from "./finance-controls";
 
 const uuid = () => crypto.randomUUID();
+
+/**
+ * Create an unlinked bank payment in bill currency using the bill date unless a
+ * payment day is supplied.
+ */
 export function makePayment(
   e: Expense,
   amount: number,
@@ -32,6 +43,13 @@ export function makePayment(
     links: [],
   };
 }
+
+/**
+ * Propose a new match without mutating the saved payment. Limit a like-currency share
+ * to both available balances. For different currencies retain both amounts for
+ * review.
+ * @param available - Unallocated debit magnitude in statement minor units.
+ */
 export function attach(
   p: ExpensePayment,
   row: BankTransaction,
@@ -39,6 +57,8 @@ export function attach(
 ) {
   const amount = p.amount - p.links.reduce((s, m) => s + m.amount, 0);
   const same = p.currency === row.currencyCode;
+  // The two remaining amounts can only be compared directly when they use the same
+  // currency.
   const part = same ? Math.min(available, amount) : amount;
   return {
     ...p,
@@ -55,6 +75,7 @@ export function attach(
     ],
   };
 }
+
 function AllocationError({ issue }: { issue?: AllocationIssue }) {
   const { t, formatRate } = useLanguage();
   if (!issue) return null;
@@ -84,6 +105,11 @@ function AllocationError({ issue }: { issue?: AllocationIssue }) {
     </span>
   );
 }
+
+/**
+ * Edit multiple payments and links using the draft allocation checks. Keep separate
+ * balances for what the supplier is owed and what still needs matching.
+ */
 export function Payments({
   data,
   expense: e,

@@ -1,4 +1,10 @@
+/**
+ * @file Account entry form for passkeys, passwords and email links. The server passes
+ * the registration policy and an allowed destination. See docs/authentication.md.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 import { useState } from "react";
 import { authClient } from "@/lib/auth-client";
@@ -17,6 +23,10 @@ const headings = {
   reset: "Reset account password",
 } as const;
 
+/**
+ * Choose the available flow from first-account, registration and email availability
+ * flags. Keep the destination across account setup.
+ */
 export function SignIn({
   firstUser, allowSignup, returnTo, emailAvailable, linkError,
 }: {
@@ -51,6 +61,12 @@ export function SignIn({
       setError(e instanceof Error ? e.message : "Unable to sign in. Please try again.");
     } finally { setBusy(false); }
   }
+
+  /**
+   * Only registration sends a name and the audience declaration. A nameless link
+   * request can recover an existing account. Generic notices avoid disclosing address
+   * eligibility.
+   */
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);

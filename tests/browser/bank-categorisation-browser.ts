@@ -1,3 +1,9 @@
+/**
+ * @file Exercise classification and reconciliation through the rendered Bank view.
+ * Compare the resulting records and amounts with the browser fixture's decrypted
+ * snapshot.
+ */
+
 import assert from "node:assert/strict";
 import type { Page, Locator } from "playwright-core";
 import { type Locale, type Message, translator } from "../../src/lib/i18n";
@@ -8,6 +14,10 @@ import { finance } from "../../src/lib/ledger-validation";
 import type { WorkspaceBackup } from "../../src/lib/workspace-backup";
 import { writeData } from "../../src/lib/vault/data";
 
+/**
+ * Drive keyboard or touch actions by viewport. The runner supplies hooks for a failed
+ * save and a competing workspace change.
+ */
 export async function checkCategorisation(
   page: Page,
   locale: Locale,

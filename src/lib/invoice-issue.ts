@@ -1,3 +1,9 @@
+/**
+ * @file Build and check invoice snapshots for vault/invoices.ts and invoice-pdf.ts.
+ * Frozen party details, amounts, labels and notices let a document survive later
+ * changes to the workspace. See docs/business-rules.md.
+ */
+
 import { z } from "zod";
 import { profileOn } from "./profile-history";
 import { emptyBusinessProfile } from "./billing-validation";
@@ -20,6 +26,7 @@ import {
   addDays,
   defaultNumbering,
 } from "./invoice-number";
+
 export const reviewSchema = z.strictObject({
   language: z.enum(["en", "de"]),
   date: z.iso.date(),
@@ -28,7 +35,9 @@ export const reviewSchema = z.strictObject({
   due: z.iso.date(),
   reductions: z.string().max(500),
 });
+
 export type Review = z.infer<typeof reviewSchema>;
+
 const labels = {
   title: "Invoice",
   draft: "Draft",
@@ -89,6 +98,10 @@ export const issuedSchema = reviewSchema.extend({
   ),
   notices: z.array(z.string().max(800)).max(500),
 });
+
+/**
+ * Data captured alongside the invoice lines for later PDF generation and validation.
+ */
 export type Issued = z.infer<typeof issuedSchema>;
 type Profile = NonNullable<WorkspaceBackup["businessProfile"]>;
 type Customer = WorkspaceBackup["clients"][number];
@@ -101,6 +114,10 @@ type DocumentLines = Pick<DraftInvoice, "lines" | "totalMinor"> & {
   currencyCode: string;
 };
 
+/**
+ * Suggest inclusive service dates from source entries in Berlin time. Leave the dates
+ * open for manual work that has no tracked interval.
+ */
 export function initialReview(
   i: DraftInvoice,
   profile: Profile | null,
@@ -110,6 +127,8 @@ export function initialReview(
     .flatMap((l) =>
       l.sourceEntries.flatMap((e) => [
         berlinDay(new Date(e.startedAt)),
+        // The end instant is exclusive. A timer stopped at midnight belongs to the
+        // previous service day.
         berlinDay(
           new Date(Date.parse(e.startedAt) + e.durationSeconds * 1000 - 1),
         ),
@@ -131,9 +150,12 @@ const eu =
   "AT BE BG HR CY CZ DK EE FI FR GR HU IE IT LV LT LU MT NL PL PT RO SK SI ES SE".split(
     " ",
   );
-// Also called when opening older workspaces. Recompute amounts from the
-// frozen lines and parties, independent of today's rates and profile.
-// Tightening these checks can make an already issued document unreadable.
+
+/**
+ * Also called when opening older workspaces. Recompute amounts from the frozen lines
+ * and parties, independent of today's rates and profile. Tightening these checks can
+ * make an already issued document unreadable.
+ */
 export function checkDocument(i: DocumentLines, doc: Issued) {
   const { seller: s, buyer: b, date, from, to, due } = doc;
   if (from.startsWith("0000") || from > to || to > date || due < date)
@@ -231,6 +253,12 @@ export function checkDocument(i: DocumentLines, doc: Issued) {
   });
 }
 
+/**
+ * Resolve the seller at the selected date and build a document in the review
+ * language. Draft previews skip the final issue checks. This function does not
+ * consume a number.
+ * @throws When required inputs are missing or a final document fails validation.
+ */
 export function prepareDocument(
   i: DocumentLines,
   { profile: s, customer: b }: ReviewContext,

@@ -1,3 +1,8 @@
+/**
+ * @file Check allowed sign-in returns and unsaved-change protection across browser
+ * history entries, including the first hydration write.
+ */
+
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installHistoryGuard } from "../../src/lib/navigation-history";
@@ -75,6 +80,7 @@ function browserHistory() {
     },
   };
 }
+
 test("sign-in returns only to supported workspace and account routes", () => {
   for (const path of [
     "/",

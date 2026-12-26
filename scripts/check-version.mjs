@@ -1,3 +1,8 @@
+/**
+ * @file Release check for package and lockfile version agreement. With RELEASE_TAG
+ * set, also require the corresponding v-prefixed tag.
+ */
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 

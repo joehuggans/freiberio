@@ -1,3 +1,8 @@
+/**
+ * @file Check authenticated round trips, context mismatches and local wrapping of
+ * remembered keys. See docs/encryption.md for format dependencies.
+ */
+
 import test from "node:test";
 import assert from "node:assert/strict";
 import {

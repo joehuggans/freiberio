@@ -1,5 +1,9 @@
-// Presets use their light hex value as a stable identity; custom colours keep
-// their chosen hex. Render readable shades for the current colour scheme.
+/**
+ * @file Palette selection and contrast adjustments for project views. A preset’s
+ * light hex value is its stable identifier. Custom colours keep the chosen hex across
+ * themes.
+ */
+
 export const PROJECT_COLORS = [
   { name: "Blue", value: "#1d4ed8", dark: "#93c5fd" },
   { name: "Green", value: "#137638", dark: "#86efac" },
@@ -46,6 +50,10 @@ function readableShade(value: string, dark: boolean): string {
   return dark ? "#ffffff" : "#000000";
 }
 
+/**
+ * Use the paired preset shades when available. Derive readable variants for custom
+ * colours without changing the saved value.
+ */
 export function projectColorShades(value: string): { light: string; dark: string } {
   const normalized = value.toLowerCase();
   const preset = PROJECT_COLORS.find((color) => color.value === normalized);
@@ -63,8 +71,10 @@ export function projectColorCss(value: string): string {
   return `light-dark(${shades.light}, ${shades.dark})`;
 }
 
-// First unused colour; after the palette is exhausted, reuse the least used.
-// Include archived projects so restoring one doesn't unexpectedly reuse its colour.
+/**
+ * Choose the first unused colour, then the least used once the palette is exhausted.
+ * Include archived projects so restoring one does not unexpectedly reuse its colour.
+ */
 export function nextProjectColor(usedColors: readonly string[]): string {
   const counts = new Map<string, number>();
   for (const color of usedColors) {

@@ -1,4 +1,10 @@
+/**
+ * @file Native modal and drawer behaviour shared across workspace editors. Coordinate
+ * focus, visible viewport changes and the closing transition with the owning form.
+ */
+
 "use client";
+
 import { useLanguage } from "@/components/language-provider";
 import {
   createContext,
@@ -11,12 +17,15 @@ import {
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { TermHelp, type BookkeepingTerm } from "./term-help";
+
 const ActionsTarget = createContext<HTMLElement | null>(null);
 
 export type DrawerRef = React.RefObject<HTMLDialogElement | null>;
 
-// Keep the native modal, focus containment and scroll lock until the CSS
-// transition finishes. A cancelled transition (e.g. reduced motion) also ends it.
+/**
+ * Keep the native modal, focus containment and scroll lock until the CSS transition
+ * finishes. A cancelled transition (e.g. reduced motion) also ends it.
+ */
 export async function exitDrawer(ref: DrawerRef, leave: () => void) {
   const dialog = ref.current;
   if (!dialog?.open) return leave();
@@ -30,13 +39,19 @@ export async function exitDrawer(ref: DrawerRef, leave: () => void) {
   if (ref.current === dialog && dialog.open) leave();
 }
 
-// The controls can use state from the form while living outside its scroll area.
-// Submit buttons must explicitly point to the owning form.
+/**
+ * The controls can use state from the form while living outside its scroll area.
+ * Submit buttons must explicitly point to the owning form.
+ */
 export function DrawerActions({ children }: { children: React.ReactNode }) {
   const target = useContext(ActionsTarget);
   return target ? createPortal(children, target) : null;
 }
 
+/**
+ * Open enclosing details panels before focusing a hidden validation target and
+ * bringing it into view.
+ */
 export function revealField(field: HTMLElement) {
   let parent = field.parentElement;
   while (parent) {
@@ -47,6 +62,10 @@ export function revealField(field: HTMLElement) {
   field.scrollIntoView({ block: "center" });
 }
 
+/**
+ * Manage the native dialog lifecycle. In drawer mode keep the focused control visible
+ * when a mobile keyboard changes the usable viewport.
+ */
 export function Dialog({
   title,
   children,

@@ -1,3 +1,9 @@
+/**
+ * @file Shared editor for the four profile routes. The layout retains unsaved tab
+ * values and each section submits only its own fields. See
+ * src/lib/profile-history.ts.
+ */
+
 "use client";
 
 import { isUnlocked, lockVault, workspaceRequest } from "@/lib/vault/client";
@@ -40,6 +46,7 @@ type Draft = Omit<
   defaultHourlyRate: string;
   paymentTermsDays: string;
 };
+
 function toDraft(profile: BusinessProfile | null): Draft {
   const { defaultHourlyRateMinor, ...values } = profile ?? emptyBusinessProfile;
   return {
@@ -52,7 +59,7 @@ function toDraft(profile: BusinessProfile | null): Draft {
   };
 }
 
-// Only fields owned by the selected section cross the local save boundary.
+/** Only fields owned by the selected section cross the local save boundary. */
 function sectionValues(draft: Draft, section: ProfileSection): Partial<Draft> {
   return Object.fromEntries(
     profileFieldNames(section).map((key) => [key, draft[key]]),
@@ -79,6 +86,10 @@ const sections = {
 } as const;
 const sectionIds = Object.keys(sections) as ProfileSection[];
 
+/**
+ * Move keyboard focus among section links without activating a route or discarding a
+ * draft.
+ */
 function moveTabFocus(event: React.KeyboardEvent<HTMLElement>) {
   if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   const links = Array.from(event.currentTarget.querySelectorAll("a"));
@@ -107,6 +118,7 @@ function moveTabFocus(event: React.KeyboardEvent<HTMLElement>) {
 
 type Feedback = "saving" | "saved" | { error: string; field?: string };
 type SectionFeedback = Partial<Record<ProfileSection, Feedback>>;
+
 const ProfileContext = createContext<{
   draft: Draft;
   profile: BusinessProfile;
@@ -123,6 +135,10 @@ const ProfileContext = createContext<{
   ) => void;
 } | null>(null);
 
+/**
+ * Hold draft state above the tab pages so switching sections can preserve edits,
+ * validation feedback and selected effective dates.
+ */
 export function BusinessProfileForm({
   onSaved,
   children,
@@ -204,6 +220,10 @@ export function BusinessProfileForm({
     setFeedback((previous) => ({ ...previous, [section]: undefined }));
   }
 
+  /**
+   * Change the effective date for one dated section while retaining edited fields and
+   * unrelated tabs.
+   */
   function selectDate(section: DatedSection, date: string) {
     setDates((previous) => ({ ...previous, [section]: date }));
     setFeedback((previous) => ({ ...previous, [section]: undefined }));
@@ -218,6 +238,10 @@ export function BusinessProfileForm({
     setBaseline((previous) => ({ ...previous, ...values }));
   }
 
+  /**
+   * Validate and save one dirty section. Only details and tax settings can carry an
+   * effective date. Keep the form open with field feedback on failure.
+   */
   async function save(section: ProfileSection) {
     if (
       !draft ||
@@ -352,6 +376,10 @@ export function BusinessProfileForm({
   );
 }
 
+/**
+ * Allow a blank start date for initial settings. Require an effective date when
+ * changing an already configured section.
+ */
 function ProfileDates({ section }: { section: DatedSection }) {
   const { t, formatDay } = useLanguage();
   const { profile, dates, selectDate } = useContext(ProfileContext)!;
@@ -404,6 +432,10 @@ function ProfileDates({ section }: { section: DatedSection }) {
   );
 }
 
+/**
+ * Bind the current route to the shared draft. When its session owner differs from the
+ * unlocked owner, lock the tab and refresh the route.
+ */
 export function BusinessProfileFields({
   section,
   owner,

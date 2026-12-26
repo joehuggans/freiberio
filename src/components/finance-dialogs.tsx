@@ -1,4 +1,10 @@
+/**
+ * @file Coordinate the shared transaction, expense and tax drawers. Preserve the
+ * selected task and return focus while records are edited or advanced in a batch.
+ */
+
 "use client";
+
 import { useLayoutEffect, useRef, useState } from "react";
 import { Ellipsis, Undo2, X } from "lucide-react";
 import {
@@ -27,8 +33,10 @@ type Target = {
 };
 type Batch = { ids: string[]; index: number; after?: number };
 
-// Keep the queue independent of changes to the visible, filtered page. All
-// navigation between records stays local to the unlocked browser.
+/**
+ * Keep the queue independent of changes to the visible, filtered page. All navigation
+ * between records stays local to the unlocked browser.
+ */
 export function useFinanceDialogs(
   data: Finance,
   refresh: () => Promise<void>,
@@ -125,11 +133,21 @@ export function useFinanceDialogs(
       }),
     ];
   }
+
+  /**
+   * Open a row by ID and workflow so the drawer can resolve the current record after
+   * a refresh.
+   */
   function openBank(id: string, workflow: BankWorkflow = { mode: "choose" }) {
     rememberOrigin();
     actions.clearError();
     setBank({ id, workflow, visit: (bank?.visit ?? 0) + 1 });
   }
+
+  /**
+   * Route a tax review source to its underlying record so changes use the same
+   * editors as Bank and Expenses.
+   */
   function open(source: TaxSource) {
     rememberOrigin();
     actions.clearError();

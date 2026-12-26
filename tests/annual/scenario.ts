@@ -1,3 +1,9 @@
+/**
+ * @file Parse and cross-check annual activity and result documents before running
+ * either driver. Keep expected amounts independent of production calculations. See
+ * docs/tax-year-testing.md.
+ */
+
 import { parse } from "yaml";
 import { z } from "zod";
 import { rateSchema } from "../../src/lib/exchange";
@@ -18,7 +24,9 @@ const cents = z.number().refine((n) => Number.isSafeInteger(Math.round(n * 100))
   .transform((n) => Math.round(n * 100));
 const amount = cents.pipe(z.int().positive().max(maxBankAmount));
 const account = text.max(100);
+
 type TransactionKind = "purchase" | "tax" | "transfer" | "sale";
+
 const description = text.max(2000).optional();
 const invoiceRate = z.int().positive().max(100);
 const billingCurrency = z.enum(["EUR", "GBP"]).default("EUR");
@@ -323,6 +331,7 @@ export const yearReference = z.strictObject({
   advance: vatFields, annual: vatFields,
   income: z.strictObject({ fees: field, collected: field, small: field, outside: field, otherExpenses: field, input: field }).catchall(field),
 });
+
 export type YearReference = z.infer<typeof yearReference>;
 
 export type Document = Record<string, unknown>;
@@ -355,7 +364,9 @@ const payment = z.strictObject({
     creditEur: amount, feeGbp: amount, feeEur: amount, incomeEur: amount, vatBaseEur: amount,
   }).optional(),
 });
+
 export type ExpectedPayment = z.infer<typeof payment>;
+
 const invoice = z.strictObject({
   invoice: text, client: text.optional(), currency: billingCurrency, countryCode: country, vatReason: saleReason.optional(), visits: z.int().positive(),
   sellerStreet: text.optional(), serviceFrom: date, serviceTo: date, issued: date, payments: z.array(payment).min(1),
@@ -386,6 +397,10 @@ export type Expected = z.infer<typeof results>;
 export type JournalInput = z.input<typeof results>;
 export type AnnualCase = { scenario: Scenario; expected: Expected; reference: YearReference };
 
+/**
+ * Validate the base calendar and exercise any declared variants before starting the
+ * replay.
+ */
 export function parseActivities(yaml: string | Document) {
   const value = checkCalendar(activities.parse(decodeYaml(yaml)));
   if (value.reviewPurchases.length) withReviewPurchases(value);
@@ -401,6 +416,10 @@ export function parseResults(yaml: string | Document) {
   return checkResults(results.parse(decodeYaml(yaml)));
 }
 
+/**
+ * Check internal consistency of the expected journal, including payment groups and
+ * source references, independently of the rendered report.
+ */
 export function checkResults(value: Expected) {
   const numbers = new Set<string>();
   const groups = new Map<string, { paid: string; invoices: Set<string> }>();
@@ -460,6 +479,10 @@ export function checkResults(value: Expected) {
   return value;
 }
 
+/**
+ * Require matching practice, year and rule revision. Check the expected periods
+ * against the profile's VAT frequency and verify variant references.
+ */
 export function validatePair(
   filename: string, scenario: Scenario, expected: Expected, reference: YearReference,
 ): AnnualCase {

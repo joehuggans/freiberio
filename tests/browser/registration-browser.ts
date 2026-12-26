@@ -1,3 +1,8 @@
+/**
+ * @file Test the registration and recovery form in isolation under first-account,
+ * open and closed signup settings. See docs/testing.md.
+ */
+
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { build } from "esbuild";
