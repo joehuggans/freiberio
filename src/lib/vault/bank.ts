@@ -1,40 +1,31 @@
 import { isSelectableCategory } from "../expense-categories";
 import { billPairs } from "../bill-pairs";
-import type { BankTransaction } from "../bank";
 import {
   expenseMatchUndo,
-  taxFacts,
   undoConflict,
-  sameClassification,
   emptyLedger,
   bankBalances,
   invoiceBalances,
-  orderInstalments,
-  newExpense,
   draftOf,
   indexLedger,
   feeStatementIndex,
-  evidence,
   type Draft,
   type BankSaveResult,
   type Ledger,
-  type ExpensePayment,
-  type Expense,
 } from "../ledger";
 import { settlement } from "../exchange";
 import { externalSale } from "../external-invoice";
 import { finance } from "../ledger-validation";
-import {
-  expensePreview,
-  conversionFees,
-  currentConfirmation,
-} from "../accounting";
-import { rulesForDate } from "../tax-rules";
+import { conversionFees } from "../accounting";
 import { taxSettingsOn } from "../profile-history";
 import {
   parseWorkspaceBackup,
   type WorkspaceBackup,
 } from "../workspace-backup";
+import {
+  classifyTransaction,
+  releasePersonalShare,
+} from "./bank-classifications";
 import { bankCommandSchema, type BankCommand } from "./bank-commands";
 import {
   deleteImportProfile,
@@ -44,98 +35,34 @@ import {
   undoImport,
 } from "./bank-imports";
 import { archive, beginBankChange } from "./bank-ledger";
+import {
+  addPayment,
+  detachPayments,
+  reconcileInstalments,
+  recordFee,
+} from "./bank-payments";
+import {
+  confirmExpenses,
+  lostExpenseEvidence,
+  reopenReview,
+  reviewExpenseEdit,
+  reviewSale,
+} from "./bank-tax-review";
 import { invalid } from "./workspace";
-
-function confirmationRule(date: string) {
-  const rules = rulesForDate(date);
-  if (!rules) invalid("No verified rules for this tax year.");
-  return rules.id;
-}
 
 const uuid = () => crypto.randomUUID();
 
-function recordFee(
-  b: Ledger, status: Expense["status"], date: string,
-  terms: { fee: number | null; feeCurrency: ExpensePayment["currency"] },
-  account: string, reference: string,
-) {
-  if (!terms.fee) return null;
-  const fee = newExpense(status, date, terms.fee, terms.feeCurrency);
-  fee.supplier = account;
-  fee.reference = reference;
-  fee.items[0].category = "conversion";
-  fee.items[0].vat = "exempt";
-  b.expenses.push(fee);
-  // The net credit already reflects this charge. A bank match here would
-  // consume the fee a second time if the source statement arrives later.
-  addPayment(b, fee.id, "expense", {
-    id: uuid(), method: "conversion", date, amount: fee.total, currency: fee.currency, links: [],
-  });
-  return fee.id;
-}
-function addPayment(
-  b: Ledger,
-  target: string,
-  kind: "invoice" | "expense",
-  { links, ...payment }: ExpensePayment,
-  allocationId: string = uuid(),
-) {
-  // The allocation answers which bill or invoice was paid. The links
-  // answer which bank rows prove it. A recorded payment may have none.
-  b.payments.push(payment);
-  b.allocations.push({
-    id: allocationId,
-    kind,
-    target,
-    amount: payment.amount,
-    paymentId: payment.id,
-  });
-  for (const link of links) {
-    if (link.paymentId !== payment.id)
-      invalid("Check payment amounts, document links and classifications.");
-    b.matches.push(link);
-  }
-}
-function reconcileInstalments(b: Ledger, targets: Set<string>, reviewing?: string) {
-  const ordered = orderInstalments(b, targets);
-  if (ordered === b) return;
-  const prior = invoiceBalances(b);
-  const next = invoiceBalances(ordered);
-  b.allocations = ordered.allocations;
-  // A changed cumulative starting amount can move rounding cents. Reopen
-  // only affected confirmations, excluding the payment under explicit review.
-  for (const sale of b.conversions) {
-    if (!sale.confirmed || sale.paymentId === reviewing ||
-        prior.before(sale.paymentId) === next.before(sale.paymentId)) continue;
-    archive(b, sale.id, "reopen", sale);
-    sale.confirmed = false;
-    sale.rule = null;
-  }
-}
-function detach(b: Ledger, ids: Set<string>) {
-  b.payments = b.payments.filter((p) => !ids.has(p.id));
-  b.allocations = b.allocations.filter((a) => !ids.has(a.paymentId));
-  b.matches = b.matches.filter((m) => !ids.has(m.paymentId));
-}
 function deleteExpense(b: Ledger, draft: Draft) {
   const { expense, payments, assets } = draft;
   if (b.conversions.some((c) => c.feeExpense === expense.id))
     invalid("Reverse the bank conversion to change this fee or its payment.");
   archive(b, expense.id, "deleteExpense", draft);
-  detach(b, new Set(payments.map((p) => p.id)));
+  detachPayments(b, new Set(payments.map((p) => p.id)));
   const ids = new Set(assets.map((asset) => asset.id));
   b.assets = b.assets.filter((asset) => !ids.has(asset.id));
   b.expenses = b.expenses.filter((e) => e.id !== expense.id);
 }
 
-function confirm(d: Draft, feeValue: number | undefined, statement?: BankTransaction) {
-  const preview = expensePreview(d, feeValue, statement);
-  const reason = preview.reasons[0];
-  if (reason) invalid(reason);
-  d.expense.confirmed = true;
-  // The preview has checked all dates, including cross-year rent.
-  d.expense.rule = preview.revision;
-}
 // A single inverse belongs to the exact validated snapshot installed after a
 // successful save. Never accept ledger data from an Undo button or carry a
 // chain of old snapshots through subsequent edits, restores or vault locks.
@@ -225,96 +152,19 @@ function applyChange(
     return saveImportProfile(data, req.accountId, req.profile);
   if (req.action === "deleteProfile") return deleteImportProfile(data, req.id);
   if (req.action === "remove") return removeTransaction(data, req.id);
+  if (req.action === "classify") return classifyTransaction(data, req);
+  if (req.action === "reopen") return reopenReview(data.ledger, req);
+  if (req.action === "confirm") return confirmExpenses(data, req.ids);
+  if (req.action === "reviewSale") return reviewSale(data, req);
 
   const { transactions: rows, ledger: b } = data;
-  // Release just the personal share the editor opened. Otherwise the new
-  // allocation and the old share would both consume the same bank amount.
   if (
-    (req.action === "expense" ||
-      req.action === "receipt" ||
-      req.action === "allocate") &&
-    req.replacePersonal
-  ) {
-    const old = b.classifications.find(
-      (c) =>
-        c.bankId === req.bankId &&
-        c.id === req.replacePersonal &&
-        c.kind === "personal",
-    );
-    if (
-      !old ||
-      (req.action === "expense" &&
-        !req.payments.some((p) => p.links.some((m) => m.bankId === old.bankId)))
-    )
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    archive(b, old.bankId, "reclassify", old);
-    b.classifications = b.classifications.filter((c) => c !== old);
-  }
-  if (req.action === "reopen") {
-    const record =
-      req.kind === "bank"
-        ? b.classifications.find((c) => c.bankId === req.id)
-        : req.kind === "sale"
-          ? b.conversions.find((c) => c.id === req.id)
-          : b.expenses.find((e) => e.id === req.id);
-    if (!record?.confirmed)
-      invalid("This transaction changed. Reopen it and try again.", 409);
-    archive(b, req.id, "reopen", record);
-    record.confirmed = false;
-    if ("rule" in record) record.rule = null;
-    if ("fxReviewed" in record) record.fxReviewed = false;
-    return { ok: true, notice: "Reopened for tax review." };
-  }
-  if (req.action === "classify") {
-    if (req.entry && req.entry.bankId !== req.bankId)
-      invalid("Invalid request.");
-    const old = b.classifications.find((c) => c.bankId === req.bankId);
-    const row = rows.find((r) => r.id === req.bankId);
-    if (req.entry) {
-      if (!row) invalid("Invalid request.");
-      if (old?.confirmed && sameClassification(old, req.entry)) {
-        req.entry.confirmed = true;
-        req.entry.rule = old.rule;
-      } else {
-        req.entry.rule = req.entry.confirmed ? confirmationRule(row.date) : null;
-      }
-    }
-    if (old) archive(b, req.bankId, req.action, old);
-    b.classifications = b.classifications.filter(
-      (c) => c.bankId !== req.bankId,
-    );
-    if (req.entry) b.classifications.push(req.entry);
-    // A transfer can be the only evidence for a fee on another record.
-    // Reassess it against the new links before retaining its confirmation.
-    if (old?.conversionId && old.conversionId !== req.entry?.conversionId) {
-      const feeId = b.conversions.find((c) => c.id === old.conversionId)?.feeExpense;
-      const fee = b.expenses.find((e) => e.id === feeId);
-      if (fee?.confirmed && evidence(fee, feeStatementIndex(finance(data))(draftOf(b, fee))) === "Missing evidence") {
-        archive(b, fee.id, "reopen", fee);
-        fee.confirmed = false;
-        fee.rule = null;
-      }
-    }
-    const partial =
-      row && (bankBalances(b).get(row.id) ?? 0) < -row.amountMinor;
-    return {
-      ok: true,
-      continueBank:
-        partial &&
-        (req.entry ||
-          (old?.kind === "personal" &&
-            b.matches.some((m) => m.bankId === req.bankId)))
-          ? row.id
-          : undefined,
-      releasedBank: !req.entry ? req.bankId : undefined,
-      notice:
-        !req.entry && old?.kind === "personal" && partial
-          ? "Personal allocation removed."
-          : req.entry?.kind === "personal" && !req.entry.confirmed
-            ? "Marked as personal. Tax confirmation is still required."
-            : "Classification updated.",
-    };
-  }
+    req.action === "expense" ||
+    req.action === "receipt" ||
+    req.action === "allocate"
+  )
+    releasePersonalShare(b, req);
+
   if (req.action === "deleteExpense") {
     const expense = b.expenses.find((e) => e.id === req.id);
     if (!expense) invalid("This transaction changed. Reopen it and try again.", 409);
@@ -348,7 +198,7 @@ function applyChange(
         invalid(
           "Unlink the other bank transactions before removing this payment.",
         );
-      detach(b, new Set([payment.id]));
+      detachPayments(b, new Set([payment.id]));
       expense.confirmed = false;
       expense.rule = null;
       return {
@@ -358,7 +208,7 @@ function applyChange(
       };
     }
     b.matches = b.matches.filter((m) => m.id !== link.id);
-    if (expense.confirmed && evidence(expense, feeStatementIndex(finance(data))(draftOf(b, expense))) === "Missing evidence") {
+    if (lostExpenseEvidence(data, expense)) {
       expense.confirmed = false;
       expense.rule = null;
       return { ok: true, releasedBank: req.bankId, notice: "Bank link removed. Check the fee evidence again." };
@@ -368,21 +218,6 @@ function applyChange(
       releasedBank: req.bankId,
       notice: req.payment === "undoMatch" ? "Match undone. Expense kept." : "Bank link removed. Payment retained.",
     };
-  }
-  if (req.action === "confirm") {
-    const index = indexLedger(b);
-    const books = finance(data);
-    const fees = conversionFees(books);
-    const statementFor = feeStatementIndex(books);
-    const expenses = new Map(b.expenses.map((e) => [e.id, e]));
-    for (const id of new Set(req.ids)) {
-      const e = expenses.get(id);
-      if (!e || currentConfirmation(index.draft(e)))
-        invalid("This transaction changed. Reopen it and try again.", 409);
-      const draft = index.draft(e);
-      confirm(draft, fees.get(id), statementFor(draft));
-      archive(b, id, "confirmed", draft);
-    }
   }
   if (req.action === "expense") {
     const e = req.expense,
@@ -412,7 +247,7 @@ function applyChange(
       archive(b, e.id, "edited", old);
       // The form sends a complete replacement. Keep the old index for
       // allocation IDs and remove obsolete links and assets before rebuilding.
-      detach(b, new Set(old.payments.map((p) => p.id)));
+      detachPayments(b, new Set(old.payments.map((p) => p.id)));
       const items = new Set(old.expense.items.map((i) => i.id));
       b.assets = b.assets.filter((a) => !items.has(a.itemId));
       b.expenses = b.expenses.filter((x) => x.id !== e.id);
@@ -439,24 +274,7 @@ function applyChange(
       }
       addPayment(b, e.id, "expense", p, index.targets.get(p.id)?.id);
     }
-    // A match may change the available evidence without changing taxFacts.
-    // Carry a review forward only if the new draft still qualifies.
-    e.confirmed = false;
-    e.rule = null;
-    if (req.confirm === "confirm") confirm(req, feeValue, statement);
-    else if (
-      old && currentConfirmation(old) && taxFacts(old) === taxFacts(req) &&
-      !expensePreview(req, feeValue, statement).reasons.length
-    ) {
-      e.confirmed = true;
-      e.rule = old.expense.rule;
-    }
-    if (e.confirmed)
-      archive(b, e.id, "confirmed", {
-        expense: e,
-        payments: req.payments,
-        assets: req.assets,
-      });
+    reviewExpenseEdit(b, req, old, feeValue, statement);
     b.expenses.push(e);
     const linked = new Set(
       req.payments.flatMap((p) => p.links.map((m) => m.bankId)),
@@ -663,52 +481,6 @@ function applyChange(
     if (external || invoice.currency !== row.currencyCode)
       return { ok: true, continueBank: row.id, revision: b.revision };
   }
-  if (req.action === "reviewSale") {
-    const c = b.conversions.find((c) => c.id === req.id);
-    if (!c) invalid("Invalid request.");
-    const p = b.payments.find((p) => p.id === c.paymentId)!;
-    const match = b.matches.find((m) => m.paymentId === p.id)!;
-    archive(b, c.id, "reviewSale", { conversion: c, payment: p, match });
-    if (req.payment) {
-      const { date, conversionDate, source } = req.payment;
-      if (conversionDate < date)
-        invalid("Enter the source and a conversion date on or after payment.");
-      if (c.feeExpense && c.date !== conversionDate)
-        invalid(
-          "Reverse the bank conversion to change this fee or its payment.",
-        );
-      if (p.date !== date) {
-        p.date = date;
-        const target = b.allocations.find((a) => a.paymentId === p.id)!.target;
-        reconcileInstalments(b, new Set([target]), p.id);
-      }
-      c.date = conversionDate;
-      c.source = source;
-    }
-    if (req.correction) {
-      // Only a pending match with no fee expense can be resolved in place.
-      // Never replace an existing expense, payment, document or transfer.
-      const row = rows.find((r) => r.id === match.bankId)!;
-      if (c.confirmed || c.feeExpense || p.currency === row.currencyCode ||
-          row.fee?.amount || b.classifications.some((a) => a.conversionId === c.id))
-        invalid("Reverse the bank conversion to change this fee or its payment.");
-      const f = finance(data);
-      const target = b.allocations.find((a) => a.paymentId === p.id)!.target;
-      const invoice = f.invoices.find((i) => i.id === target)!;
-      Object.assign(c, req.correction);
-      match.rate = c.rate;
-      c.feeExpense = recordFee(b, taxSettingsOn(f, c.date).vatStatus, c.date, c, row.account, invoice.number);
-    }
-    if (req.oneOff) c.oneOff = true;
-    else delete c.oneOff;
-    c.vatDate = req.vatDate;
-    c.confirmed = req.confirmed;
-    c.rule = req.confirmed ? confirmationRule(p.date) : null;
-    // A prior review cannot authorise changed dates or valuations.
-    if (req.fxReviewed !== undefined || c.fxReviewed !== undefined)
-      c.fxReviewed = req.confirmed && req.fxReviewed === true;
-    c.valuations = req.valuations;
-  }
   if (req.action === "reverse") {
     // One bank credit may cover several invoices. Reverse exactly one
     // payment and its dependent fee and transfers, keeping the bank rows.
@@ -750,7 +522,10 @@ function applyChange(
         sale.confirmed = false;
         sale.rule = null;
       }
-    detach(b, new Set([c.paymentId, ...(d?.payments.map((p) => p.id) ?? [])]));
+    detachPayments(
+      b,
+      new Set([c.paymentId, ...(d?.payments.map((p) => p.id) ?? [])]),
+    );
     b.expenses = b.expenses.filter((e) => e.id !== c.feeExpense);
     b.conversions = b.conversions.filter((x) => x.id !== c.id);
     return { ok: true, notice: "Invoice payment reversed." };

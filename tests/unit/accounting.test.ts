@@ -936,6 +936,15 @@ test("selected expenses confirm atomically and preserve the original transaction
   assert.ok(second.ledger!.expenses.every((e) => !e.confirmed));
   const saved = writeData(second, "/api/bank", req).backup;
   assert.ok(saved.ledger!.expenses.every((e) => e.confirmed));
+  const repeated = writeData(second, "/api/bank", {
+    ...req,
+    ids: [b.expense.id, a.expense.id, b.expense.id],
+  }).backup.ledger!;
+  assert.deepEqual(repeated.expenses, saved.ledger!.expenses);
+  assert.deepEqual(
+    repeated.history.map((h) => [h.action, h.record, h.revision]),
+    [["confirmed", b.expense.id, 4], ["confirmed", a.expense.id, 4]],
+  );
   assert.equal(
     summary(finance(saved), "").fields.find((f) => f.field === 66)?.amount,
     3800,

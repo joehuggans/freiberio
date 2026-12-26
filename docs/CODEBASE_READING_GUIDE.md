@@ -58,7 +58,7 @@ Read [line arithmetic](../tests/unit/invoices.test.ts), [VAT cases](../tests/uni
 
 ### 6. Reconcile a statement · 30 min
 
-Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite`, `applyChange` and `reconcileInstalments` in [vault/bank.ts](../src/lib/vault/bank.ts). Skim the [command schemas](../src/lib/vault/bank-commands.ts) using the [command table](testing.md#bank-operation-regression-tests). Trace the revision from [beginBankChange](../src/lib/vault/bank-ledger.ts) through a stale retry and Undo in the [bank operation tests](../tests/unit/bank-operations.test.ts).
+Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite` and `applyChange` in [vault/bank.ts](../src/lib/vault/bank.ts). Follow `classifyTransaction` and `releasePersonalShare` in [bank-classifications.ts](../src/lib/vault/bank-classifications.ts) to see how a split changes the available balance. Skim the [command schemas](../src/lib/vault/bank-commands.ts) using the [command table](testing.md#bank-operation-regression-tests). Trace the revision from [beginBankChange](../src/lib/vault/bank-ledger.ts) through a stale retry and Undo in the [bank operation tests](../tests/unit/bank-operations.test.ts).
 
 - [ ] Explain the difference between a duplicate, a suggested match, an allocated payment and a confirmed posting. Predict what reversing only the second allocation changes.
 
@@ -104,7 +104,7 @@ For the first four traces, follow the same save path after the editor. `useFinan
 
 1. Use [receivables.ts](../tests/fixtures/receivables.ts) with a €500 net invoice at 19% and credits of €238 and €357. In [bank-tax.tsx](../src/components/bank-tax.tsx), follow `Classification` to `Incoming`. A plain EUR credit takes the `allocate` branch.
 2. Look at `bankBalances` and `invoiceBalances` in [ledger.ts](../src/lib/ledger.ts). The first guards available bank money. The second guards outstanding invoice value. The writer creates a payment, allocation, match and unconfirmed conversion for each part. After the first save €357 remains due. After both saves the invoice is settled and the issued record is unchanged.
-3. In `RecordedSale`, confirm the VAT period via `reviewSale`. [validateLedger](../src/lib/ledger-validation.ts) checks the confirmed sale against `invoicePreview`. Only reviewed shares enter [summary](../src/lib/accounting.ts). Follow `invoiceBalances(...).before` to see why moving a payment earlier can reopen a later confirmation.
+3. In `RecordedSale`, confirm the VAT period via [reviewSale](../src/lib/vault/bank-tax-review.ts). [validateLedger](../src/lib/ledger-validation.ts) checks the confirmed sale against `invoicePreview`. Only reviewed shares enter [summary](../src/lib/accounting.ts). In [reconcileInstalments](../src/lib/vault/bank-payments.ts), compare `invoiceBalances(...).before` on both payment orders to see which reviews reopen.
 4. For a grouped credit, `reverse` needs a payment ID to pick one match. It frees that amount and reopens later instalments of that invoice. Verify the other invoice's balance survives.
 
 **Check** [receivables.test.ts](../tests/unit/receivables.test.ts) for partial settlement, excess, grouped reversal and changed dates. [External invoices](../tests/unit/external-invoice.test.ts) use the separate full-payment path.
@@ -114,7 +114,7 @@ For the first four traces, follow the same save path after the editor. `useFinan
 Use the fictional `match` and `review` helpers in [sterling.test.ts](../tests/unit/sterling.test.ts). Separate the payment on 5 December, conversion on 10 December and EUR statement booking on 12 December 2026.
 
 1. [conversionTerms](../src/components/payment-conversion.tsx) distinguishes an unknown fee, a confirmed zero and a positive charge. Follow [settlement](../src/lib/exchange.ts). £1,000 at 1.16 EUR/GBP is €1,160 before fees. Exchanging £995 after a £5 fee gives **€1,154.20**. A €5.80 fee after conversion gives the same credit.
-2. `Incoming` sends `receipt`. Check the full outstanding amount and exact net equality. `recordFee` creates a paid expense with method `conversion`. No second bank debit is consumed. A provisional net ratio with an unknown fee leaves the sale pending.
+2. `Incoming` sends `receipt`. Check the full outstanding amount and exact net equality. [recordFee](../src/lib/vault/bank-payments.ts) creates a paid expense with method `conversion`. No second bank debit is consumed. A provisional net ratio with an unknown fee leaves the sale pending.
 3. In `RecordedSale`, compare the saved values with `suggestedSaleRates`. Delayed conversion needs a separate receipt valuation. Follow `reviewSale` into [sterlingPreview](../src/lib/accounting-2026.ts). With a receipt value of €1,150, the gain is €10. The fictional VAT quote of 0.8 GBP/EUR gives a €1,250 base for this export. The bank proceeds never set that base.
 4. Confirm the eligible fee separately with evidence. For this fixture, €1,150 + €10 − €5.80 gives €1,154.20 profit. Follow `conversionLeg` in [ledger.ts](../src/lib/ledger.ts) for later source-account transfers with no extra posting.
 
@@ -124,8 +124,8 @@ Use the fictional `match` and `review` helpers in [sterling.test.ts](../tests/un
 
 1. Start at [Expenses](../src/components/expenses.tsx) → `newExpense` in [ledger.ts](../src/lib/ledger.ts) → [ExpenseEditor](../src/components/expense-editor.tsx). Inspect the `Draft` containing an expense, assets and payments with proposed bank links. Compare `expenseAllocations` with `progress`. Payment status and bank matching answer different questions.
 2. Use the €19.98 gross office purchase in [accounting.test.ts](../tests/unit/accounting.test.ts). Inspect `impact` and `expensePreview` with regular VAT status, full business use, reviewed invoice, evidence and valid dates. Two €9.99 payments split into €8.40 cost plus €1.59 input VAT, then €8.39 plus €1.60. The VAT worksheet gets €3.19 once in the eligible period.
-3. The form submits `expense` with the ledger revision, confirmation choice and any files. The client handles files before the ledger edit. The writer replaces the previous payment links and assets on its clone. `taxFacts` and a fresh eligibility check decide whether an existing confirmation survives.
-4. After the encrypted save, `indexLedger` reconstructs the draft. Removing required evidence sends the bill back to review. A failed bulk `confirm` publishes none of the selected changes.
+3. The form submits `expense` with the ledger revision, confirmation choice and any files. The client handles files before the ledger edit. The writer replaces the previous payment links and assets on its clone. In [reviewExpenseEdit](../src/lib/vault/bank-tax-review.ts), compare `taxFacts` with the eligibility check. Removing evidence can change eligibility even if the amounts stayed the same.
+4. After the encrypted save, `indexLedger` reconstructs the draft. Follow `confirmExpenses` through a failed batch in [accounting.test.ts](../tests/unit/accounting.test.ts). No selected change is published. Compare `reopenReview` with the historical cases in [tax-history.test.ts](../tests/unit/tax-history.test.ts).
 
 **Check** the [split browser scenario](../tests/browser/split-browser.ts) alongside [receipt tests](../tests/unit/receipts.test.ts). Unlinking a statement, deleting a payment and deleting a bill have different effects.
 

@@ -314,6 +314,15 @@ test("GBP source account receipt, principal and fee reconcile without additional
   });
   assert.deepEqual(fields(linkedOnly), fields(done));
   const unlinked = post(linkedOnly, clear);
+  const history = unlinked.ledger!.history.slice(linkedOnly.ledger!.history.length);
+  assert.deepEqual(
+    history.map((h) => [h.action, h.record, h.revision]),
+    [
+      ["classify", feeRow.id, unlinked.ledger!.revision],
+      ["reopen", fee.expense.id, unlinked.ledger!.revision],
+    ],
+  );
+  assert.deepEqual(JSON.parse(history[1].before), linkedOnly.ledger!.expenses[0]);
   assert.equal(unlinked.ledger!.expenses[0].confirmed, false);
   assert.equal(unlinked.ledger!.conversions[0].confirmed, true);
   assert.deepEqual(fields(unlinked), fields(sale));
