@@ -34,6 +34,32 @@ The first command creates local configuration only if `.env` is missing. These c
 
 Run `npm run test:registration` on a host with Brave or set `PASSKEY_TEST_BROWSER` to a Chromium executable. It renders the English and German forms with first-account, open and closed registration policies and intercepts all requests. It needs no running app, database or mailbox.
 
+## Bank operation regression tests
+
+Run `node --import tsx tests/unit/bank-operations.test.ts` before and after changing [bankWrite](../src/lib/vault/bank.ts). The [scenarios](../tests/unit/bank-operations.test.ts) exercise the local command boundary without a database. Read each `save` call as a command followed by its expected effects. Check the focused tests below for variants.
+
+Each successful command advances the ledger revision once, even when it changes several records. A stale revision must fail without changing the input. The first bank write initializes missing collections and raises older payloads to at least version 6. Importing with a filename or saving a profile enables version 8. The ledger revision is separate from the [encrypted save revision](architecture.md#a-save-and-the-next-read).
+
+| Command | Records and history to check | Immediate Undo |
+| --- | --- | --- |
+| `import` | Adds fresh rows and any new account. With a filename, records the inserted IDs in a batch. Can save a profile in the same write. | No |
+| `profile`, `deleteProfile` | Change mappings independently of saved transactions. | No |
+| `remove`, `undoImport` | Archive the row or batch IDs. Batch reversal marks the batch undone. Links or classifications block removal. | No |
+| `classify` | Archives a previous classification. Removing transfer evidence can reopen a fee. | Yes |
+| `expense` | Saves the bill, assets, evidence and payments. Edits archive the prior draft. Confirmation adds history. | Edits and new bills with bank links |
+| `bills` | Archives both drafts. Linking an existing payment preserves its review. Creating a payment clears the bill's review. | Yes |
+| `unlink`, `deleteExpense` | Archive the draft. Unlink can retain the payment, remove it or delete the bill. Deletion also releases matches, allocations and assets. | Yes |
+| `confirm` | Confirms all selected expenses in one write. For each `confirmed` event, the field named `before` holds the **already confirmed** draft. A failure rejects the whole selection. | No |
+| `allocate`, `receipt` | Create payments, allocations, matches and sale reviews. A receipt can add a fee bill and payment. Replacing a personal share archives it, as for `expense`. | Yes |
+| `reviewSale` | Archives the conversion, payment and match. A date correction can reorder instalments and reopen affected reviews. | Yes |
+| `reopen` | Archives the selected classification, bill or sale and clears its confirmation. | Yes |
+| `reverse` | Archives the selected settlement, removes its fee and linked transfers, and reopens later instalments of that invoice. Keeps statement rows. | Yes |
+| `undo` | Restores prior ledger records, retains document metadata and appends an audit entry. For a newly linked bill created by `expense`, keeps the unconfirmed bill and its assets. | No |
+
+Immediate Undo needs the returned ledger object, token and revision. A restored copy cannot use that token. [Import history](../tests/unit/imports.test.ts) uses persisted row IDs and works after reload.
+
+For financial changes, compare individual contributions as well as totals in [receivables](../tests/unit/receivables.test.ts), [GBP settlements](../tests/unit/sterling.test.ts) and [accounting](../tests/unit/accounting.test.ts). Two €9.99 instalments in the bank scenarios contribute €8.39 and €8.40 net respectively. Reversing the first changes the rounding basis for the second.
+
 ## Database and integration checks
 
 Use a [local DDEV installation](development.md#database-setup) with disposable fictional accounts. Keep credentials, keys, exports and diagnostics private. Never test against production, reset a shared database, send invoices, initiate payments or file a return.
@@ -65,12 +91,15 @@ Run the following from the repository root with the existing local DDEV site run
 BANK_TEST_MATRIX=1 BANK_TEST_HISTORY=1 node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_STOCK=1 node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_IMPORTS=1 node --import tsx tests/browser/bank-browser.ts
+BANK_TEST_MATRIX=1 BANK_TEST_INCOME=1 node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=en node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_LOCALE=de node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_SPLITS=1 node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_DRAWERS=1 node --import tsx tests/browser/bank-browser.ts
 BANK_TEST_MATRIX=1 BANK_TEST_UX=after node --import tsx tests/browser/bank-browser.ts
 ```
+
+The [CSV import check](../tests/browser/imports-browser.ts) rejects one encrypted save before storage, checks that the preview remains open and retries it. The decrypted fixture must contain one account, profile, row and batch. It then reloads and tests overlapping imports, profile edits and batch reversal. This simulates a refused save. A lost acknowledgement after a successful write is a [separate recovery case](codebase-review.md).
 
 The [historical stock check](../tests/browser/stock-browser.ts) uses a [fictional version 6 backup](../tests/fixtures/legacy-stock.json) created before the category was retired. It filters a mixed expense by its second line and checks that the original category stays visible without becoming available on another line.
 

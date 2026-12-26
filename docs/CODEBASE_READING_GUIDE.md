@@ -58,7 +58,7 @@ Read [line arithmetic](../tests/unit/invoices.test.ts), [VAT cases](../tests/uni
 
 ### 6. Reconcile a statement · 30 min
 
-Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite`, `applyChange` and `reconcileInstalments` in [vault/bank.ts](../src/lib/vault/bank.ts). Skim unrelated action branches. Compare the [import tests](../tests/unit/imports.test.ts) with [receivables](../tests/unit/receivables.test.ts).
+Follow [Wise import](#1-import-a-wise-csv) and [invoice payment](#2-reconcile-a-credit-against-an-invoice). Read `bankWrite`, `applyChange` and `reconcileInstalments` in [vault/bank.ts](../src/lib/vault/bank.ts). Use the [command table](testing.md#bank-operation-regression-tests) to skip unrelated branches. Follow one `save` in the [bank operation tests](../tests/unit/bank-operations.test.ts) through a stale retry and Undo.
 
 - [ ] Explain the difference between a duplicate, a suggested match, an allocated payment and a confirmed posting. Predict what reversing only the second allocation changes.
 

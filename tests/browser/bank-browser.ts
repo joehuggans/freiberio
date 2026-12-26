@@ -101,6 +101,9 @@ async function main() {
         { name: "freiberio-language", value: "en", url: origin },
       ]);
       let failSave = false;
+      const failNextSave = () => {
+        failSave = true;
+      };
       const secret = generateRecoveryKey();
       const key = await importRecoveryKey(secret);
       const meta = {
@@ -243,8 +246,12 @@ async function main() {
         continue;
       }
       if (process.env.BANK_TEST_IMPORTS) {
-        await checkImports(page, locale, secret, () =>
-          decryptWorkspace(key, stored),
+        await checkImports(
+          page,
+          locale,
+          secret,
+          () => decryptWorkspace(key, stored),
+          failNextSave,
         );
         assert.deepEqual(pageErrors, []);
         console.log(
@@ -323,9 +330,6 @@ async function main() {
       }
       if (shortcuts) {
         const snapshot = () => decryptWorkspace(key, stored);
-        const failNextSave = () => {
-          failSave = true;
-        };
         const conflict = async (newer: typeof backup) => {
           stored = await encryptWorkspace(key, newer, {
             ...stored,

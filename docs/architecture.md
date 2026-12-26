@@ -133,7 +133,7 @@ A newer snapshot does not necessarily update an open form. A [two-tab client edi
 
 ## Module index
 
-Paths in this table are relative to [src/components](../src/components/), [src/lib](../src/lib/) and [tests/unit](../tests/unit/) respectively. Follow a row from left to right. The [rule examples](business-rules.md) and [walkthroughs](CODEBASE_READING_GUIDE.md#walkthroughs) explain the branches.
+Paths in this table are relative to [src/components](../src/components/), [src/lib](../src/lib/) and [tests/unit](../tests/unit/) respectively. Follow a row from left to right. The [rule examples](business-rules.md) and [walkthroughs](CODEBASE_READING_GUIDE.md#walkthroughs) explain the branches. For writes shared by Bank, Expenses and Taxes, see the [command effects and Undo tests](testing.md#bank-operation-regression-tests).
 
 | Task and entry | Implementation and dependency to inspect | Tests to start with |
 | --- | --- | --- |
