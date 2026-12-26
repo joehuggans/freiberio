@@ -6,7 +6,8 @@
 
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { ConversionFields, conversionDraft, conversionTerms } from "../../src/components/payment-conversion";
+import { ConversionFields } from "../../src/components/payment-conversion";
+import { conversionDraft, conversionTerms } from "../../src/lib/payment-conversion";
 import { InvoiceReview } from "../../src/components/invoice-review";
 import { LanguageProvider } from "../../src/components/language-provider";
 import { NavigationProvider } from "../../src/components/navigation";

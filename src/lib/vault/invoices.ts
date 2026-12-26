@@ -199,6 +199,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
       history.filter((a) => a.originalId === target.id),
       input,
     );
+    // Both adjustments passed through their schema. Issuing below instead
+    // compares the submitted document as received from the review screen.
     if (JSON.stringify(input) !== JSON.stringify(doc))
       invalid("Reload the invoice and check the number and date.", 409);
     if (doc.kind === "replace") {
@@ -245,6 +247,8 @@ export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
     const customer = data.clients.find((c) => c.id === target.clientId)!;
     // The draft version cannot detect a changed address or a number taken
     // by another invoice. Rebuild the document the user approved before issue.
+    // Keep the submitted JSON order, including per-line notices. An absent
+    // optional logo serializes like undefined. See docs/architecture.md#comparing-saved-records.
     const issued = prepareDocument(target, { profile, customer }, review);
     if (
       JSON.stringify(issued) !== JSON.stringify(request.document) ||

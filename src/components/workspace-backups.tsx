@@ -9,9 +9,8 @@ import {
   encryptedBackup,
   readBundle,
   downloadFile,
-  workspaceRequest,
 } from "@/lib/vault/client";
-
+import { readLocal, writeLocal } from "@/lib/vault/local";
 import { useEffect, useRef, useState } from "react";
 import { importRecoveryKey } from "@/lib/vault/crypto";
 import { bundle, bundleLimit, type Objects } from "@/lib/vault/receipts";
@@ -242,8 +241,8 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
   }
 
   /**
-   * Create a plaintext bundle in memory and trigger a browser download. The
-   * /api/backups argument goes to the local workspace dispatcher.
+   * Create a plaintext bundle in memory and trigger a browser download.
+   * The returned revision guards a subsequent restore.
    */
   async function download() {
     if (operation.current || !acknowledged) return;
@@ -255,9 +254,7 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     setSavedCurrent(false);
     setReplaceConfirmed(false);
     try {
-      const response = await workspaceRequest("/api/backups", {
-        cache: "no-store",
-      });
+      const response = await readLocal("backups");
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
       const text = JSON.stringify(bundle(result.backup, result.objects, true));
@@ -350,10 +347,8 @@ export function WorkspaceBackups({ owner }: { owner: string }) {
     let failure =
       "Could not confirm the restore. Reload the workspace to check before trying again.";
     try {
-      const response = await workspaceRequest("/api/backups", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ backup, revision, objects: files.current }),
+      const response = await writeLocal("backups", {
+        backup, revision, objects: files.current,
       });
       const result = await response.json();
       if (!response.ok) {

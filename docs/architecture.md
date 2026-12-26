@@ -31,7 +31,7 @@ flowchart LR
 | --- | --- |
 | [src/app](../src/app/) | [RootLayout](../src/app/layout.tsx) sets the language and navigation providers. [Home](../src/app/page.tsx) and pages under `src/app/(workspace)/` select sections. The group name is absent from URLs. [Route handlers](../src/app/api/) expose the HTTP surface. |
 | [src/components](../src/components/) | [WorkspacePage](../src/components/workspace-page.tsx) checks the server session. [EncryptionGate](../src/components/encryption-gate.tsx) controls access to the browser UI. [WorkspaceApp](../src/components/workspace-app.tsx) loads view data, holds filters and selects screens. Form edits are local React state until submitted. |
-| [src/lib/vault](../src/lib/vault/) | `client.ts` owns the unlocked tab and transport, `data.ts` dispatches local commands and reads. `workspace.ts`, `invoices.ts` and `bank.ts` apply business operations. `server.ts` and `object-store.ts` are server-only. |
+| [src/lib/vault](../src/lib/vault/) | `local.ts` exposes typed edits and reads to components. `client.ts` owns the unlocked tab and transport. `data.ts` dispatches local commands and reads. `workspace.ts`, `invoices.ts` and `bank.ts` apply business operations. `server.ts` and `object-store.ts` are server-only. |
 | [src/lib](../src/lib/) | Shared TypeScript calculations, Zod schemas, snapshot readers and [English/German catalogue](translations.md). Also contains server modules such as `auth.ts`, `workspace.ts` and `db.ts`. Check imports before crossing the client boundary. `@/` resolves to `src/` in [tsconfig.json](../tsconfig.json). |
 | [prisma](../prisma/), [scripts](../scripts/), [.ddev](../.ddev/) | Schema, local setup, operational commands and development services. The generated Prisma client is disposable. [Existing databases](development.md#existing-databases) need a separate upgrade plan. |
 | [public](../public/), [tests](../tests/), [.github/workflows](../.github/workflows/) | Fonts and icons, [test layers](testing.md#test-folders) and [CI checks](../.github/workflows/checks.yml). [package.json](../package.json) defines the commands and dependencies. |
@@ -88,7 +88,7 @@ sequenceDiagram
   participant D as Browser domain code
   participant S as Vault handler
   participant DB as MySQL
-  UI->>C: workspaceRequest (local POST)
+  UI->>C: writeLocal or saveBankCommand
   C->>D: writeData on current snapshot
   D-->>C: Validated candidate and result
   C->>C: Encrypt for revision N + 1
@@ -101,7 +101,7 @@ sequenceDiagram
     S-->>C: OK
     C->>C: Check tab is still unlocked, publish
     C-->>UI: Local result
-    UI->>C: Refresh view (local GET)
+    UI->>C: readLocal
     C->>S: GET /api/vault
     S-->>C: Current envelope
     C->>C: Decrypt and validate if newer
@@ -110,7 +110,9 @@ sequenceDiagram
   end
 ```
 
-[workspaceRequest](../src/lib/vault/client.ts) uses URL strings and `Response` objects locally. Its GET normally calls `refresh` first. An ordinary write starts from memory. The [dispatcher](../src/lib/vault/data.ts) clones for workspace, invoice and profile writes. `bankWrite` owns its own clone and Undo state. The local backup path is special-cased in the client. HTTP handlers for the old workspace, dashboard, invoice, profile and backup paths return 410 after access checks. There is no HTTP bank handler.
+**Local operations · 26 December 2026.** Components call [readLocal, writeLocal and saveBankCommand](../src/lib/vault/local.ts). The adapter pairs each editor with its command type. It keeps JSON serialization at submission time so queued writes see a copy, optional fields serialize as before and file staging can safely add IDs. Reads and ordinary edits keep the existing response handling for CSV, redirects and errors. A bank save returns a result or a status and error. The drawer refreshes on a stale Undo.
+
+[workspaceRequest](../src/lib/vault/client.ts) still uses URL strings and `Response` objects inside the tab. Retaining this dispatcher keeps earlier callers and tests compatible and avoids changing the queue or transport. Its GET normally calls `refresh` first. An ordinary write starts from memory. The [dispatcher](../src/lib/vault/data.ts) clones for workspace, invoice and profile writes. `bankWrite` owns its own clone and Undo state. The local backup path is special-cased in the client. HTTP handlers for the old workspace, dashboard, invoice, profile and backup paths return 410 after access checks. There is no HTTP bank handler.
 
 **Bank writes · 26 December 2026.** [bankWrite](../src/lib/vault/bank.ts) parses each [command](../src/lib/vault/bank-commands.ts) once. For an ordinary change, [beginBankChange](../src/lib/vault/bank-ledger.ts) checks the expected revision and prepares the private copy. `applyChange` releases any personal share being replaced, then dispatches to one handler. The handlers share this copy and one final graph check. A transfer edit can reopen a fee and a sale review can reorder instalments. All dependent changes must succeed or fail together. Immediate Undo uses the exact validated ledger object returned to the caller.
 
@@ -124,6 +126,24 @@ sequenceDiagram
 The gate subscribes with `useSyncExternalStore`. Business views refresh separately. `WorkspaceApp` checks on focus, storage events and a 30-second interval and ignores superseded responses. [useFinance](../src/components/finance-controls.tsx) signals other tabs after a successful save and refreshes the current view. Storage notifications carry no ledger. The unlocked session normally survives internal navigation. Reload locks the tab.
 
 A newer snapshot does not necessarily update an open form. A [two-tab client edit](codebase-review.md#confirmed-lost-edit-in-two-tabs) demonstrates why a successful revision check alone cannot establish that the submitted fields are current.
+
+## Finance previews
+
+**Drawer decisions · 26 December 2026.** The form owns input, navigation and browser effects. A preview computes what the user can do with the draft. The [decision table](testing.md#finance-drawer-decisions) captures the distinctions that would be lost in a single payment validator.
+
+- [incomingPayment](../src/lib/incoming-payment.ts) chooses a split allocation or a whole receipt. [reviewSettlement and saleReview](../src/lib/sale-review.ts) evaluate an existing payment, including its place in the instalment order. They share [conversionTerms and checkSettlement](../src/lib/payment-conversion.ts). Only the drawer fetches public rates. Suggestions alone leave a saved review clean.
+- [Expense edits](../src/lib/expense-draft.ts) preserve manual choices. [expenseReview](../src/lib/expense-review.ts) checks proposed evidence and tax facts against the saved record. A proposed payment link can already be in the opening draft. It still needs saving even if the user has typed nothing.
+- Save and restore must work without the forms. Keep command validation and [ledger checks](../src/lib/ledger-validation.ts) independent of drawer eligibility. A `receipt` command settles a sale, a `Receipt` describes an original file and an `ImportReceipt` records a statement batch.
+
+## Comparing saved records
+
+**26 December 2026.** Keep these comparisons separate. A shared key sorter or a generic deep comparison would change which existing edits, issues or restores succeed. JSON omits object fields whose value is `undefined` and retains explicit `null` values. Array order matters.
+
+| Decision | What is compared | Regression case |
+| --- | --- | --- |
+| Keep expense confirmation | [taxFacts](../src/lib/ledger.ts) serializes selected fields, assets and payments in order. It drops notes, evidence references, confirmation metadata and bank links. Eligibility is checked separately. | [Expense drafts](../tests/unit/expense-draft.test.ts) cover absent optional fields, property order, item order and lost evidence. |
+| Issue or adjust | [invoicesWrite](../src/lib/vault/invoices.ts) rebuilds the approved document. Issue compares it with the submitted JSON, so reordering keys can fail. Adjustment first parses the submitted document. | [Issue](../tests/unit/invoice-issue.test.ts) covers key order and missing logos. [Adjustments](../tests/unit/invoice-adjustments.test.ts) cover a stale numbering counter. |
+| Restore while unlocked | [checkRestoreHistory](../src/lib/vault/client.ts) looks up issued invoices and adjustments by ID after parsing. Schema parsing can normalize property order. Each invoice includes its ordered lines. The next invoice number cannot decrease. | [Restore](../tests/unit/invoice-issue.test.ts) accepts equivalent parsed keys and rejects a line reversal before any write. |
 
 ## Files, keys and external services
 
@@ -146,10 +166,11 @@ Paths in this table are relative to [src/components](../src/components/), [src/l
 | Profile and clients · `business-profile.tsx`, `forms.tsx` | `vault/data.ts`, `vault/workspace.ts`, `profile-history.ts` and `billing.ts` resolve dated settings and currency-specific rates. | `billing.test.ts`, `tax-history.test.ts`, `vault-data.test.ts` |
 | Invoicing · `invoices.tsx`, `invoice-review.tsx` | `vault/invoices.ts` uses `invoices.ts`, `vat.ts`, `invoice-issue.ts` and `invoice-adjustment.ts` to reserve time, freeze documents and number corrections. | `invoices.test.ts`, `invoice-issue.test.ts`, `invoice-adjustments.test.ts`, `vat.test.ts` |
 | Bank imports · `bank.tsx`, `statement-import.tsx` | `bank-csv.ts` maps with `import-profiles.ts`. `bank.ts` pairs overlaps. `vault/bank-imports.ts` resolves accounts, checks the preview and saves [import history](../src/lib/import-history.ts). | `bank.test.ts`, `imports.test.ts`, `bank-operations.test.ts` |
-| Reconciliation · `bank-tax.tsx`, `bank-split.tsx` | `vault/bank-classifications.ts` assigns bank rows and releases personal shares. `linkBills` in `vault/bank-expenses.ts` rechecks `bill-pairs.ts` suggestions against the remaining debit. `ledger-validation.ts` checks the allocations. | `bill-pairs.test.ts`, `accounting.test.ts` |
-| Invoice payments · `bank-tax.tsx`, `bank-links.tsx` | `vault/bank-sales.ts` splits plain EUR credits, records full receipts and reverses one payment at a time. `ledger.ts` tracks outstanding amounts. `ledger-validation.ts` rebuilds issued and external sales for checks. | `receivables.test.ts`, `external-invoice.test.ts`, `bank-operations.test.ts` |
-| Purchases · `expenses.tsx`, `expense-editor.tsx`, `expense-payments.tsx` | `vault/bank-expenses.ts` checks `expense-categories.ts`, saves or deletes bills with their assets and payments, and consults `ledger.ts` before unlinking. `vault/receipts.ts` handles original files. | `accounting.test.ts`, `receipts.test.ts`, `category-search.test.ts` |
-| Currency · `payment-conversion.tsx`, `bank-tax.tsx` | `exchange.ts` separates settlement and valuations. `vault/bank-payments.ts` records the fee and its payment. `accounting-2026.ts` checks eligibility. | `payment-conversion.test.ts`, `sterling.test.ts` |
-| Tax review · `bank-tax.tsx`, `expense-editor.tsx` | `vault/bank-tax-review.ts` confirms and reopens records. A payment date change calls `reconcileInstalments` in `vault/bank-payments.ts`. | `tax-history.test.ts`, `receivables.test.ts`, `bank-operations.test.ts` |
-| Accounting · `finance-controls.tsx`, `expense-editor.tsx` | `accounting-2026.ts` calculates candidate postings. `accounting.ts` combines eligible amounts and retains source contributions. | `accounting.test.ts`, `receivables.test.ts`, [annual cases](../tests/annual/annual.test.ts) |
+| Reconciliation · `bank-tax.tsx`, `direct-classification.tsx`, `bank-split.tsx` | `bank-workflow.ts` handles navigation and direct previews. `vault/bank-classifications.ts` assigns rows and releases personal shares. `ledger-validation.ts` checks allocations. | `bank-workflow.test.ts`, `accounting.test.ts` |
+| Expense matches · `expense-matches.tsx`, `expense-payments.tsx` | `expense-links.ts` proposes payment links. `linkBills` in `vault/bank-expenses.ts` rechecks `bill-pairs.ts` suggestions against the remaining debit. | `expense-draft.test.ts`, `bill-pairs.test.ts` |
+| Invoice payments · `incoming-payment.tsx`, `bank-links.tsx` | `incoming-payment.ts` prepares a command. `vault/bank-sales.ts` splits plain EUR credits, records full receipts and reverses one payment at a time. `ledger.ts` tracks outstanding amounts. | `bank-workflow.test.ts`, `receivables.test.ts`, `external-invoice.test.ts`, `bank-operations.test.ts` |
+| Purchases · `expenses.tsx`, `expense-editor.tsx`, `expense-items.tsx`, `expense-evidence.tsx` | `expense-draft.ts` applies edits. `expense-review.ts` evaluates the draft. `vault/bank-expenses.ts` saves or deletes bills with assets and payments. `vault/receipts.ts` handles originals. | `expense-draft.test.ts`, `accounting.test.ts`, `receipts.test.ts`, `category-search.test.ts` |
+| Currency · `payment-conversion.tsx`, `recorded-sale.tsx` | `payment-conversion.ts` checks statement evidence. `exchange.ts` separates settlement and valuations. `vault/bank-payments.ts` records the fee and its payment. | `payment-conversion.test.ts`, `sterling.test.ts` |
+| Tax review · `recorded-sale.tsx`, `expense-editor.tsx` | `sale-review.ts` previews the proposed payment order. `vault/bank-tax-review.ts` confirms and reopens records. A payment date change calls `reconcileInstalments` in `vault/bank-payments.ts`. | `tax-history.test.ts`, `bank-workflow.test.ts`, `bank-operations.test.ts` |
+| Accounting · `finance-controls.tsx`, `expense-impact.tsx` | `accounting-2026.ts` calculates candidate postings. `accounting.ts` combines eligible amounts and retains source contributions. | `accounting.test.ts`, `receivables.test.ts`, [annual cases](../tests/annual/annual.test.ts) |
 | EÜR and VAT · `taxes.tsx` | `tax-rules.ts` selects `rules-2026.ts`. `tax-overview.ts` separates yearly and periodic estimates, pending work and worksheet-only inputs. | `tax-history.test.ts`, `tax-overview.test.ts`, `vat-period.test.ts`, [edge cases](../tests/annual/edge-cases/edge.test.ts) |

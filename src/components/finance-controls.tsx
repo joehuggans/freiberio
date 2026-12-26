@@ -15,7 +15,8 @@ import {
   useState,
 } from "react";
 import { ArrowLeftRight } from "lucide-react";
-import { workspaceRequest } from "@/lib/vault/client";
+import type { BankRequest } from "@/lib/vault/bank-commands";
+import { saveBankCommand } from "@/lib/vault/local";
 import { parseInteractiveAmount } from "@/lib/bank";
 import { type VatFrequency, type CurrencyCode, currencyDigits, rateInput } from "@/lib/billing";
 import { type Valuation, type Rates, rateSchema, euros, unitsForOneEuro, valuationRateInput } from "@/lib/exchange";
@@ -134,7 +135,7 @@ export type Actions = {
   busy: boolean;
   error: string;
   close: () => void;
-  save: (request: object, receipts?: File[]) => Promise<void>;
+  save: (request: BankRequest, files?: File[]) => Promise<void>;
 };
 
 /**
@@ -160,32 +161,24 @@ export function useFinance(
     [error, setError] = useState("");
 
   /**
-   * Pass receipt files separately from the bank command. Refresh after an Undo
+   * Pass original files separately from the bank command. Refresh after an Undo
    * conflict and surface the error in the drawer. A successful save also signals
    * other tabs.
    */
-  async function save(request: object, receipts?: File[]) {
+  async function save(request: BankRequest, files?: File[]) {
     if (busy || drawer.current?.inert) return;
     setBusy(true);
     setError("");
     try {
-      const response = await workspaceRequest("/api/bank", {
-        method: "POST",
-        body: JSON.stringify(request),
-        receipts,
-      });
+      const response = await saveBankCommand(request, files);
       if (!response.ok) {
-        if (
-          response.status === 409 &&
-          "action" in request &&
-          request.action === "undo"
-        ) {
+        if (response.status === 409 && request.action === "undo") {
           await refresh();
           throw new Error(undoConflict);
         }
-        throw new Error((await response.json()).error);
+        throw new Error(response.error);
       }
-      const saved = await response.json();
+      const saved = response.result;
       try {
         localStorage.setItem("freiberio-refresh", String(Date.now()));
       } catch {}

@@ -16,9 +16,11 @@ import {
   type Draft,
   type Finance,
 } from "@/lib/ledger";
+import type { BankRequest } from "@/lib/vault/bank-commands";
 import type { TaxSource } from "@/lib/accounting";
 import type { Message } from "@/lib/i18n";
-import { Classification, type BankWorkflow } from "./bank-tax";
+import type { BankWorkflow } from "@/lib/bank-workflow";
+import { Classification } from "./bank-tax";
 import { ExpenseEditor, type ExpenseSection } from "./expense-editor";
 import { Dialog, DiscardChanges } from "./dialog";
 import { useFinance } from "./finance-controls";
@@ -408,7 +410,7 @@ export function useFinanceDialogs(
     ),
     actions: {
       ...actions,
-      save: (request: object, files?: File[]) => {
+      save: (request: BankRequest, files?: File[]) => {
         rememberOrigin();
         return actions.save(request, files);
       },

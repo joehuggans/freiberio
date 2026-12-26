@@ -462,7 +462,9 @@ export type Draft = {
 /**
  * Compare the facts that determine amounts and timing in both the editor and writer.
  * Evidence and bank links can change independently, so callers still have to check
- * eligibility before preserving a confirmed review.
+ * eligibility before preserving a confirmed review. JSON omits undefined
+ * optional fields. The order of the remaining keys, items, assets and
+ * payments matters here. See docs/architecture.md#comparing-saved-records.
  */
 export function taxFacts(d: Draft) {
   const { notes, documents, external, feeStatementKept, confirmed, rule, ...facts } = d.expense;

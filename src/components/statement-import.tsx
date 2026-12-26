@@ -388,7 +388,7 @@ export default function StatementImport({
             ),
           }
         : undefined;
-      if (savingOnly)
+      if (savingOnly && change)
         void actions.save({
           action: "profile",
           profile: change,

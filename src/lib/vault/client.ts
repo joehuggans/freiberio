@@ -1,6 +1,6 @@
 /**
  * @file Owns the unlocked tab’s key, decrypted snapshot and serialized request queue.
- * workspaceRequest keeps business commands local. Only ciphertext and its transport
+ * The typed operations in local.ts use workspaceRequest. Only ciphertext and its transport
  * metadata cross the vault API. See docs/encryption.md.
  */
 
@@ -13,6 +13,7 @@ import {
   upload,
   inspect,
 } from "./receipts";
+import type { BankRequest } from "./bank-commands";
 import type { Receipt } from "../ledger";
 import { z } from "zod";
 import {
@@ -310,6 +311,88 @@ async function save(
 }
 
 /**
+ * A valid older backup may erase an issued document or reuse a number.
+ * Compare each parsed record by ID, including line order and any key order
+ * that survived parsing. Lost-key replacement cannot see the old history.
+ * See docs/architecture.md#comparing-saved-records.
+ */
+function checkRestoreHistory(
+  current: WorkspaceBackup,
+  restored: WorkspaceBackup,
+) {
+  const byId = new Map(restored.invoices.map((i) => [i.id, i]));
+  const adjustments = new Map(
+    restored.ledger?.adjustments?.map((a) => [a.id, a]),
+  );
+  if (
+    current.ledger?.adjustments?.some(
+      (a) => JSON.stringify(a) !== JSON.stringify(adjustments.get(a.id)),
+    ) ||
+    current.invoices.some(
+      (i) => i.issued && JSON.stringify(i) !== JSON.stringify(byId.get(i.id)),
+    ) ||
+    (current.businessProfile?.numbering?.next ?? 1) >
+      (restored.businessProfile?.numbering?.next ?? 1)
+  )
+    throw new DataError(
+      "This restore would change issued invoices or roll back the invoice sequence.",
+    );
+}
+
+type WithOriginals = Extract<BankRequest, { action: "expense" | "receipt" }>;
+
+/**
+ * Attach originals to the private request copy. An external sale permits
+ * one PDF. A bill can reference several existing or newly staged files.
+ * Return only the new storage IDs to activate with the encrypted save.
+ */
+async function stageOriginals(
+  original: Session,
+  epoch: number,
+  input: WithOriginals,
+  files: File[],
+) {
+  const commit: string[] = [];
+  const external = input.action === "receipt" && input.external;
+  if (external && files.length > 1)
+    throw new Error("Choose one PDF up to 10 MB.");
+  input.documents = [];
+  // Include previously unlinked originals and uploads from this
+  // same save so repeated content consumes only one storage slot.
+  const known = [...(original.backup.ledger?.documents ?? [])];
+  const signal = operations.signal;
+  for (const file of files) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    if (external && file.size > 10485760)
+      throw new Error("Choose one PDF up to 10 MB.");
+    const info = await inspect(file.name, bytes);
+    if (external && info.type !== "pdf")
+      throw new Error("Choose one PDF up to 10 MB.");
+    let object = known.find((d) => d.digest === info.digest);
+    if (!object) {
+      stillOpen(original, epoch);
+      object = await upload(
+        original.key,
+        original.envelope,
+        file.name,
+        bytes,
+        signal,
+      );
+      known.push(object);
+      commit.push(object.objectId);
+      input.documents.push(object);
+    }
+    if (external) external.documentId = object.id;
+    else if (
+      input.action === "expense" &&
+      !input.expense.documents.includes(object.id)
+    )
+      input.expense.documents.push(object.id);
+  }
+  return commit;
+}
+
+/**
  * Dispatch business requests within the unlocked tab. The URL and request
  * body stay local. A GET refreshes the encrypted snapshot first. An edit
  * uses the version in memory and relies on the conditional PUT to detect
@@ -364,29 +447,7 @@ export async function workspaceRequest(
             409,
           );
         const restored = parseWorkspaceBackup(input.backup);
-        // A well-formed older backup can still erase an issued document
-        // or reuse a number. Only an unlocked restore can compare both
-        // histories. Lost-key replacement has no access to the old one.
-        const byId = new Map(restored.invoices.map((i) => [i.id, i]));
-        const adjustments = new Map(
-          restored.ledger?.adjustments?.map((a) => [a.id, a]),
-        );
-        // Compare each saved document by ID. The JSON comparison also observes the
-        // order of its lines and any object properties that survive parsing.
-        if (
-          original.backup.ledger?.adjustments?.some(
-            (a) => JSON.stringify(a) !== JSON.stringify(adjustments.get(a.id)),
-          ) ||
-          original.backup.invoices.some(
-            (i) =>
-              i.issued && JSON.stringify(i) !== JSON.stringify(byId.get(i.id)),
-          ) ||
-          (original.backup.businessProfile?.numbering?.next ?? 1) >
-            (restored.businessProfile?.numbering?.next ?? 1)
-        )
-          throw new DataError(
-            "This restore would change issued invoices or roll back the invoice sequence.",
-          );
+        checkRestoreHistory(original.backup, restored);
         const ids = await restoreObjects(
           restored,
           input.objects ?? {},
@@ -397,40 +458,21 @@ export async function workspaceRequest(
         await save(original, epoch, parseWorkspaceBackup(restored), ids, true);
         return Response.json({ ok: true });
       }
-      const commit: string[] = [];
+      let commit: string[] = [];
       const external = input.action === "receipt" && input.external;
-      if (url.pathname === "/api/bank" && (input.action === "expense" || external)) {
-        if (external && (options.receipts?.length ?? 0) > 1)
-          throw new Error("Choose one PDF up to 10 MB.");
-        input.documents = [];
-        // Include previously unlinked originals and uploads from this
-        // same save so repeated content consumes only one storage slot.
-        const known = [...(original.backup.ledger?.documents ?? [])];
-        const signal = operations.signal;
-        for (const file of options.receipts ?? []) {
-          const bytes = new Uint8Array(await file.arrayBuffer());
-          if (external && file.size > 10485760)
-            throw new Error("Choose one PDF up to 10 MB.");
-          const info = await inspect(file.name, bytes);
-          if (external && info.type !== "pdf")
-            throw new Error("Choose one PDF up to 10 MB.");
-          let object = known.find((d) => d.digest === info.digest);
-          if (!object) {
-            stillOpen(original, epoch);
-            object = await upload(
-              original.key,
-              original.envelope,
-              file.name,
-              bytes,
-              signal,
-            );
-            known.push(object);
-            commit.push(object.objectId);
-            input.documents.push(object);
-          }
-          if (external) external.documentId = object.id;
-          else if (!input.expense.documents.includes(object.id))
-            input.expense.documents.push(object.id);
+      if (
+        url.pathname === "/api/bank" &&
+        (input.action === "expense" || external)
+      ) {
+        if (options.receipts?.length) {
+          commit = await stageOriginals(
+            original,
+            epoch,
+            input,
+            options.receipts,
+          );
+        } else {
+          input.documents = [];
         }
       }
       // A verified upload is still pending. Its ID becomes active only with the
