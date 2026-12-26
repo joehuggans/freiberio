@@ -9,6 +9,7 @@ export async function checkImports(
   locale: Locale,
   secret: string,
   snapshot: () => Promise<WorkspaceBackup>,
+  failNextSave: () => void,
 ) {
   const t = translator(locale);
   const button = (key: Message) =>
@@ -59,9 +60,27 @@ export async function checkImports(
   await field("Profile name").fill("Monthly");
   await checkLayout();
   assert.deepEqual(await snapshot(), initial);
+  // The account, profile and row share one encrypted write. Retrying the
+  // open preview must still work against the original ledger revision.
+  failNextSave();
+  await button("Import transactions").click();
+  await modal
+    .getByRole("alert")
+    .filter({ hasText: t("Unable to save.") })
+    .waitFor();
+  assert.deepEqual(await snapshot(), initial);
+  assert.equal(await field("Profile name").inputValue(), "Monthly");
+  assert.equal(await modal.locator(".bank-preview>div").count(), 1);
   await button("Import transactions").click();
   await closed();
   const first = await snapshot();
+  assert.equal(first.ledger!.revision, 1);
+  assert.equal(first.ledger!.profiles!.length, 1);
+  assert.equal(first.transactions!.length, 1);
+  assert.deepEqual(
+    first.ledger!.imports!.map((batch) => batch.rowIds),
+    [[first.transactions![0].id]],
+  );
   const p = first.ledger!.profiles![0];
   assert.equal(first.transactions![0].amountMinor, 7761);
   assert.equal(first.bankAccounts?.length, 1);
@@ -111,6 +130,7 @@ export async function checkImports(
   await button("Import transactions").click();
   await closed();
   const after = await snapshot();
+  assert.equal(after.ledger!.revision, 2);
   assert.equal(after.transactions?.length, 2);
   assert.deepEqual(after.ledger!.profiles, [p]);
   await importAction("Manage import profiles");
@@ -131,6 +151,12 @@ export async function checkImports(
   await button("Confirm undo").click();
   await closed();
   const undone = await snapshot();
+  assert.equal(undone.ledger!.revision, 5);
+  assert.deepEqual(undone.ledger!.profiles, []);
+  assert.deepEqual(
+    undone.ledger!.history.map(({ action, record }) => [action, record]),
+    [["undoImport", after.ledger!.imports![1].id]],
+  );
   assert.deepEqual(undone.transactions, first.transactions);
   assert.deepEqual(undone.entries, initial.entries);
   assert.equal(undone.ledger!.imports!.length, 2);

@@ -75,6 +75,34 @@ test("external income is recorded once, never issued, and only posts after revie
   assert.deepEqual(restored.ledger!.conversions, done.ledger!.conversions);
 });
 
+test("an external receipt binds its PDF to the sale and reversal keeps the original", () => {
+  const data = statement();
+  const pdf = {
+    id: crypto.randomUUID(), objectId: crypto.randomUUID(), filename: "EXT-101.pdf",
+    type: "pdf", size: 1024, digest: "A".repeat(43), salt: "B".repeat(43), iv: "C".repeat(16),
+  };
+  const request = {
+    ...payment(data), external: { ...example, documentId: pdf.id }, documents: [pdf],
+  };
+  assert.throws(() => bankWrite(data, { ...request, fee: 1 }), /net payment must equal/);
+  assert.deepEqual(data.ledger!.documents, []);
+  const { backup, result } = bankWrite(data, request);
+  const sale = backup.ledger!.conversions[0];
+  assert.equal(result.continueBank, request.bankId);
+  assert.equal(backup.ledger!.allocations[0].target, "external:" + sale.id);
+  assert.deepEqual(backup.ledger!.documents, [pdf]);
+  const reloaded = parseWorkspaceBackup(structuredClone(backup));
+  assert.deepEqual(finance(reloaded).invoices.at(-1)!.external, request.external);
+  const reversed = bankWrite(reloaded, {
+    action: "reverse", revision: reloaded.ledger!.revision, bankId: request.bankId,
+  });
+  assert.deepEqual(reversed.backup.ledger!.documents, [pdf]);
+  assert.deepEqual(finance(reversed.backup).invoices, finance(data).invoices);
+  const undone = bankWrite(reversed.backup, reversed.result.undo).backup;
+  assert.deepEqual(undone.ledger!.conversions, [sale]);
+  assert.deepEqual(undone.ledger!.documents, [pdf]);
+});
+
 test("external GBP income reuses exchange, fee and separate VAT valuation checks", () => {
   const b = statement(115420);
   const request = {

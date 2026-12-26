@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { allocate, receivables } from "../fixtures/receivables";
 import { bankBalances, invoiceBalances, orderInstalments } from "../../src/lib/ledger";
+import { bankWrite } from "../../src/lib/vault/bank";
 import { writeData } from "../../src/lib/vault/data";
 import { summary } from "../../src/lib/accounting";
 import { finance } from "../../src/lib/ledger-validation";
@@ -42,6 +43,41 @@ test("grouped credit reopens only the selected allocation", () => {
   assert.deepEqual(due(backup), [0, 11900]);
   assert.equal(bankBalances(backup.ledger!).get(bankId), 59500);
 });
+test("inserting and reversing an earlier instalment leaves the other invoice on the credit reviewed", () => {
+  const grouped = allocate(receivables([1679, 10000], [12899, 999]), 0, 999, 11900);
+  const [instalment, other] = grouped.ledger!.conversions;
+  const confirm = (data: typeof grouped, id: string) => bankWrite(data, {
+    action: "reviewSale", revision: data.ledger!.revision, id, confirmed: true,
+    vatDate: "2026-12-02", valuations: [],
+  }).backup;
+  const reviewed = confirm(confirm(grouped, instalment.id), other.id);
+  const [groupedRow, earlierRow] = reviewed.transactions!;
+  const { backup } = bankWrite(reviewed, {
+    action: "allocate", revision: reviewed.ledger!.revision,
+    bankId: earlierRow.id, date: "2026-12-09",
+    parts: [{ invoiceId: reviewed.invoices[0].id, amount: 999 }],
+  });
+  const ledger = backup.ledger!;
+  assert.deepEqual(due(backup), [0, 0]);
+  assert.equal(invoiceBalances(ledger).before(instalment.paymentId), 999);
+  assert.equal(ledger.conversions[0].confirmed, false);
+  assert.deepEqual(ledger.conversions[1], reviewed.ledger!.conversions[1]);
+  assert.deepEqual(JSON.parse(ledger.history.at(-1)!.before), reviewed.ledger!.conversions[0]);
+
+  const paid = confirm(backup, instalment.id);
+  const reverse = { action: "reverse", revision: paid.ledger!.revision, bankId: earlierRow.id };
+  assert.throws(() => bankWrite(paid, { ...reverse, paymentId: other.paymentId }), /Invalid request/);
+  const reversed = bankWrite(paid, reverse);
+  const after = reversed.backup.ledger!;
+  assert.deepEqual(due(reversed.backup), [999, 0]);
+  assert.equal(bankBalances(after).get(groupedRow.id), 12899);
+  assert.deepEqual(after.conversions, ledger.conversions.slice(0, 2));
+  assert.equal(invoiceBalances(after).before(instalment.paymentId), 0);
+  const undone = bankWrite(reversed.backup, reversed.result.undo).backup.ledger!;
+  assert.deepEqual(undone.conversions, paid.ledger!.conversions);
+  assert.deepEqual(undone.allocations, paid.ledger!.allocations);
+});
+
 test("two 9.99 receipts conserve net and VAT after explicit review", () => {
   let data = allocate(
     allocate(receivables([1679], [999, 999]), 0, 999),

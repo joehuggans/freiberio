@@ -128,6 +128,30 @@ test("legacy unversioned sales and classifications stay readable without rewriti
   }
 });
 
+test("only unchanged classification facts retain a historical review without a rule ID", () => {
+  const data = books();
+  delete data.ledger!.classifications[0].rule;
+  const original = parseWorkspaceBackup(data);
+  const ledger = original.ledger!;
+  const [entry] = ledger.classifications;
+  const save = (reference: string) => writeData(original, "/api/bank", {
+    action: "classify", revision: ledger.revision, bankId: entry.bankId,
+    entry: { ...entry, reference, confirmed: false, rule: "client-supplied" },
+  }).backup.ledger!.classifications[0];
+
+  const same = save(entry.reference);
+  assert.equal(same.confirmed, true);
+  assert.equal(same.rule, undefined);
+  const changed = save("Corrected reference");
+  assert.equal(changed.confirmed, false);
+  assert.equal(changed.rule, null);
+
+  const reopened = writeData(original, "/api/bank", {
+    action: "reopen", kind: "bank", id: entry.bankId, revision: ledger.revision,
+  }).backup.ledger!.classifications[0];
+  assert.deepEqual(reopened, { ...entry, confirmed: false });
+});
+
 test("an unrelated edit keeps the original revision on a compatible older expense", () => {
   const b = books();
   const ledger = b.ledger!;

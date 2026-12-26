@@ -936,6 +936,15 @@ test("selected expenses confirm atomically and preserve the original transaction
   assert.ok(second.ledger!.expenses.every((e) => !e.confirmed));
   const saved = writeData(second, "/api/bank", req).backup;
   assert.ok(saved.ledger!.expenses.every((e) => e.confirmed));
+  const repeated = writeData(second, "/api/bank", {
+    ...req,
+    ids: [b.expense.id, a.expense.id, b.expense.id],
+  }).backup.ledger!;
+  assert.deepEqual(repeated.expenses, saved.ledger!.expenses);
+  assert.deepEqual(
+    repeated.history.map((h) => [h.action, h.record, h.revision]),
+    [["confirmed", b.expense.id, 4], ["confirmed", a.expense.id, 4]],
+  );
   assert.equal(
     summary(finance(saved), "").fields.find((f) => f.field === 66)?.amount,
     3800,
@@ -1239,6 +1248,57 @@ test("only the creating bank match can delete its expense; undo restores the exa
   assert.equal(kept.expenses.length, 1);
 });
 
+test("moving a payment preserves its allocation but the new bank row cannot delete the bill", () => {
+  const imported = bankWrite(exampleBackup(), {
+    action: "import",
+    rows: [row, { ...row, externalId: "B" }],
+    expectedIndices: [0, 1],
+  }).backup;
+  const [first, second] = imported.transactions!;
+  const draft = example();
+  draft.payments = [payment(11900, first.id)];
+  const created = bankWrite(imported, { ...save(draft), bankId: first.id }).backup;
+  const before = created.ledger!;
+  const original = draftOf(before, before.expenses[0]);
+  assert.equal(original.payments[0].links[0].created, "expense");
+
+  const edit = structuredClone(original);
+  edit.payments[0].links[0].bankId = second.id;
+  const { backup, result } = bankWrite(created, {
+    ...save(edit, before.revision), bankId: second.id, confirm: "keep",
+  });
+  const after = backup.ledger!;
+  assert.deepEqual(after.allocations, before.allocations);
+  assert.deepEqual(after.payments, before.payments);
+  assert.deepEqual(JSON.parse(after.history.find((h) => h.action === "edited")!.before), original);
+  assert.equal(bankBalances(after).get(second.id), 11900);
+  assert.equal(bankBalances(after).has(first.id), false);
+  assert.equal(after.matches[0].created, undefined);
+  assert.throws(() => bankWrite(backup, {
+    action: "unlink", bankId: second.id, matchId: after.matches[0].id,
+    payment: "deleteExpense", revision: after.revision,
+  }), { status: 409 });
+  const undone = bankWrite(backup, result.undo).backup.ledger!;
+  assert.deepEqual(undone.matches, before.matches);
+  assert.deepEqual(undone.allocations, before.allocations);
+});
+
+test("expense continuation follows the selected debit, otherwise statement order", () => {
+  const imported = bankWrite(exampleBackup(), {
+    action: "import",
+    rows: [row, { ...row, amountMinor: -5950, externalId: "B" }],
+    expectedIndices: [0, 1],
+  }).backup;
+  const [first, second] = imported.transactions!;
+  const draft = example();
+  draft.payments = [payment(5000, second.id), payment(6900, first.id)];
+  assert.equal(bankWrite(imported, save(draft)).result.continueBank, first.id);
+  const fromSecond = () => bankWrite(imported, { ...save(draft), bankId: second.id });
+  assert.equal(fromSecond().result.continueBank, second.id);
+  draft.payments = [payment(5950, second.id), payment(5950, first.id)];
+  assert.equal(fromSecond().result.continueBank, undefined);
+});
+
 test("undoing a match restores an existing bill's previous paid or unpaid status", () => {
   for (const alreadyPaid of [false, true]) {
     const b = start();
@@ -1259,6 +1319,39 @@ test("undoing a match restores an existing bill's previous paid or unpaid status
     assert.equal(result.matches.length, 0);
     assert.equal(result.expenses[0].confirmed, alreadyPaid);
   }
+});
+
+test("editing or deleting an asset purchase removes its asset and Undo restores it", () => {
+  const imported = start();
+  const bankId = imported.transactions![0].id;
+  const draft = example();
+  const item = draft.expense.items[0];
+  item.category = "furniture";
+  draft.assets = [{
+    id: uuid(), itemId: item.id, name: "Desk", date: day,
+    method: "gwg", years: 13, standalone: true,
+  }];
+  draft.payments = [payment(11900, bankId)];
+  const created = bankWrite(imported, { ...save(draft), bankId });
+  const saved = created.backup.ledger!;
+  assert.deepEqual(saved.assets, draft.assets);
+
+  const edit = structuredClone(draft);
+  edit.expense.items = [{ ...item, id: uuid(), category: "office" }];
+  assert.throws(() => bankWrite(created.backup, save(edit, saved.revision)), /Invalid request/);
+  assert.deepEqual(saved.assets, draft.assets);
+  edit.assets = [];
+  const edited = bankWrite(created.backup, save(edit, saved.revision));
+  assert.deepEqual(edited.backup.ledger!.assets, []);
+  const restored = bankWrite(edited.backup, edited.result.undo).backup;
+  assert.deepEqual(restored.ledger!.assets, draft.assets);
+
+  const deleted = bankWrite(restored, {
+    action: "deleteExpense", id: draft.expense.id, revision: restored.ledger!.revision,
+  });
+  assert.deepEqual(deleted.backup.ledger!.assets, []);
+  const undone = bankWrite(deleted.backup, deleted.result.undo).backup.ledger!;
+  assert.deepEqual(draftOf(undone, undone.expenses[0]), draftOf(saved, saved.expenses[0]));
 });
 
 test("deleting an older expense releases its share, preserves the other bill and can be undone", () => {

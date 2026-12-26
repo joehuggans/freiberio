@@ -588,7 +588,7 @@ function Incoming({
     } catch {}
   const conflicting = invoice && (!fx || fx.ready) &&
     (!external || (totalValid && invoice.total > 0)) && !matchesStatement(row, invoice, fee, unit);
-  // Mirror the two save paths in vault/bank.ts. Only a plain EUR credit
+  // Mirror the two save paths in vault/bank-sales.ts. Only a plain EUR credit
   // can be split. A fee, foreign amount or external invoice needs the
   // entire credit to prove one settlement against the invoice total.
   const simple = !external && same && row.currencyCode === "EUR" && !adjust && !row.original;
