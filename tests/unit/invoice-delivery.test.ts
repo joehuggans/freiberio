@@ -81,6 +81,27 @@ test("a manual send needs the issued number and a date from issue through today 
     assert.equal(post(data, { ...input, sentOn }).invoiceDeliveries![0].sentOn, sentOn);
 });
 
+test("replies to manual sends stay private and separate from provider delivery", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-03T23:00:00Z") });
+  const data = issuedWorkspace();
+  const request = mark(data);
+  for (const acknowledgedOn of ["2026-12-02", "2026-12-05", "invalid"])
+    assert.throws(() => post(data, { ...request, acknowledgedOn }));
+  const sent = post(data, request);
+  const acknowledged = post(sent, {
+    ...request, previousId: sent.invoiceDeliveries![0].id, acknowledgedOn: "2026-12-04",
+  });
+  for (const status of ["sent", "acknowledged"])
+    assert.equal((await read(acknowledged, "status=" + status)).count, 1);
+  for (const status of ["email", "delivered"])
+    assert.equal((await read(acknowledged, "status=" + status)).count, 0);
+  const edit = { ...request, previousId: acknowledged.invoiceDeliveries![1].id };
+  assert.throws(() => post(acknowledged, { ...edit, sentOn: null, acknowledgedOn: "2026-12-04" }));
+  const corrected = post(acknowledged, edit);
+  assert.equal((await read(corrected, "status=acknowledged")).count, 0);
+  assert.equal(readWorkspaceBackup(JSON.stringify(corrected)).invoiceDeliveries![1].acknowledgedOn, "2026-12-04");
+});
+
 test("edits and retractions retain history and reject retries even after clearing", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-20") });
   const data = issuedWorkspace();

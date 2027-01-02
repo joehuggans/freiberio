@@ -1,5 +1,5 @@
 /**
- * @file Manual send records for numbered documents in the unlocked workspace.
+ * @file Manual sends and reply dates for numbered documents in the unlocked workspace.
  * The invoice writer and backup reader share these checks. Recording a send
  * has no email, billing or payment side effects. See docs/invoicing-roadmap.md.
  */
@@ -12,6 +12,7 @@ const sendFields = z.strictObject({
   number: z.string().min(1).max(40),
   previousId: z.uuid().nullable(),
   sentOn: z.iso.date().nullable(),
+  acknowledgedOn: z.iso.date().optional(),
   // Delivery can be by hand or post. A recipient need not be an email address.
   recipient: z
     .string()
@@ -46,10 +47,12 @@ export function validDeliveryChange(
   if (next.previousId !== (previous?.id ?? null) || recordedOn < issuedOn)
     return false;
   if (next.sentOn === null)
-    return !!previous?.sentOn && next.recipient === undefined;
+    return !!previous?.sentOn && next.recipient === undefined && !next.acknowledgedOn;
   return (
     next.sentOn >= issuedOn &&
     next.sentOn <= recordedOn &&
-    (next.sentOn !== previous?.sentOn || next.recipient !== previous?.recipient)
+    (!next.acknowledgedOn || (next.sentOn <= next.acknowledgedOn && next.acknowledgedOn <= recordedOn)) &&
+    (next.sentOn !== previous?.sentOn || next.recipient !== previous?.recipient ||
+      next.acknowledgedOn !== previous?.acknowledgedOn)
   );
 }

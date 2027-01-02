@@ -57,6 +57,7 @@ export async function PUT(req: Request) {
         recovery: z.boolean().default(false),
         commit: z.array(z.uuid()).max(1000).default([]),
         replaceFiles: z.boolean().default(false),
+        invoiceMail: z.strictObject({ id: z.uuid(), objectId: z.uuid() }).optional(),
         envelope: envelopeSchema,
       })
       .parse(await boundedJson(req));
@@ -66,7 +67,8 @@ export async function PUT(req: Request) {
   const { envelope, expectedRevision, recovery } = input;
   if (
     envelope.workspaceId !== ctx.workspaceId ||
-    envelope.revision !== expectedRevision + 1
+    envelope.revision !== expectedRevision + 1 ||
+    (input.invoiceMail && (recovery || input.replaceFiles || input.commit.length))
   )
     return json({ error: "Invalid encrypted workspace." }, 400);
   try {
@@ -88,9 +90,33 @@ export async function PUT(req: Request) {
         },
       });
       if (!saved.count) return saved;
+      if (input.invoiceMail) {
+        // The successful conditional update serializes reservations for this
+        // workspace. No readable document or recipient enters this transaction.
+        const file = await tx.vaultObject.findFirst({
+          where: {
+            id: input.invoiceMail.objectId, workspaceId, keyId: envelope.keyId,
+            state: "committed",
+          },
+          select: { id: true },
+        });
+        if (!file) throw new Error("Could not attach the original PDF.");
+        const since = (hours: number) => tx.invoiceMailAttempt.count({
+          where: { workspaceId, createdAt: { gt: new Date(Date.now() - hours * 3_600_000) } },
+        });
+        if (await since(1) >= 20 || await since(24) >= 50)
+          throw new Error("Invoice email limit reached. Try again later.");
+        await tx.invoiceMailAttempt.create({
+          data: { workspaceId, id: input.invoiceMail.id, state: "ready" },
+        });
+      }
       // Uploads precede this transaction. Commit their inventory with the
       // envelope so a conflict or quota failure cannot switch just one side.
       if (recovery || input.replaceFiles) {
+        await tx.invoiceMailAttempt.updateMany({
+          where: { workspaceId, state: "ready" },
+          data: { state: "unsent" },
+        });
         await tx.vaultObject.updateMany({
           where: { workspaceId, state: "committed" },
           data: { state: "archived" },
@@ -122,7 +148,9 @@ export async function PUT(req: Request) {
     });
     if (!result.count) return json({ error: conflictMessage }, 409);
     return json({ ok: true });
-  } catch {
+  } catch (error) {
+    if (error instanceof Error && error.message === "Invoice email limit reached. Try again later.")
+      return json({ error: error.message }, 429);
     return json(
       { error: "Could not save your changes. Please try again." },
       500,

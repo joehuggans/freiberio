@@ -5228,10 +5228,47 @@ html:has(.drawer[open]) {
   font-size: 0.8rem;
   color: var(--muted);
 }
-.invoice-send-line .text-button {
+.invoice-send-line .text-button,
+.invoice-email .text-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: inherit;
   font-weight: 600;
   text-align: left;
+}
+.invoice-send-line .finance-actions {
+  gap: 6px 12px;
+}
+.invoice-send small {
+  display: block;
+  color: var(--muted);
+}
+.invoice-message {
+  white-space: pre-wrap;
+  max-height: 28dvh;
+  overflow: auto;
+  margin-top: 8px;
+}
+.modal .invoice-email {
+  gap: 12px;
+  font-size: .9rem;
+}
+.invoice-email textarea {
+  line-height: 1.35;
+}
+.invoice-email .finance-info {
+  gap: 4px;
+  padding: 10px 12px;
+}
+.invoice-email .finance-info span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.invoice-email .modal-footer {
+  margin-top: 0;
+  padding-top: 14px;
 }
 .invoice-send .modal-footer {
   flex-wrap: wrap;
@@ -5242,6 +5279,15 @@ html:has(.drawer[open]) {
 @media (max-width: 520px) {
   .invoice-send .modal-footer .button {
     flex: 1 1 auto;
+  }
+  .modal:has(> .invoice-email) {
+    padding: 16px;
+  }
+  .modal:has(> .invoice-email) > header {
+    margin-bottom: 16px;
+  }
+  .invoice-email .modal-footer .button {
+    padding-inline: 10px;
   }
 }
 .invoice-send details {
@@ -5257,6 +5303,21 @@ html:has(.drawer[open]) {
 }
 .invoice-send details small {
   color: var(--muted);
+}
+.email-history ol {
+  padding-inline-start: 1.6rem;
+  margin: 0;
+}
+.email-history li {
+  padding: 8px 0;
+  line-height: 1.5;
+}
+.email-history li + li {
+  border-top: 1px solid var(--line);
+}
+.email-history .text-button {
+  margin-top: 4px;
+  text-align: left;
 }
 .finance-stack article > .invoice-send {
   margin-top: 12px;

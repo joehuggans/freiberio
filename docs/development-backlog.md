@@ -171,15 +171,15 @@ Keep the first release focused on Freiberufler in Germany using EÜR. Continue t
 
 ## Reports and invoice delivery
 
-**Resume at F4.** Decide how the recipient can access one issued document. F2 records manual sends and F3 preserves the original PDF. Email sending is planned for F5.
+**Next is [F8](#hosted-document-storage).** F6 and F7 are available for fictional testing. [Live delivery events](smtp.md#invoice-delivery-events) require separate setup and verification before use.
 
 - [x] **F1 · Read-only Reports.** Reports retains filters, totals, pagination, CSV export and invoice links. Tracker owns editing, bulk billing and creating invoices from selected time. Home shows the top five projects by completed time this month or this year. See the [workspace checks](testing.md#workspace-screens).
 - [x] **F2 · Delivery status.** Filter issued invoices by **No send recorded** or **Sent manually**. [Record or correct an external send](invoicing-roadmap.md#recording-invoice-delivery) with its date and optional recipient. Each numbered document has independent history.
 - [x] **F3 · Original PDFs.** [Preserve each numbered PDF at issue](architecture.md#original-invoice-pdfs), including corrections and cancellations. Verify identical downloads and [recovery through both backup formats](backups.md#backups-with-files).
-- [ ] **F4 · Recipient access.** Compare an attachment with a protected download against the [browser encryption boundary](encryption.md#what-the-server-can-see). What would the app server and mail provider learn? How could a recipient open just one invoice without a workspace key? How would access expire or be revoked?
-- [ ] **F5 · Sending.** Confirm the recipient and use the preserved PDF for each send or resend. Use the [proposed SES event meanings](invoicing-roadmap.md#email-delivery-events) to record **Sent** automatically. How can the user retry after a lost response without sending twice or issuing another number?
-- [ ] **F6 · Delivery history.** How should delayed, bounced and delivered messages appear after a resend? Match each SES event to its own attempt and handle duplicate or out-of-order events. Keep manual sends distinguishable from confirmed delivery.
-- [ ] **F7 · Acknowledgement.** Would explicit acknowledgement be more useful than email open tracking? Review privacy, consent and reliability before enabling tracking. An image request cannot establish that the client read the invoice.
+- [x] **F4 · Recipient access.** [Prepare an email](invoicing-roadmap.md#email-attachments) with one original PDF in the unlocked browser. The [attachment decision](architecture.md#invoice-email-drafts) covers protected links, provider visibility and the limits of revocation.
+- [x] **F5 · Sending.** [Confirm each send or resend](invoicing-roadmap.md#sending-from-freiberio) of one original PDF. Record **Sent** on acceptance. [Check an interrupted attempt](architecture.md#confirmed-invoice-sends) without another submission or invoice number.
+- [x] **F6 · Delivery history.** [Review delays, deliveries and bounces](invoicing-roadmap.md#email-delivery-events) for each send. Duplicate and late events preserve the outcome of a resend. Manual sends stay separate.
+- [x] **F7 · Acknowledgement.** [Request a reply](invoicing-roadmap.md#acknowledging-receipt) and record its date privately. [Keep open and click tracking off](architecture.md#delivery-events-and-acknowledgements).
 
 ## Hosted document storage
 

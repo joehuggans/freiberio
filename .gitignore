@@ -34,6 +34,7 @@ credentials.csv
 .qa-*
 .local-backups/
 freiberio-backup-*.json
+*.[eE][mM][lL]
 /docs/local/
 /AGENTS.local.md
 /CLAUDE.md

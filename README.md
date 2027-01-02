@@ -28,7 +28,7 @@ The app works in English and German. You can choose the invoice language indepen
 | Area | Available for testing | Current limits |
 | --- | --- | --- |
 | Time and projects | Track time with a timer or enter it manually. Set hourly rates by business, client or project. Filter reports and export CSV. | Earnings estimates stay separate by currency. |
-| [Invoices](docs/invoicing-roadmap.md#issuing-and-pdf-export) | Issue invoices in English or German. Download the [original PDF](docs/architecture.md#original-invoice-pdfs) saved at issue. [Record when you sent a document](docs/invoicing-roadmap.md#recording-invoice-delivery). Correct a buyer's street address, cancel or prepare a linked replacement. | Completed professional services only. Issued originals stay unchanged. Adjustments need separate tax review. No invoice emailing or structured e-invoice output. |
+| [Invoices](docs/invoicing-roadmap.md#issuing-and-pdf-export) | Issue invoices in English or German. Download the [original PDF](docs/architecture.md#original-invoice-pdfs) or [prepare an email with it attached](docs/invoicing-roadmap.md#email-attachments). Record [manual sends](docs/invoicing-roadmap.md#recording-invoice-delivery), check [delivery history](docs/invoicing-roadmap.md#email-delivery-events) and [request a reply](docs/invoicing-roadmap.md#acknowledging-receipt). Correct a buyer's street address, cancel or prepare a linked replacement. | Completed professional services only. Issued originals stay unchanged. Adjustments need separate tax review. [Send through Freiberio](docs/invoicing-roadmap.md#sending-from-freiberio) or use your mail app. No structured e-invoice output. |
 | [Expenses and payments](docs/accounting.md#statement-import-and-payments) | Attach encrypted receipts, import bank CSVs and split expenses. Allocate plain EUR credits to part of an invoice or several EUR invoices. | Converted or fee-bearing credits require a single full settlement. No live bank connections. |
 | [German tax preview](docs/accounting.md#taxes) | Trace confirmed 2026 records to Anlage EÜR, VAT advance returns (UStVA) and annual VAT (USt 2 A). | Selected cases only. [VAT-exempt professional services](docs/accounting.md#vat-exempt-professional-services) are excluded. There is no filing, submitted-return archive or period locking. |
 
@@ -89,9 +89,9 @@ Already have a database? Skip setup and read the [database guide](docs/developme
 
 ## Privacy and recovery
 
-The unlocked browser handles business records and encrypts them before upload. The server can still see account details and access metadata. A compromised device or website can expose unlocked data. [Account recovery](docs/authentication.md) cannot recover your encryption key.
+The unlocked browser handles business records and encrypts them before upload. The server can still see account details and access metadata. If you [confirm sending an invoice](docs/encryption.md#confirmed-invoice-email), the server briefly handles that readable email and PDF for the mail service. A compromised device or website can expose unlocked data. [Account recovery](docs/authentication.md) cannot recover your encryption key.
 
-Keep your recovery key separate from encrypted backups. Downloaded PDFs, CSVs and optional plaintext backups are readable outside the workspace. See [how encryption works](docs/encryption.md) and [how to restore a backup](docs/backups.md).
+Keep your recovery key separate from encrypted backups. Downloaded PDFs, email drafts, CSVs and optional plaintext backups are readable outside the workspace. See [how encryption works](docs/encryption.md) and [how to restore a backup](docs/backups.md).
 
 ## Licence
 

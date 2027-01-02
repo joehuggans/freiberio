@@ -12,7 +12,7 @@ import type { DraftInvoice } from "../../src/lib/invoices";
 import { emptyLedger } from "../../src/lib/ledger";
 import { parseWorkspaceBackup, type WorkspaceBackup } from "../../src/lib/workspace-backup";
 import {
-  encryptedBackup, lockVault, openVault, readReceipt, workspaceRequest,
+  encryptedBackup, lockVault, openVault, readReceipt, sendInvoiceEmail, workspaceRequest,
 } from "../../src/lib/vault/client";
 import {
   decryptWorkspace, encode, encryptWorkspace, generateRecoveryKey, importRecoveryKey,
@@ -40,6 +40,7 @@ async function setup(t: TestContext, data = exampleBackup()) {
     workspaceId: "pdf-test", keyId: crypto.randomUUID(), revision: 1,
   });
   const objects = vaultObjects();
+  const attachments: { filename: string; pdf: string }[] = [];
   const commits: string[][] = [];
   const failures = { fonts: false, upload: false, readBack: false };
   openVault("pdf-test", key, envelope, data);
@@ -54,6 +55,17 @@ async function setup(t: TestContext, data = exampleBackup()) {
       if (failures.readBack && !init?.method) return new Response(new Uint8Array(32));
       return objects.request(path, init);
     }
+    if (path === "/api/invoice-mail") {
+      const { id, filename, pdf, sender } = JSON.parse(String(init?.body));
+      attachments.push({ filename, pdf });
+      return Response.json({
+        id,
+        result: {
+          state: "accepted", messageId: id, acceptedAt: new Date().toISOString(), local: sender.local,
+          ...(!sender.local && { events: [{ kind: "delivered", at: new Date().toISOString() }] }),
+        },
+      });
+    }
     assert.equal(path, "/api/vault");
     if (init?.method === "PUT") {
       const body = JSON.parse(String(init.body));
@@ -66,7 +78,7 @@ async function setup(t: TestContext, data = exampleBackup()) {
   const post = (body: object, path = "/api/invoices") =>
     workspaceRequest(path, { method: "POST", body: JSON.stringify(body) });
   const saved = () => decryptWorkspace(key, envelope);
-  return { data, key, failures, objects, commits, post, saved };
+  return { data, key, failures, objects, commits, post, saved, attachments };
 }
 
 test("render, upload and verification failures cannot publish an invoice or bill time", async (t) => {
@@ -107,7 +119,7 @@ test("existing evidence can leave no space to issue an invoice", async (t) => {
 });
 
 test("correction, cancellation and replacement each retain their own PDF", async (t) => {
-  const { data, post, saved, commits } = await setup(t);
+  const { data, post, saved, commits, attachments, failures } = await setup(t);
   assert.ok((await post(approval(data))).ok);
   const first = (await saved()).invoicePdfs![0];
   const bytes = await readReceipt(first.file);
@@ -143,6 +155,19 @@ test("correction, cancellation and replacement each retain their own PDF", async
   assert.deepEqual(originals[0], first);
   assert.ok(encode(await readReceipt(first.file)) === encode(bytes));
 
+  failures.fonts = true;
+  for (const { invoiceId, number, file } of originals) {
+    await sendInvoiceEmail({
+      action: "send", confirmed: true, invoiceId, number, digest: file.digest, previousId: null,
+      sender: { address: "billing@example.test", local: true },
+      draft: { recipient: "buyer@example.test", subject: number, message: "" },
+    });
+    assert.deepEqual(attachments.at(-1), { filename: file.filename, pdf: encode(await readReceipt(file)) });
+  }
+  const { invoiceEmails, ...unchanged } = await saved();
+  assert.deepEqual(unchanged, result);
+  assert.deepEqual(invoiceEmails!.map((attempt) => attempt.number), originals.map((pdf) => pdf.number));
+
   const bad = structuredClone(result);
   bad.invoicePdfs![1].file.objectId = first.file.objectId;
   assert.throws(() => parseWorkspaceBackup(bad));
@@ -157,6 +182,39 @@ test("correction, cancellation and replacement each retain their own PDF", async
     ...first, file: { ...first.file, id: crypto.randomUUID(), objectId: crypto.randomUUID() },
   });
   assert.throws(() => parseWorkspaceBackup(duplicate));
+});
+
+test("both portable backups retain delivery reports and reply history on the original PDF", async (t) => {
+  const { data, key, post, saved, attachments } = await setup(t);
+  assert.ok((await post(approval(data))).ok);
+  const { invoiceId, number, file } = (await saved()).invoicePdfs![0];
+  await sendInvoiceEmail({
+    action: "send", confirmed: true, invoiceId, number, digest: file.digest, previousId: null,
+    sender: { address: "billing@example.test", local: false }, requestedReply: true,
+    draft: { recipient: "buyer@example.test", subject: number, message: "Please reply." },
+  });
+  const before = await saved();
+  const attemptId = before.invoiceEmails![0].id;
+  assert.ok((await post({
+    action: "acknowledge", invoiceId, number, attemptId, previousId: null, receivedOn: "2026-12-20",
+  })).ok);
+  const snapshot = await saved();
+  const encrypted = await encryptedBackup();
+  const plain = await (await workspaceRequest("/api/backups")).json();
+  const restore = (backup: WorkspaceBackup, revision: string) =>
+    post({ backup, objects: plain.objects, revision }, "/api/backups");
+  assert.match((await (await restore(before, plain.revision)).json()).error, /invoice send records/);
+  for (const [payload, files, readable] of [
+    [encrypted.envelope, encrypted.objects, false],
+    [plain.backup, plain.objects, true],
+  ] as const) {
+    const restored = await unpack(JSON.stringify(bundle(payload, files, readable)), key);
+    assert.deepEqual(restored.backup.invoiceEmails, snapshot.invoiceEmails);
+    assert.ok(restored.objects[file.objectId] === encode(await readReceipt(file)));
+  }
+  assert.ok((await restore(snapshot, plain.revision)).ok);
+  assert.deepEqual((await saved()).invoiceEmails, snapshot.invoiceEmails);
+  assert.equal(attachments.length, 1);
 });
 
 test("a standalone invoice PDF survives both backup formats and cannot be lost or replaced on restore", async (t) => {

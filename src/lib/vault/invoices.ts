@@ -1,6 +1,6 @@
 /**
  * @file Read and edit invoice drafts, reserve time, issue frozen documents and
- * record external sends inside a private workspace copy. See docs/development.md
+ * record sends and replies inside a private workspace copy. See docs/development.md
  * for source-entry and numbering invariants.
  */
 
@@ -9,6 +9,7 @@ import { invoiceChecks } from "../tax-overview";
 import { finance } from "../ledger-validation";
 import { adjustmentSchema, prepareAdjustment } from "../invoice-adjustment";
 import { deliveryEditSchema, validDeliveryChange } from "../invoice-delivery";
+import { deliveryState, emailStatus, replyEditSchema, validReply, type EmailAttempt } from "../invoice-send";
 import { emptyLedger, invoiceBalances } from "../ledger";
 import { berlinDay } from "../invoice-number";
 import { issuedSchema, prepareDocument, reviewSchema } from "../invoice-issue";
@@ -53,6 +54,9 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
             pdfs: data.invoicePdfs?.filter((pdf) => pdf.invoiceId === invoice.id),
             deliveries: data.invoiceDeliveries?.filter(
               (delivery) => delivery.invoiceId === invoice.id,
+            ),
+            emails: data.invoiceEmails?.filter(
+              (email) => email.invoiceId === invoice.id,
             ),
             adjustments: data.ledger?.adjustments?.filter(
               (a) => a.originalId === invoice.id,
@@ -154,6 +158,12 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     data.invoiceDeliveries?.map((delivery) => [delivery.number, delivery]),
   );
   const pdfs = new Map(data.invoicePdfs?.map((pdf) => [pdf.number, pdf]));
+  const emails = new Map<string, EmailAttempt[]>();
+  for (const email of data.invoiceEmails ?? []) {
+    const attempts = emails.get(email.number) ?? [];
+    attempts.push(email);
+    emails.set(email.number, attempts);
+  }
   const matches = data.invoices.filter((invoice) => {
     const doc = invoice.issued;
     if (
@@ -163,10 +173,18 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
     ) return false;
     if (!filter) return true;
     if (checks) return checks.has(invoice.id);
-    if (filter === "sent" || filter === "unrecorded") {
+    if (["sent", "unrecorded", "email", "pending", "delayed", "delivered", "bounced", "acknowledged"].includes(filter)) {
       if (!doc) return false;
-      const sent = !!latest.get(doc.number)?.sentOn;
-      return filter === "sent" ? sent : !sent;
+      const manual = !!latest.get(doc.number)?.sentOn;
+      const { latest: last, sent } = emailStatus(emails.get(doc.number) ?? []);
+      if (filter === "sent") return manual;
+      if (filter === "email") return !!sent;
+      if (filter === "acknowledged")
+        return !!latest.get(doc.number)?.acknowledgedOn || !!sent?.replies?.at(-1)?.receivedOn;
+      const pending = last?.result.state === "pending";
+      if (filter === "pending") return pending;
+      if (filter === "unrecorded") return !manual && !sent && !pending;
+      return sent && deliveryState(sent.result) === filter;
     }
     if (filter === "past")
       return doc && doc.due < today && balance(invoice.id, invoice.totalMinor!).outstanding > 0;
@@ -187,11 +205,30 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
           ...invoice,
           ...balance(invoice.id, invoice.totalMinor!),
           pdfs: pdf ? [pdf] : [],
+          emails: emails.get(invoice.issued.number),
           deliveries: delivery ? [delivery] : [],
         };
       }),
     count: matches.length,
   };
+}
+
+/** A reply is a private sender observation. It never sets an SES outcome. */
+function recordReply(data: WorkspaceBackup, request: unknown) {
+  const parsed = replyEditSchema.safeParse(request);
+  if (!parsed.success) invalid("Check the acknowledgement date.");
+  const { attemptId, invoiceId, number, previousId, receivedOn } = parsed.data;
+  const attempt = data.invoiceEmails?.find((item) =>
+    item.id === attemptId && item.invoiceId === invoiceId && item.number === number,
+  );
+  const previous = attempt?.replies?.at(-1);
+  if (attempt?.result.state !== "accepted" || attempt.result.local || previousId !== (previous?.id ?? null))
+    invalid("Reload the invoice and check its send record.", 409);
+
+  const reply = { id: crypto.randomUUID(), recordedAt: nowISO(), previousId, receivedOn };
+  if (!validReply(reply, previous, attempt.result.acceptedAt)) invalid("Check the acknowledgement date.");
+  (attempt.replies ??= []).push(reply);
+  return invoicesRead(data, new URLSearchParams({ id: invoiceId }));
 }
 
 /**
@@ -201,7 +238,7 @@ export function invoicesRead(data: WorkspaceBackup, params: URLSearchParams) {
  */
 function recordDelivery(data: WorkspaceBackup, request: unknown) {
   const parsed = deliveryEditSchema.safeParse(request);
-  if (!parsed.success) invalid("Check the sent date and optional recipient.");
+  if (!parsed.success) invalid("Check the send date, recipient and any reply date.");
   const { action, ...change } = parsed.data;
   const invoice = data.invoices.find((item) => item.id === change.invoiceId);
   if (!invoice?.issued) invalid("Only issued documents can be marked as sent.", 409);
@@ -218,7 +255,7 @@ function recordDelivery(data: WorkspaceBackup, request: unknown) {
 
   const delivery = { ...change, id: crypto.randomUUID(), recordedAt: nowISO() };
   if (!validDeliveryChange(delivery, previous, document.date))
-    invalid("Check the sent date and optional recipient.");
+    invalid("Check the send date, recipient and any reply date.");
   (data.invoiceDeliveries ??= []).push(delivery);
   return invoicesRead(data, new URLSearchParams({ id: invoice.id }));
 }
@@ -280,9 +317,10 @@ function reviewedDraft(
 export function invoicesWrite(data: WorkspaceBackup, body: unknown) {
   const request = z.record(z.string(), z.unknown()).parse(body);
   const action = z
-    .enum(["save", "delete", "issue", "issue-preview", "adjust", "delivery"])
+    .enum(["save", "delete", "issue", "issue-preview", "adjust", "delivery", "acknowledge"])
     .parse(request.action);
   if (action === "delivery") return recordDelivery(data, request);
+  if (action === "acknowledge") return recordReply(data, request);
   const timestamp = nowISO();
   const target = action === "issue-preview"
     ? reviewedDraft(data, request, timestamp)

@@ -4,7 +4,66 @@ Freiberio uses Nodemailer, a Node.js library, to send [account emails](authentic
 
 **One connection can send several kinds of email.** With [Amazon SES Mail Manager](https://docs.aws.amazon.com/ses/latest/dg/smtp-credentials-mail-manager.html), the SMTP endpoint is the address of the outgoing mail server. Nodemailer connects to it over TLS and signs in with a password that only the server needs. People using Freiberio keep their usual sign-in method.
 
-The visible sender comes from `MAIL_FROM`. Use a verified address for external mail. The app sends no invoices, backups or other [workspace contents](encryption.md).
+The visible sender comes from `MAIL_FROM`. Use a verified address for external mail. [Confirmed invoice sends](#invoice-email) share the connection and have separate permissions and limits.
+
+## Invoice email
+
+- **DDEV.** [Prepare and review](invoicing-roadmap.md#sending-from-freiberio) a fictional message. The local configuration always uses Mailpit at `127.0.0.1:1025`. **Mailpit only** indicates local capture. Check the original filename, address and attachment there. The mail service holds a readable copy.
+- **External SES.** Invoice mail stays off until `INVOICE_MAIL_OWNER` matches the verified Freiberio sign-in address allowed to send from this installation. Set it in private server configuration only. Configure the [SMTP connection](#3-test-ses-from-your-computer) and its authorised `MAIL_FROM` address, then restart the app. A business profile cannot override that sender. Test the relay's [acceptance response and message ID](https://docs.aws.amazon.com/ses/latest/dg/troubleshoot-smtp.html) before relying on it. No external service is required for the local test suite.
+- **Limits.** Per workspace, 20 reservations in the last hour or 50 in 24 hours block a new one. Failed attempts count. The account email counters remain separate. `SMTP_ENABLED=false` disables both kinds of sending after restart. Status checks remain available.
+- **Deployment.** Use HTTPS and exclude the [confirmed mail request](encryption.md#confirmed-invoice-email) from body logging, tracing and disk buffering. Allow up to 14,200,000 request bytes for one encoded PDF of at most 10 MiB plus text. Never store external credentials or SMTP responses in browser settings.
+
+## Invoice delivery events
+
+Optional for external sends. Leave both invoice event settings empty for SMTP acceptance alone. A partial or invalid pair disables external invoice sending. DDEV ignores both and rejects event requests. Replies go to the sending mailbox, so use a monitored `MAIL_FROM` when [asking for a reply](invoicing-roadmap.md#acknowledging-receipt).
+
+1. Confirm the selected Region in **AWS Settings → View all projects → Overview → Additional Info → Region**. Check service availability, plan and spending limits before enabling resources. Use the same Region for sending, [the SES configuration set](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-send-email.html) and its [EventBridge destination](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-add-event-destination-eventbridge.html). Select only send, delivery delay, delivery and bounce events. Keep open and click tracking disabled on all destinations for this set.
+2. Set `INVOICE_MAIL_CONFIGURATION_SET` to the set name, for example `invoice-mail`. Set `INVOICE_MAIL_EVENT_SECRET` to 32 new random bytes encoded as 64 lowercase hexadecimal characters. Store this separate secret in private server configuration and an [EventBridge API key connection](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-target-connection-auth.html) under header name `x-freiberio-events-key`. Restart the app. Never reuse SMTP credentials or the authentication secret.
+3. Configure an [API destination](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-api-destinations.html) for HTTPS POST to `/api/invoice-mail/events` on the app origin. Restrict its invocation role to this target. Exclude the key and request body from logging and traces. Raw SES events can contain addresses, headers and diagnostics. Limit access and retention in AWS. Never forward a raw event to Freiberio.
+4. On the default bus, restrict the [rule](https://docs.aws.amazon.com/ses/latest/dg/monitoring-eventbridge.html) to the sending project, the selected Region and the dedicated configuration set. Replace the sample project ID, Region and name before enabling it.
+
+```json
+{
+  "account": ["123456789012"],
+  "region": ["eu-north-1"],
+  "source": ["aws.ses"],
+  "detail-type": ["Email Sent", "Email Delivery Delayed", "Email Delivered", "Email Bounced"],
+  "detail": {
+    "mail": {
+      "tags": {
+        "ses:configuration-set": ["invoice-mail"],
+        "attempt": [{ "exists": true }]
+      }
+    }
+  }
+}
+```
+
+Use the target's [input transformer](https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html) with the following input paths.
+
+```json
+{
+  "eventKey": "$.detail.mail.tags.attempt[0]",
+  "messageId": "$.detail.mail.messageId",
+  "type": "$.detail-type",
+  "sentAt": "$.detail.mail.timestamp",
+  "at": "$.time"
+}
+```
+
+The input template must produce exactly these five fields.
+
+```json
+{
+  "eventKey": "<eventKey>",
+  "messageId": "<messageId>",
+  "type": "<type>",
+  "sentAt": "<sentAt>",
+  "at": "<at>"
+}
+```
+
+Test the projection with fictional events in the EventBridge sandbox before enabling the rule. Verify the relay passes the SES configuration and tag headers and returns the same provider ID as `detail.mail.messageId`. Check the [four outcomes](invoicing-roadmap.md#email-delivery-events) and monitor failed invocations. A successful response also covers duplicates and unmatched tags. A 403 indicates disabled or invalid authentication, a 400 indicates an invalid projection and a 503 allows retry. Missing reports cannot confirm delivery.
 
 ## 1. Try it now with Mailpit
 

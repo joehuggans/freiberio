@@ -219,7 +219,15 @@ Save a workspace with attachments, lock it, reopen it and restore a portable enc
 
 [Invoice PDF tests](../tests/unit/invoice-pdfs.test.ts) exercise failures before publication, separate numbered originals and repeated restores. [Encryption integration](../tests/integration/encryption-integration.ts) checks a PDF alongside a receipt on the private volume, including locked export, cross-account isolation and fresh storage IDs. [Core browser checks](../tests/browser/core-browser.ts) compare downloaded adjustment digests with the originals and verify the restored links.
 
+[Email tests](../tests/unit/invoice-email.test.ts) check bilingual defaults, address and header validation, Unicode and MIME encoding. The [invoice](../tests/browser/invoice-browser.ts) and [core](../tests/browser/core-browser.ts) flows [decode each draft](../tests/browser/invoice-email-browser.ts) and compare the single attachment byte for byte with the selected invoice, correction or cancellation. Cancel during a pending read. Test missing and damaged files, retry, edits, a second download after marking a send and older documents without originals. Verify that downloading leaves the encrypted workspace unchanged. Never send test invoices.
+
 The separate [infrastructure recovery drill](backups.md#infrastructure-recovery-drill) must also restore the database and private file storage on a fresh instance.
+
+[Sending tests](../tests/unit/invoice-send.test.ts) cover failed reservations, locking, lost acknowledgements, stale attempts and restore. [Transport tests](../tests/unit/invoice-mail-server.test.ts) check sender permissions, input validation, SMTP acceptance and uncertain results. The [browser flow](../tests/browser/invoice-email-browser.ts) intercepts the mail endpoint, checks review and cancellation, loses a response and reloads before checking the existing attempt. An explicit resend must have a new ID and the same PDF. The [DDEV integration](../tests/integration/invoice-mail.ts) checks isolation and competing workers against MySQL. A private loopback receiver verifies the SMTP message in memory without forwarding it.
+
+For [delivery reports](smtp.md#invoice-delivery-events), use synthetic notifications only. The integration checks simulate an event before the SMTP reply, recovery after a lost reply, duplicate concurrent deliveries, a late delay, a mismatched message ID and a bounce on the earlier attempt. The event endpoint rejects even authenticated browser sessions in DDEV. Unit checks cover the dedicated connection key, exact fields, a lock or revision conflict during refresh and preserving later evidence on restore.
+
+Check the reply request in both the decoded draft and the confirmed message. The invoice browser checks record a reply against a manual send, refresh two attempts, record and clear the resend's reply and reload. The [manual send tests](../tests/unit/invoice-delivery.test.ts) check reply dates and filter independence. The [portable backup tests](../tests/unit/invoice-pdfs.test.ts) include delivery evidence and acknowledgements in both formats.
 
 ## Core accounting
 

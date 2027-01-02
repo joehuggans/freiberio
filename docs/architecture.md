@@ -18,10 +18,17 @@ flowchart LR
     Pages[Pages and Better Auth] --> SQL[(MySQL)]
     Vault[Vault handlers] -->|envelope and inventory| SQL
     Vault -->|encrypted files| Files[(Private directory)]
+    Mail[Invoice mail handler] -->|attempt receipt| SQL
+    Events[Delivery event handler] -->|tag, ID, outcome and times| SQL
     Ref[VAT reference handler]
   end
   UI <-->|session and route| Pages
   Client <-->|ciphertext and sync metadata| Vault
+  Client -->|one confirmed email and PDF| Mail
+  Mail --> Relay[SMTP relay]
+  Relay -->|optional SES reports| Bridge[EventBridge]
+  Bridge -->|selected fields only| Events
+  Client <-->|opaque IDs and outcomes| Mail
   UI -->|whole table| Ref
   Ref --> BMF[Public BMF data]
   Pages --> SMTP[Account mail]
@@ -52,6 +59,8 @@ flowchart LR
 | `Workspace` | Zero or one per user, keyed by unique owner. Can exist before encryption setup. |
 | `EncryptedWorkspace` | Zero or one per workspace. The payload is a serialized envelope. Its revision and key ID also have columns for conditional updates. |
 | `VaultObject` | Many per workspace. Tracks opaque ID, key ID, size, state and creation time. Bytes live separately under `FREIBERIO_OBJECT_DIR`. Restoring SQL alone loses access to originals. |
+| `InvoiceMailAttempt` | One row per workspace and random attempt ID. Creation time, state, acceptance time, message ID and local capture indicator support [safe status checks](#confirmed-invoice-sends). Configured external sends also have a unique, server-generated event key. |
+| `InvoiceMailEvent` | One row per event key, kind and event time. The key references one attempt. Deleting the workspace cascades through both mail tables. |
 
 **Inside the decrypted snapshot.** [WorkspaceBackup](../src/lib/workspace-backup.ts) is also the live data model. It contains a workspace description, optional business profile, clients, projects, entries and invoices. Newer versions add bank accounts, transactions and a [Ledger](../src/lib/ledger.ts). Relationships below are logical ID references, checked in the browser.
 
@@ -232,7 +241,7 @@ The shared [integer ratio](../src/lib/accounting/calculations/rounding.ts) and [
 | Review unsaved work | [previewInvoice](../src/lib/vault/invoices.ts) runs the draft save checks on a disposable copy. On confirmation, `reviewedDraft` rebuilds it on the current snapshot and compares the ordered lines, source time, totals and notes. Only generated IDs for new records and invoice timestamps can differ. The existing issue checks run before one encrypted save. | [Direct issue](../tests/unit/invoice-issue.test.ts) checks new invoices, edited drafts, changed time and altered previews. |
 | Issue or adjust | [invoicesWrite](../src/lib/vault/invoices.ts) parses the approval with the same strict schema used to rebuild the document. A malformed or mismatched issue document returns 409. Only the rebuilt document can consume a number. | [Issue](../tests/unit/invoice-issue.test.ts) covers reordered fields, a missing optional logo, invalid approvals and reversed notices. [Adjustments](../tests/unit/invoice-adjustments.test.ts) check the original number and sequence. |
 | Record an external send | [recordDelivery](../src/lib/vault/invoices.ts) checks the invoice ID, document number and previous send ID. A stale form or replay returns 409. Each correction to the send leaves the issued document intact. | [Manual sends](../tests/unit/invoice-delivery.test.ts) cover retries after clearing. [Adjustments](../tests/unit/invoice-adjustments.test.ts) verify independent histories by number. |
-| Restore while unlocked | [checkRestoreHistory](../src/lib/vault/client.ts) looks up issued invoices, adjustments and manual sends by ID after parsing. Schema parsing can normalize property order. Each invoice includes its ordered lines. The next invoice number cannot decrease. | [Restore](../tests/unit/invoice-issue.test.ts) accepts equivalent parsed keys and rejects a changed buyer address or reversed lines before any write. |
+| Restore while unlocked | [checkRestoreHistory](../src/lib/vault/client.ts) looks up issued invoices, adjustments, email attempts and manual sends by ID after parsing. [preservesAttempt](../src/lib/invoice-send.ts) allows new evidence on the same send. Schema parsing can normalize property order. Each invoice includes its ordered lines. The next invoice number cannot decrease. | [Restore](../tests/unit/invoice-issue.test.ts) accepts equivalent parsed keys and rejects a changed buyer address or reversed lines before any write. [Send tests](../tests/unit/invoice-send.test.ts) cover removal of delivery reports. |
 
 ### Invoice delivery records
 
@@ -245,6 +254,35 @@ The shared [integer ratio](../src/lib/accounting/calculations/rounding.ts) and [
 After `invoicesWrite` validates the approval, [workspaceRequest](../src/lib/vault/client.ts) calls [stageInvoicePdf](../src/lib/vault/invoice-pdfs.ts) with the private candidate. It renders the validated records, encrypts the PDF and verifies the upload. The [vault transaction](../src/app/api/vault/route.ts) commits the pending object ID with the new snapshot. A failed upload or rejected save leaves the invoice, time links and sequence unchanged. All originals share the [file limits](encryption.md#supporting-documents).
 
 The optional `invoicePdfs` collection links each file to an invoice ID and a unique document number. A correction shares the ID but has a new number. Keeping the file metadata separate lets [restore](backups.md#backups-with-files) change storage IDs without editing a frozen invoice or adjustment. [Invoice reads](../src/lib/vault/invoices.ts) supply the original for list downloads and all related PDFs for the detail view. A missing or corrupt referenced file blocks that download. Documents predating PDF storage can still be rendered from their saved data. They are never backfilled as originals.
+
+### Invoice email drafts
+
+**2 January 2027 · F4.** Use an [attachment](invoicing-roadmap.md#email-attachments) so a recipient can read exactly one document offline without a workspace key or account. A protected link could expire or block future downloads, but would need separate access controls and a way to decrypt just that document. Neither approach can recall a saved copy. An attachment has no expiry and allows forwarding. See [what the app server and mail provider can see](encryption.md#what-the-server-can-see).
+
+[InvoiceDelivery](../src/components/invoice-delivery.tsx) selects the original by document number. [InvoiceEmailDialog](../src/components/invoice-email.tsx) keeps edits in memory and calls [readReceipt](../src/lib/vault/client.ts) on download. A failed read, a lock during the request or closing the dialog prevents export. There is no rendering fallback, change to backup formats or send record.
+
+The browser builds a [multipart message](../src/lib/invoice-email.ts) with a [UTF-8 subject](https://www.rfc-editor.org/rfc/rfc2047.html#section-2), plain text and one [PDF attachment](https://www.rfc-editor.org/rfc/rfc2183.html#section-2.2). [Base64](https://www.rfc-editor.org/rfc/rfc2045.html#section-6.8) preserves the bytes. A [mailto link](https://www.rfc-editor.org/rfc/rfc6068.html#section-2) cannot portably supply an attachment. The `.eml` file requests editing with `X-Unsent: 1`. Support depends on the mail app, which chooses the sending account and sets the send date.
+
+### Confirmed invoice sends
+
+**2 January 2027 · F5.** A user can send from any device without installing a helper or putting SMTP credentials in the browser. The cost is a [narrow privacy exception](encryption.md#confirmed-invoice-email) for one confirmed message. Downloading an email draft remains available without this handoff.
+
+1. [sendInvoiceEmail](../src/lib/vault/client.ts) refreshes the unlocked snapshot and checks the previous attempt for that number. It authenticates the preserved PDF and checks the approved digest. The [conditional vault save](../src/app/api/vault/route.ts) commits a pending encrypted entry and a `ready` reservation together, checking file ownership and [limits](smtp.md#invoice-email). A stale tab cannot dispatch a second attempt.
+2. The browser submits the confirmed mail separately. The [route](../src/app/api/invoice-mail/route.ts) checks origin, owner, workspace, body size, sender and [request shape](../src/lib/invoice-send.ts). Only the worker moving a fresh reservation from `ready` to `sending` may contact SMTP. [Submission](../src/lib/invoice-mail-server.ts) uses one fixed sender, one recipient and one in-memory attachment. The browser verifies the actual PDF against the encrypted record. The server cannot independently read that record.
+3. [SES acceptance](https://docs.aws.amazon.com/ses/latest/dg/troubleshoot-smtp.html) supplies a message ID. The server saves the outcome before replying. The browser records it in the [encrypted history](backups.md#invoice-send-history). Mailpit uses the local message ID and a local-only flag. The [attempt tag](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-send-email.html) supports later correlation.
+4. A status check carries only opaque IDs and closes any unused reservation. A late submission then cannot send. Reservations expire for dispatch after five minutes. A failure known to precede submission allows a new attempt. A crash or uncertain reply after submission can leave `sending` unresolved. The system blocks another submission until there is evidence of the outcome.
+
+### Delivery events and acknowledgements
+
+**2 January 2027 · F6.** [EventBridge projects five fields](smtp.md#invoice-delivery-events) before calling the [event route](../src/app/api/invoice-mail/events/route.ts). Forwarding the complete SES report would expose readable business data again. The server authenticates the connection and limits JSON to 1,024 bytes. When claiming a configured external submission it generates a fresh UUID for the SES attempt tag. A browser can choose its own reservation ID, so that ID alone cannot establish provider acceptance.
+
+[recordProviderEvent](../src/lib/invoice-events.ts) can resolve a matching `sending` row using the SES send time and message ID, even if a worker lost the SMTP reply. The first acceptance wins. A subsequent report must match both the server tag and exact provider ID. `Email Sent` establishes acceptance only. The other three kinds use the event's UTC time. A unique database key collapses repeats and retains separate delays. [deliveryState](../src/lib/invoice-send.ts) prefers the latest delivery or bounce over a delay. A bounce wins a tie. Every distinct report remains visible on its own attempt.
+
+[refreshDeliveries](../src/lib/vault/client.ts) checks accepted external attempts in batches of 100 via the authenticated [mail route](../src/app/api/invoice-mail/route.ts). A read-only query cannot close a reservation. The unlocked browser verifies the attempt and message IDs, merges evidence and saves one encrypted revision only when something changed. An earlier send never replaces a newer acceptance in the list. [Restore](backups.md#invoice-send-history) preserves evidence even if it arrived late.
+
+**2 January 2027 · F7.** Use a voluntary [reply request](invoicing-roadmap.md#acknowledging-receipt) in the issued language. The sender chooses it for each draft and the recipient chooses whether to reply. Consent to PDF delivery gives the app no basis to assume consent to tracking. An [open pixel](https://docs.aws.amazon.com/ses/latest/dg/configure-custom-open-click-domains.html) can reveal activity, while [background downloads and blocked content](https://support.apple.com/en-euro/guide/mail/mlhlp1205/mac) make requests unreliable evidence of reading. Keep tracking disabled. Revisit privacy and consent independently before any change.
+
+The sender records a reply date in [email history](../src/components/invoice-email-history.tsx) or on a [manual send](../src/components/invoice-delivery.tsx). Both use append-only corrections in the encrypted snapshot. The mailbox holds the reply itself. Freiberio cannot authenticate the writer, infer non-receipt from silence or change a provider outcome based on this entry.
 
 ## Files, keys and external services
 
@@ -266,7 +304,7 @@ Paths in this table are relative to [src/components](../src/components/), [src/l
 | Time and reporting · `time-entry-bar.tsx`, `workspace/time-entries.tsx`, `workspace/time-summary.tsx` | The time bar uses `manual-time.ts` for local dates. `EntryForm` in `forms.tsx` preserves [unchanged timestamps](codebase-review.md#editing-a-stopped-timer) through `types.ts`. `workspace-time.ts` prepares report queries and checks invoice selections. `vault/workspace.ts` checks writes with `validation.ts` and groups report data. | `manual-time.test.ts`, `validation.test.ts`, `workspace-time.test.ts`, `vault-data.test.ts` |
 | Home · `home-dashboard.tsx` | `vault/data.ts` selects finished entries by local start date. Each month and year summary pairs `summarizeWork` with `summarizeProjectTime` in `dashboard.ts` so the cards can switch periods independently. Calendar dates come from `tax-reminders.ts`. | `dashboard.test.ts`, `vault-data.test.ts` |
 | Profile, clients and projects · `business-profile.tsx`, `workspace/directory.tsx`, `forms.tsx` | `vault/data.ts`, `vault/workspace.ts`, `profile-history.ts` and `billing.ts` resolve dated settings and currency-specific rates. | `billing.test.ts`, `tax-history.test.ts`, `vault-data.test.ts`, [project filters](../tests/browser/projects-browser.ts) |
-| Invoicing · `invoices.tsx`, `invoice-review.tsx`, `invoice-delivery.tsx` | `vault/invoices.ts` uses `invoices.ts`, `vat.ts`, `invoice-issue.ts` and `invoice-adjustment.ts` to reserve time, freeze documents and number corrections. [Original PDFs](#original-invoice-pdfs) use `vault/invoice-pdfs.ts`. [Manual sends](#invoice-delivery-records) use `invoice-delivery.ts`. | `invoices.test.ts`, `invoice-issue.test.ts`, `invoice-adjustments.test.ts`, `invoice-delivery.test.ts`, `invoice-pdfs.test.ts`, `vat.test.ts` |
+| Invoicing · `invoices.tsx`, `invoice-review.tsx`, `invoice-delivery.tsx`, `invoice-email.tsx`, `invoice-email-history.tsx` | `vault/invoices.ts` uses `invoices.ts`, `vat.ts`, `invoice-issue.ts` and `invoice-adjustment.ts` to reserve time, freeze documents and number corrections. [Original PDFs](#original-invoice-pdfs) use `vault/invoice-pdfs.ts`. [Email drafts](#invoice-email-drafts) use `invoice-email.ts`. [Confirmed sends](#confirmed-invoice-sends) use `invoice-send.ts` and `invoice-mail-server.ts`. [Delivery reports](#delivery-events-and-acknowledgements) use `invoice-events.ts`. [Manual sends](#invoice-delivery-records) use `invoice-delivery.ts`. | `invoice-send.test.ts`, `invoice-mail-server.test.ts`, `invoices.test.ts`, `invoice-issue.test.ts`, `invoice-adjustments.test.ts`, `invoice-delivery.test.ts`, `invoice-pdfs.test.ts`, `invoice-email.test.ts`, `vat.test.ts` |
 | Bank imports · `bank.tsx`, `statement-import.tsx` | `bank-csv.ts` maps with `import-profiles.ts`. `bank.ts` pairs overlaps. `vault/bank-imports.ts` resolves accounts, checks the preview and saves [import history](../src/lib/import-history.ts). | `bank.test.ts`, `imports.test.ts`, `bank-operations.test.ts` |
 | Reconciliation · `bank-tax.tsx`, `direct-classification.tsx`, `bank-split.tsx` | `bank-workflow.ts` handles navigation and direct previews. `vault/bank-classifications.ts` assigns rows and releases personal shares. `ledger-validation.ts` checks allocations and [refund links](#customer-refund-links). | `bank-workflow.test.ts`, `accounting.test.ts`, `invoice-refunds.test.ts` |
 | Expense matches · `expense-matches.tsx`, `expense-payments.tsx` | `expense-links.ts` proposes payment links. `linkBills` in `vault/bank-expenses.ts` rechecks `bill-pairs.ts` suggestions against the remaining debit. | `expense-draft.test.ts`, `bill-pairs.test.ts` |

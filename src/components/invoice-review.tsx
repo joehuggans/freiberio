@@ -243,7 +243,12 @@ export function InvoiceReview({
             </strong>
           </div>
           {issued && (
-            <InvoiceDelivery invoice={invoice} document={issued} onSaved={onAdjusted} />
+            <InvoiceDelivery
+              invoice={invoice}
+              document={issued}
+              clientEmail={context.customer.email}
+              onSaved={onAdjusted}
+            />
           )}
           {issued && (
             <InvoiceAdjustments

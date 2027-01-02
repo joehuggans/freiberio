@@ -9,6 +9,7 @@ import { documentSchema, ledgerSchema, emptyLedger } from "./ledger";
 import { finance, validateLedger } from "./ledger-validation";
 import { accountSchema, bankReference, bankTransactionSchema } from "./bank";
 import { checkDocument, issuedSchema } from "./invoice-issue";
+import { emailAttemptSchema, followsAttempt, type EmailAttempt } from "./invoice-send";
 import {
   manualDeliverySchema,
   validDeliveryChange,
@@ -170,6 +171,7 @@ export const workspaceBackupSchema = z.strictObject({
   entries: z.array(entrySchema).max(100_000),
   invoices: z.array(invoiceSchema).max(100_000),
   invoiceDeliveries: z.array(manualDeliverySchema).max(100_000).optional(),
+  invoiceEmails: z.array(emailAttemptSchema).max(100_000).optional(),
   invoicePdfs: z.array(invoicePdfSchema).max(1000).optional(),
 });
 
@@ -370,6 +372,27 @@ export function parseWorkspaceBackup(input: unknown): WorkspaceBackup {
           file.filename === number + ".pdf",
       );
       numbers.add(number);
+    }
+  }
+
+  if (data.invoiceEmails) {
+    unique(data.invoiceEmails);
+    const pdfs = new Map(data.invoicePdfs?.map((pdf) => [pdf.number, pdf]));
+    const previous = new Map<string, EmailAttempt>();
+    const messages = new Set<string>();
+    for (const attempt of data.invoiceEmails) {
+      const pdf = pdfs.get(attempt.number);
+      requireValid(
+        pdf?.invoiceId === attempt.invoiceId &&
+          pdf.file.digest === attempt.digest &&
+          followsAttempt(attempt, previous.get(attempt.number)),
+      );
+      if (attempt.result.state === "accepted") {
+        requireValid(attempt.result.local === attempt.sender.local);
+        requireValid(!messages.has(attempt.result.messageId));
+        messages.add(attempt.result.messageId);
+      }
+      previous.set(attempt.number, attempt);
     }
   }
 

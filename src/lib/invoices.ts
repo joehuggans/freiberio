@@ -99,6 +99,7 @@ export type DraftSummary = {
   // Lists include only the original's latest mark. Detail reads include
   // the complete history for this invoice and its numbered adjustments.
   deliveries?: import("./invoice-delivery").ManualDelivery[];
+  emails?: import("./invoice-send").EmailAttempt[];
   // The list needs the invoice PDF only. Details also include its adjustments.
   pdfs?: { number: string; file: import("./ledger").Receipt }[];
   outstanding?: number;

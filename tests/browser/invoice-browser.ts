@@ -12,6 +12,7 @@ import { execFileSync } from "node:child_process";
 import { PDFDocument } from "pdf-lib";
 import { chromium, type Page } from "playwright-core";
 import { switchLanguage } from "./language-browser";
+import { checkInvoiceSending, openInvoiceEmail } from "./invoice-email-browser";
 import { goToSection } from "./workspace-navigation";
 import { exampleBackup } from "../fixtures/workspace-backup";
 import { issuedWorkspace } from "../fixtures/issued-workspace";
@@ -44,6 +45,7 @@ async function checkRestoredDraft(
   await goToSection(page, "/invoices");
   await page.locator(".invoice-list-row").waitFor();
   assert.equal(await button(t("Mark as sent")).count(), 0);
+  assert.equal(await page.getByText(t("Prepare email"), { exact: true }).count(), 0);
   await page
     .locator(".invoice-list-total")
     .getByText(formatRate(7142, "GBP", locale))
@@ -114,7 +116,42 @@ async function unlock(page: Page, locale: Locale, secret: string) {
   await page.getByRole("button", { name: t("Unlock workspace"), exact: true }).click();
 }
 
-/** Issue and both download paths have already run without recording delivery. */
+/** A missing or damaged file must leave the edited draft available for retry. */
+async function checkEmailFromList(
+  page: Page,
+  locale: Locale,
+  number: string,
+  original: Buffer,
+  files: ReturnType<typeof vaultObjects>["files"],
+  objectId: string,
+) {
+  const t = translator(locale);
+  const ciphertext = files.get(objectId)!;
+  files.delete(objectId);
+  await page.getByRole("button", { name: t("PDF"), exact: true }).click();
+  await page.getByText(t("Private file storage is unavailable.")).waitFor();
+  const email = await openInvoiceEmail(page, locale, number);
+  assert.equal(await email.recipient.inputValue(), "client@example.test");
+  await email.recipient.fill("accounts@example.test");
+  await email.subject.fill("Fictional · März " + number);
+  await email.message.fill("Guten Tag,\n\nIhr Beleg für März.");
+  const alert = email.dialog.getByRole("alert");
+  await email.submit.click();
+  await alert.getByText(t("Private file storage is unavailable.")).waitFor();
+  const damaged = ciphertext.slice();
+  damaged[0] ^= 1;
+  files.set(objectId, damaged);
+  await email.submit.click();
+  await alert.getByText(t("Could not attach the original PDF.")).waitFor();
+  files.set(objectId, ciphertext);
+  assert.equal(await email.recipient.inputValue(), "accounts@example.test");
+  assert.equal(await email.subject.inputValue(), "Fictional · März " + number);
+  assert.equal(await email.message.inputValue(), "Guten Tag,\n\nIhr Beleg für März.");
+  await email.dialog.getByLabel(t("Ask for confirmation of receipt by reply")).check();
+  await email.checkDownload(original);
+}
+
+/** Issue, PDF downloads and email preparation leave delivery unrecorded. */
 async function checkSendFromList(
   page: Page,
   locale: Locale,
@@ -166,14 +203,21 @@ async function checkSendCorrection(page: Page, locale: Locale) {
   const recipient = dialog.getByLabel(t("Recipient (optional)"));
   const name = "fictional@example.test";
   await recipient.fill(name);
+  const reply = dialog.getByLabel(t("Reply received on"));
+  assert.equal(await reply.count(), 0);
+  await dialog.getByLabel(t("I received a reply confirming receipt")).check();
+  const received = await reply.inputValue();
   const clear = dialog.getByLabel(t("Marked as sent by mistake"));
   await clear.check();
   assert.equal(await recipient.count(), 0);
+  assert.equal(await reply.count(), 0);
   await clear.uncheck();
   assert.equal(await recipient.inputValue(), name);
+  assert.equal(await reply.inputValue(), received);
   assert.ok(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth));
   await dialog.getByRole("button", { name: t("Save changes") }).click();
   await delivery.getByRole("status").filter({ hasText: name }).waitFor();
+  await delivery.getByRole("status").getByText(t("Acknowledged by reply"), { exact: false }).waitFor();
   await edit.click();
   await clear.check();
   await dialog.getByRole("button", { name: t("Clear sent status") }).click();
@@ -190,6 +234,8 @@ async function checkSendPagination(page: Page, locale: Locale) {
   await page.getByLabel(t("Invoice status")).selectOption("unrecorded");
   const rows = page.locator(".invoice-list-row");
   await rows.nth(24).waitFor();
+  // These historical invoices predate original PDF storage.
+  assert.equal(await rows.getByText(t("Prepare email"), { exact: true }).count(), 0);
   await page.getByRole("button", { name: t("Next"), exact: true }).click();
   await rows.nth(1).waitFor({ state: "hidden" });
   await rows.getByRole("button", { name: t("Mark as sent") }).click();
@@ -248,7 +294,9 @@ async function main() {
       });
       const objects = vaultObjects();
       const commits: string[] = [];
+      let delayFile: Promise<void> | undefined;
       await context.route("**/api/vault/objects*", async (route) => {
+        if (delayFile) await delayFile;
         const request = route.request();
         const bytes = request.postDataBuffer();
         if (request.method() === "POST")
@@ -278,6 +326,11 @@ async function main() {
           });
       });
       const page = await context.newPage();
+      const emails: string[] = [];
+      page.on("download", (file) => {
+        const name = file.suggestedFilename();
+        if (name.endsWith(".eml")) emails.push(name);
+      });
       page.setDefaultTimeout(15000);
       page.on("pageerror", (err) => console.error(err.message));
       await page.goto(origin + "/business-profile/billing");
@@ -371,6 +424,7 @@ async function main() {
         await fits();
       }
       await checkLayout();
+      assert.equal(await page.getByText(t("Prepare email"), { exact: true }).count(), 0);
       assert.equal(
         (await download(t("Download draft PDF"))).suggestedFilename(),
         translator(language)("Draft") + ".pdf",
@@ -413,16 +467,36 @@ async function main() {
       const detail = await download(t("Download PDF"));
       assert.equal(detail.suggestedFilename(), doc.number + ".pdf");
       assert.ok(original.equals(await readFile(await detail.path())));
+      const email = await openInvoiceEmail(page, locale, number);
+      assert.equal(await email.recipient.inputValue(), saved.clients[0].email);
+      assert.equal(await email.subject.inputValue(), doc.labels.title + " " + number);
+      assert.equal(await email.message.getAttribute("lang"), language);
+      assert.ok((await email.message.inputValue()).startsWith(language === "de" ? "Guten Tag," : "Hello,"));
+      await email.recipient.fill("discard@example.test");
 
-      // Neither download path may need the renderer after issue, even on reload.
+      // Dismissing a draft while its original is in flight must cancel the export.
+      const release = Promise.withResolvers<void>();
+      delayFile = release.promise;
+      const request = page.waitForRequest("**/api/vault/objects*");
+      await email.submit.click();
+      const pending = await request;
+      assert.equal(pending.method(), "GET");
+      assert.equal(pending.url(), origin + "/api/vault/objects?id=" + file.objectId);
+      await email.dialog.getByRole("button", { name: t("Cancel"), exact: true }).click();
+      await email.dialog.waitFor({ state: "detached" });
+      delayFile = undefined;
+      release.resolve();
+      assert.ok((await pending.response())?.ok());
+
+      // Downloads and email drafts must work without the renderer, even on reload.
       await context.route("**/fonts/DejaVuSans*.ttf", (route) => route.abort());
       await page.locator('.invoice-editor a[href="/invoices"]').click();
       await page.getByText(doc.number, { exact: true }).waitFor();
       await fits();
-      objects.files.delete(file.objectId);
-      await button("PDF").click();
-      await page.getByText(t("Private file storage is unavailable.")).waitFor();
-      objects.files.set(file.objectId, ciphertext);
+      assert.deepEqual(emails, []);
+      await checkEmailFromList(page, locale, number, original, objects.files, file.objectId);
+      assert.deepEqual(emails, [number + ".eml"]);
+      assert.equal(stored.revision, beforeReview + 1);
       const dl = page.waitForEvent("download");
       await button("PDF").click();
       const quick = await dl;
@@ -448,12 +522,23 @@ async function main() {
       await page.getByText(doc.number, { exact: false }).first().waitFor();
       const reloaded = await download(t("Download PDF"));
       assert.ok(original.equals(await readFile(await reloaded.path())));
+      const beforeResend = stored.revision;
+      const resend = await openInvoiceEmail(page, locale, number);
+      assert.equal(await resend.recipient.inputValue(), saved.clients[0].email);
+      await resend.checkDownload(original);
+      assert.deepEqual(emails, [number + ".eml", number + ".eml"]);
+      assert.equal(stored.revision, beforeResend);
       await checkSendCorrection(page, locale);
       await fits();
       const { invoiceDeliveries, ...unchanged } = await decryptWorkspace(key, stored);
       assert.deepEqual(unchanged, saved);
       assert.deepEqual(commits, [file.objectId]);
       assert.deepEqual(invoiceDeliveries!.map((item) => item.sentOn), [doc.date, doc.date, null]);
+      await checkInvoiceSending(page, locale, original, async () => {
+        await page.reload();
+        await unlock(page, locale, secret);
+      }, () => decryptWorkspace(key, stored));
+      await fits();
       // Only the intercepted test vault changes. The next local read sees two pages.
       stored = await encryptWorkspace(key, issuedWorkspace(Array(26).fill("GBP")), {
         workspaceId: stored.workspaceId,

@@ -109,6 +109,36 @@ model Workspace {
   createdAt DateTime            @default(now()) @db.DateTime(3)
   vault     EncryptedWorkspace?
   objects   VaultObject[]
+  invoiceMail InvoiceMailAttempt[]
+}
+
+// Reserve alongside the encrypted attempt. Only the worker moving ready to
+// sending may contact SMTP. Keep message content and recipients out of this table.
+model InvoiceMailAttempt {
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  id          String    @db.Char(36)
+  state       String    @db.VarChar(16)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  acceptedAt  DateTime? @db.DateTime(3)
+  messageId   String?   @db.VarChar(254)
+  local       Boolean?
+  eventKey    String?   @unique @db.Char(36)
+  events      InvoiceMailEvent[]
+
+  @@id([workspaceId, id])
+  @@index([workspaceId, createdAt])
+}
+
+// Only external submissions with an event destination have a correlation tag.
+// The provider occurrence time deduplicates retries without storing raw events.
+model InvoiceMailEvent {
+  eventKey   String             @db.Char(36)
+  attempt    InvoiceMailAttempt @relation(fields: [eventKey], references: [eventKey], onDelete: Cascade)
+  kind       String             @db.VarChar(16)
+  occurredAt DateTime           @db.DateTime(3)
+
+  @@id([eventKey, kind, occurredAt])
 }
 
 // Only ciphertext and synchronization metadata. Keys never reach this table.

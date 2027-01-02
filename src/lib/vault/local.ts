@@ -8,6 +8,7 @@ import type { z } from "zod";
 import type { businessProfileSchema } from "../billing-validation";
 import type { Adjustment } from "../invoice-adjustment";
 import type { DeliveryEdit } from "../invoice-delivery";
+import type { ReplyEdit } from "../invoice-send";
 import type { Issued, Review } from "../invoice-issue";
 import type { DraftInput, DraftInvoice } from "../invoices";
 import type { BankSaveResult } from "../ledger";
@@ -65,6 +66,7 @@ export type WorkspaceEdit =
 
 export type InvoiceEdit =
   | DeliveryEdit
+  | ReplyEdit
   | ({ action: "save" } & DraftInput)
   | { action: "preview"; draft: DraftInput }
   | { action: "delete"; id?: string; version?: number }

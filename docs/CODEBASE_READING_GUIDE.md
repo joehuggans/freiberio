@@ -60,7 +60,15 @@ Read [line arithmetic](../tests/unit/invoices.test.ts), [VAT cases](../tests/uni
 
 Follow [stageInvoicePdf](../src/lib/vault/invoice-pdfs.ts) from [workspaceRequest](../src/lib/vault/client.ts) through `upload`, `openFile` and `save`. In [the PDF tests](../tests/unit/invoice-pdfs.test.ts), find the point at which a failed upload stops the number being consumed. Compare the number, logical file ID, storage ID and digest before and after restore.
 
-Trace **Mark as sent** from [InvoiceDelivery](../src/components/invoice-delivery.tsx) to `recordDelivery` in [vault/invoices.ts](../src/lib/vault/invoices.ts). Read [validDeliveryChange](../src/lib/invoice-delivery.ts) alongside the [retry tests](../tests/unit/invoice-delivery.test.ts). Explain why clearing a mark still leaves a previous record ID.
+Follow **Prepare email** from [InvoiceDelivery](../src/components/invoice-delivery.tsx) through [the dialog](../src/components/invoice-email.tsx) to [invoiceEmailFile](../src/lib/invoice-email.ts). Check how the [browser tests](../tests/browser/invoice-email-browser.ts) compare the attachment with the PDF for the selected number.
+
+Trace **Mark as sent** to `recordDelivery` in [vault/invoices.ts](../src/lib/vault/invoices.ts). Read [validDeliveryChange](../src/lib/invoice-delivery.ts) alongside the [retry tests](../tests/unit/invoice-delivery.test.ts). Explain why clearing a mark still leaves a previous record ID.
+
+Trace **Review email** and **Send email** through [sendInvoiceEmail](../src/lib/vault/client.ts), [the reservation](../src/app/api/vault/route.ts) and [the mail handler](../src/app/api/invoice-mail/route.ts). Compare [lost responses](../tests/unit/invoice-send.test.ts) with [competing submissions](../tests/integration/invoice-mail.ts). Find the only request carrying the readable attachment and the point where a retry becomes a status check.
+
+Follow an [SES event](smtp.md#invoice-delivery-events) from the [event route](../src/app/api/invoice-mail/events/route.ts) through [recordProviderEvent](../src/lib/invoice-events.ts) and [refreshDeliveries](../src/lib/vault/client.ts). Compare [deliveryState and preservesAttempt](../src/lib/invoice-send.ts) with the [out-of-order tests](../tests/unit/invoice-send.test.ts). Explain why a bounce on a first send can appear after a second send was delivered.
+
+Compare [recording a reply](../src/components/invoice-email-history.tsx) with [editing a manual send](../src/components/invoice-delivery.tsx). Trace `recordReply` and `recordDelivery` through the [local writer](../src/lib/vault/invoices.ts) and the [backup tests](../tests/unit/invoice-pdfs.test.ts). Identify which dates the mail provider can supply and which only the sender enters.
 
 - [ ] Find where a draft reserves time, where an issued snapshot fixes the language and number, and why a failed issue must leave both the number and time available in their prior state.
 

@@ -241,7 +241,12 @@ export function InvoiceAdjustments({
           >
             {t("Download PDF")} · {a.number}
           </button>
-          <InvoiceDelivery invoice={invoice} document={a} onSaved={onAdjusted} />
+          <InvoiceDelivery
+            invoice={invoice}
+            document={a}
+            clientEmail={context.customer.email}
+            onSaved={onAdjusted}
+          />
         </article>
       ))}
       {invoice.replacementId && (

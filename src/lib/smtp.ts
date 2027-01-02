@@ -1,5 +1,5 @@
 /**
- * @file Parse the relay settings used by auth-mail.ts and the standalone SMTP check.
+ * @file Parse relay settings for account links, confirmed invoice emails and the standalone check.
  * Keep development delivery isolated. See docs/smtp.md.
  */
 

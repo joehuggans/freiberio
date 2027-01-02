@@ -30,6 +30,7 @@ import { createEmptyWorkspace } from "../../src/lib/vault/setup";
 import { exampleBackup } from "../fixtures/workspace-backup";
 import { issuedWorkspace } from "../fixtures/issued-workspace";
 import { stageInvoicePdf } from "../../src/lib/vault/invoice-pdfs";
+import { checkInvoiceMail } from "./invoice-mail";
 
 async function main() {
   const origin = process.env.BETTER_AUTH_URL!;
@@ -346,6 +347,8 @@ async function main() {
       );
       assert.equal(portable.objects[restored.backup.ledger!.documents[0].objectId], restored.objects[f.objectId]);
       assert.ok(portable.objects[newPdf.file.objectId] === originalPdf);
+      await checkInvoiceMail(request, cookies, replacement, newPdf.file.objectId, async (revision) =>
+        encryptWorkspace(newKey, restored.backup, { ...replacement, revision }));
       await assert.rejects(unpack(JSON.stringify(updated), newKey));
       assert.equal(
         (await request("/api/vault/objects?id=" + f.objectId, cookies[0])).ok,

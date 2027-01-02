@@ -10,7 +10,7 @@ import { berlinDay } from "@/lib/invoice-number";
 import { InvoiceReview, QuickPdf } from "./invoice-review";
 import { InvoiceDelivery } from "./invoice-delivery";
 import type { ReviewContext } from "@/lib/invoice-issue";
-import { takeInvoiceEntries } from "@/lib/vault/client";
+import { refreshDeliveries, takeInvoiceEntries } from "@/lib/vault/client";
 import { readLocal, writeLocal, type InvoiceEdit } from "@/lib/vault/local";
 import { useLanguage } from "@/components/language-provider";
 import { useRouter } from "next/navigation";
@@ -160,7 +160,7 @@ export function Invoices({
   const [page, setPage] = useState(1);
   const [listKey, setListKey] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [pending, setPending] = useState<"load" | "save" | "review" | "delete">();
+  const [pending, setPending] = useState<"load" | "save" | "review" | "delete" | "refresh">();
   const busy = pending !== undefined;
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -182,6 +182,18 @@ export function Invoices({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const openRequest = useRef(0);
   const dirty = editor !== null && JSON.stringify(editor) !== baseline;
+
+  async function refreshList() {
+    setPending("refresh");
+    try {
+      if (await refreshDeliveries()) onChanged();
+      setListKey((key) => key + 1);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(undefined);
+    }
+  }
 
   useEffect(() => {
     onDirtyChange(dirty);
@@ -538,7 +550,7 @@ export function Invoices({
                 className="icon-button"
                 aria-label={t("Refresh invoices")}
                 disabled={busy || loading}
-                onClick={() => setListKey((key) => key + 1)}
+                onClick={() => void refreshList()}
               >
                 <RefreshCw size={17} />
               </button>
@@ -582,6 +594,12 @@ export function Invoices({
               <option value="issued">{t("Issued")}</option>
               <option value="unrecorded">{t("No send recorded")}</option>
               <option value="sent">{t("Sent manually")}</option>
+              <option value="email">{t("Sent by email")}</option>
+              <option value="delayed">{t("Delayed")}</option>
+              <option value="delivered">{t("Delivered")}</option>
+              <option value="bounced">{t("Bounced")}</option>
+              <option value="acknowledged">{t("Acknowledged by reply")}</option>
+              <option value="pending">{t("Send status unknown")}</option>
               <option value="tax">{t("Invoice VAT checks")}</option>
               <option value="past">{t("Past due date")}</option>
             </select>
@@ -665,6 +683,10 @@ export function Invoices({
                           compact
                           invoice={invoice}
                           document={issued}
+                          clientEmail={
+                            clients.find((client) => client.id === invoice.clientId)
+                              ?.email ?? null
+                          }
                           onSaved={() => {
                             setListKey((key) => key + 1);
                             onChanged();

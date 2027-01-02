@@ -27,10 +27,10 @@ export function sameOrigin(req: Request) {
 }
 
 /**
- * Read the body once, enforcing the envelope byte limit as chunks arrive. Callers
+ * Read the body once, enforcing the chosen byte limit as chunks arrive. Callers
  * apply the route schema to the resulting untrusted value.
  */
-export async function boundedJson(req: Request) {
+export async function boundedJson(req: Request, limit = MAX_VAULT_BYTES) {
   const reader = req.body?.getReader();
   if (!reader) throw new Error("Invalid request.");
   const chunks: Uint8Array[] = [];
@@ -39,7 +39,7 @@ export async function boundedJson(req: Request) {
     const { value, done } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > MAX_VAULT_BYTES) {
+    if (length > limit) {
       await reader.cancel();
       throw new Error("Encrypted workspace exceeds the size limit.");
     }

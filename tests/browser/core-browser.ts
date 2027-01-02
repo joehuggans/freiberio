@@ -12,6 +12,7 @@ import { translator, type Locale, type Message } from "../../src/lib/i18n";
 import { formatRate } from "../../src/lib/billing";
 import { newExpense } from "../../src/lib/ledger";
 import { receivables } from "../fixtures/receivables";
+import { openInvoiceEmail } from "./invoice-email-browser";
 
 /**
  * Create both a uniquely identifiable bill pair and competing equal amounts so a
@@ -412,6 +413,10 @@ export async function checkCore(
     ]);
     const bytes = await readFile(await download.path());
     assert.equal(createHash("sha256").update(bytes).digest("base64url"), pdf!.file.digest);
+    const email = await openInvoiceEmail(page, locale, doc.number);
+    assert.equal(await email.subject.inputValue(), doc.title + " " + doc.number);
+    await email.checkDownload(bytes);
+    assert.deepEqual(await snapshot(), saved);
     const text = execFileSync("pdftotext", [await download.path(), "-"], {
       encoding: "utf8",
     }).replace(/\s+/g, " ");

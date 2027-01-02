@@ -1,7 +1,8 @@
 /**
  * @file Owns the unlocked tab’s key, decrypted snapshot and serialized request queue.
  * The typed operations in local.ts use workspaceRequest. Only ciphertext and its transport
- * metadata cross the vault API. See docs/encryption.md.
+ * metadata cross the vault API. sendInvoiceEmail has a separate, explicitly
+ * confirmed mail endpoint. See docs/encryption.md.
  */
 
 import {
@@ -23,7 +24,20 @@ import {
   parseWorkspaceBackup,
 } from "../workspace-backup";
 import { type Locale } from "../i18n";
-import { decryptWorkspace, encryptWorkspace } from "./crypto";
+import { decryptWorkspace, encode, encryptWorkspace } from "./crypto";
+import type { InvoiceEmail } from "../invoice-email";
+import {
+  emailAttemptSchema,
+  emailResultSchema,
+  followsAttempt,
+  historyBatchSize,
+  historyResponseSchema,
+  mergeEvents,
+  preservesAttempt,
+  sendRequestSchema,
+  type MailRequest,
+  type MailSender,
+} from "../invoice-send";
 import {
   envelopeSchema,
   lockedMessage,
@@ -171,7 +185,8 @@ export function openVault(
 
 /**
  * Download the supplied text verbatim. Callers must decide whether to encrypt it
- * before handing it to the browser.
+ * before handing it to the browser. Retire workspace exports such as email
+ * drafts on lock. Setup downloads can also start without a session.
  */
 export function downloadFile(
   text: string,
@@ -179,6 +194,7 @@ export function downloadFile(
   type = "application/json",
 ) {
   const url = URL.createObjectURL(new Blob([text], { type }));
+  if (session) downloads.add(url);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
@@ -187,7 +203,7 @@ export function downloadFile(
     link.click();
   } finally {
     link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    setTimeout(() => revoke(url), 60_000);
   }
 }
 
@@ -284,6 +300,7 @@ async function refresh(
  * conditional PUT succeeds in the same session.
  * @param commit - Pending storage object IDs to activate alongside the snapshot.
  * @param replaceFiles - Replace the active file inventory during restore.
+ * @param invoiceMail - Reserve a single SMTP attempt alongside its encrypted record.
  * @throws DataError on a failed PUT. A lost acknowledgement leaves the remote outcome
  * uncertain.
  */
@@ -293,6 +310,7 @@ async function save(
   backup: WorkspaceBackup,
   commit: string[] = [],
   replaceFiles = false,
+  invoiceMail?: { id: string; objectId: string },
 ) {
   const envelope = await encryptWorkspace(original.key, backup, {
     workspaceId: original.envelope.workspaceId,
@@ -307,6 +325,7 @@ async function save(
         expectedRevision: original.envelope.revision,
         ...(commit.length ? { commit } : {}),
         ...(replaceFiles ? { replaceFiles } : {}),
+        invoiceMail,
         envelope,
       }),
     });
@@ -333,6 +352,12 @@ function checkRestoreHistory(
   restored: WorkspaceBackup,
 ) {
   checkInvoicePdfHistory(current, restored);
+  const emails = new Map(restored.invoiceEmails?.map((email) => [email.id, email]));
+  for (const attempt of current.invoiceEmails ?? []) {
+    const other = emails.get(attempt.id);
+    if (!other || !preservesAttempt(attempt, other))
+      throw new DataError("This restore would change or remove invoice send records.");
+  }
   const deliveries = new Map(
     restored.invoiceDeliveries?.map((delivery) => [delivery.id, delivery]),
   );
@@ -363,6 +388,145 @@ function checkRestoreHistory(
     throw new DataError(
       "This restore would change issued invoices or roll back the invoice sequence.",
     );
+}
+
+type InvoiceMailAction = {
+  invoiceId: string;
+  number: string;
+} & (
+  | { action: "check"; id: string }
+  | {
+      action: "send";
+      confirmed: true;
+      previousId: string | null;
+      digest: string;
+      draft: InvoiceEmail;
+      sender: MailSender;
+      requestedReply?: boolean;
+    }
+);
+
+/**
+ * Persist consent and reserve the attempt before handing one verified original
+ * to SMTP. Checking a missing response never reads the original or submits it
+ * again. A lost final save leaves the reserved ID available after reload.
+ */
+export function sendInvoiceEmail(action: InvoiceMailAction) {
+  const command = structuredClone(action);
+  return sequential(async (epoch) => {
+    const s = current(epoch);
+    await refresh(s, epoch);
+    const { workspaceId } = s.envelope;
+    const { number, invoiceId } = command;
+    const latest = s.backup.invoiceEmails?.findLast((item) => item.number === number);
+    const conflict = "Reload and check the send status before trying again.";
+    let request: MailRequest;
+    if (command.action === "send") {
+      const original = s.backup.invoicePdfs?.find((pdf) => pdf.number === number);
+      if (!original || original.invoiceId !== invoiceId || original.file.digest !== command.digest)
+        throw new DataError("Could not attach the original PDF.");
+      const attempt = emailAttemptSchema.parse({
+        id: crypto.randomUUID(), previousId: command.previousId, invoiceId, number,
+        digest: command.digest, recipient: command.draft.recipient.trim(), sender: command.sender,
+        ...(command.requestedReply && { requestedReply: true }),
+        startedAt: new Date().toISOString(), result: { state: "pending" },
+      });
+      if (!followsAttempt(attempt, latest)) throw new DataError(conflict, 409);
+      const bytes = await readReceipt(original.file);
+      stillOpen(s, epoch);
+      request = sendRequestSchema.parse({
+        action: "send", confirmed: command.confirmed, workspaceId, id: attempt.id,
+        sender: attempt.sender, recipient: attempt.recipient,
+        subject: command.draft.subject, message: command.draft.message,
+        filename: original.file.filename, pdf: encode(bytes),
+      });
+      const backup = parseWorkspaceBackup({
+        ...s.backup, invoiceEmails: [...(s.backup.invoiceEmails ?? []), attempt],
+      });
+      await save(s, epoch, backup, [], false, { id: attempt.id, objectId: original.file.objectId });
+    } else {
+      if (!latest || latest.id !== command.id || latest.invoiceId !== invoiceId ||
+          latest.result.state !== "pending") throw new DataError(conflict, 409);
+      request = { action: "check", workspaceId, id: latest.id };
+    }
+
+    stillOpen(s, epoch);
+    const { id } = request;
+    let result;
+    try {
+      const response = await serverJson("/api/invoice-mail", {
+        method: "POST",
+        redirect: "error",
+        referrerPolicy: "no-referrer",
+        signal: AbortSignal.any([operations.signal, AbortSignal.timeout(45_000)]),
+        body: JSON.stringify(request),
+      });
+      if (response.id !== id) throw new DataError(conflict);
+      result = emailResultSchema.parse(response.result);
+    } catch {
+      // Even a timeout can follow SMTP acceptance. Keep the pending record.
+      stillOpen(s, epoch);
+      if (command.action === "check") throw new DataError(conflict);
+      return;
+    }
+    stillOpen(s, epoch);
+    if (result.state === "pending") return;
+    const backup = structuredClone(s.backup);
+    const pending = backup.invoiceEmails!.find((item) => item.id === id)!;
+    pending.result = result;
+    try {
+      await save(s, epoch, parseWorkspaceBackup(backup));
+    } catch {
+      // A concurrent edit or a lost response leaves the same ID available.
+      // The caller refreshes the invoice before showing the outcome.
+      stillOpen(s, epoch);
+    }
+  });
+}
+
+/**
+ * Refresh every accepted external send in scope, including superseded attempts.
+ * The server sees only opaque IDs. A missing receipt after a portable restore
+ * leaves saved evidence intact. Commit new evidence in one encrypted revision.
+ */
+export function refreshDeliveries(number?: string) {
+  return sequential(async (epoch) => {
+    const s = current(epoch);
+    await refresh(s, epoch);
+    const emails = structuredClone(s.backup.invoiceEmails ?? []);
+    const eligible = emails.filter((item) =>
+      (!number || item.number === number) && item.result.state === "accepted" && !item.result.local,
+    );
+    let changed = false;
+    for (let i = 0; i < eligible.length; i += historyBatchSize) {
+      const batch = new Map(eligible.slice(i, i + historyBatchSize).map((item) => [item.id, item]));
+      try {
+        const response = await serverJson("/api/invoice-mail", {
+          method: "POST",
+          redirect: "error",
+          referrerPolicy: "no-referrer",
+          signal: AbortSignal.any([operations.signal, AbortSignal.timeout(15_000)]),
+          body: JSON.stringify({ action: "history", workspaceId: s.envelope.workspaceId, ids: [...batch.keys()] }),
+        });
+        stillOpen(s, epoch);
+        for (const update of historyResponseSchema.parse(response).updates) {
+          const result = batch.get(update.id)?.result;
+          if (result?.state !== "accepted" || result.messageId !== update.messageId)
+            throw new DataError("Could not refresh delivery history.");
+          const events = mergeEvents(result.events ?? [], update.events);
+          if (events.length !== result.events?.length) {
+            result.events = events;
+            changed = true;
+          }
+        }
+      } catch {
+        stillOpen(s, epoch);
+        throw new DataError("Could not refresh delivery history.");
+      }
+    }
+    if (changed) await save(s, epoch, parseWorkspaceBackup({ ...s.backup, invoiceEmails: emails }));
+    return changed;
+  });
 }
 
 type WithOriginals = Extract<BankRequest, { action: "expense" | "receipt" }>;

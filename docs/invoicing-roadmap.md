@@ -45,7 +45,7 @@ Full PDF export is required before the first deployment. The implementation is a
 
 ## Next invoicing work
 
-- [ ] Resume the [delivery backlog](development-backlog.md#reports-and-invoice-delivery) at F4 with recipient access to a single document.
+- [ ] Before enabling external mail, verify the [event configuration](smtp.md#invoice-delivery-events) and that replies reach the monitored sender mailbox. See [F8](development-backlog.md#hosted-document-storage) for hosted storage.
 - [ ] Independently verify the effect of each [correction and refund case](accounting.md#what-changes-after-a-correction) on each VAT period. Provide a way to resolve the outstanding tax review independently of bank matching.
 - [ ] Determine required structured e-invoice formats and test receipt, validation, retention and issue for the supported scenarios. Check what happens when PDF alone is unsuitable.
 - [ ] Verify brought-forward balances, manual receipts, foreign purchases and mixed, partial or grouped foreign settlements before extending support.
@@ -61,20 +61,49 @@ Full PDF export is required before the first deployment. The implementation is a
 
 The [form](../src/components/invoice-delivery.tsx) sends the last record ID it opened to [recordDelivery](../src/lib/vault/invoices.ts). If a save is interrupted, reload and check the document before retrying. [Delivery tests](../tests/unit/invoice-delivery.test.ts) cover stale edits and date limits. [Encrypted reload and restore](../tests/unit/invoice-issue.test.ts) and [browser checks](../tests/browser/invoice-browser.ts) cover retries and both languages.
 
-Before automated sending, decide how a recipient can access one stored PDF within the [encryption boundary](encryption.md#what-the-server-can-see) (F4). The existing [account email setup](smtp.md) handles authentication.
+### Email attachments
+
+**F4 · Prepare email.** Use fictional documents and addresses for testing. The [format checks](#issuing-and-pdf-export) still apply. You can download a local draft or [confirm sending through Freiberio](#sending-from-freiberio).
+
+1. Select **Prepare email** in Invoices or on an issued document. For a correction or cancellation, use the action beside its own number. Check the buyer and PDF filename. Only documents with a [stored original](architecture.md#original-invoice-pdfs) have this action.
+2. Check the recipient. The form starts with the client's current billing email if available. The subject and message use the language of the issued document. Changes apply to this draft only.
+3. Choose **Download email draft**. Open the `.eml` file in a compatible mail app and check the sending account, recipient and single PDF attachment. If the file opens read-only, use **Edit as new** if available or attach the original PDF to a new message yourself.
+4. After sending from the mail app, use [Mark as sent](#recording-invoice-delivery). Preparing another draft for the same number uses the same PDF and leaves send history unchanged.
+
+Keep the draft private. [Anyone with a copy](encryption.md#what-the-server-can-see) can read or forward it. The attachment needs no workspace key and has no expiry or recall. If the stored file cannot be verified, the form keeps your edits for retry and blocks the download.
+
+### Sending from Freiberio
+
+**F5 · Confirm each email.** In DDEV, [Mailpit](smtp.md#invoice-email) captures the message locally. External sending requires configuration. Keep using fictional invoices.
+
+1. Choose **Prepare email**, check the recipient and edit the subject and message. Choose **Review email**. The server supplies the configured sender. Your message stays in the browser until confirmation.
+2. Verify the From address, recipient, message and numbered PDF. Choose **Back** to edit or close to cancel. **Send email** lets the [server process that message and PDF](encryption.md#confirmed-invoice-email) for SMTP. **Sent** means the service accepted the message. Mailpit captures are labelled separately. The **Sent by email** filter includes accepted original invoices. **Sent manually** remains independent.
+3. If interrupted, reload and look for **Send status unknown**. Choose **Check send status** on the document. This checks the existing attempt without sending. If it was never submitted, **Email not sent** allows another confirmed attempt. If the result remains unknown, check the provider records before taking any other action. Automatic resubmission is blocked because [a lost response can conceal acceptance](https://docs.aws.amazon.com/ses/latest/dg/send-email-concepts-process.html).
+4. To deliberately send a second copy, prepare the email again and choose **Send again** after checking the address. It uses the same original, a new attempt ID and no new invoice number. An unsuccessful resend preserves the earlier **Sent** record.
+
+The list tracks the original number. Open the invoice for a separate correction or cancellation. Downloading an email draft or recording an external send never calls SMTP.
 
 ### Email delivery events
 
-**F5–F7 proposal.** Match each attempt to its [SES message ID](https://docs.aws.amazon.com/ses/latest/dg/event-publishing-retrieving-sns-contents.html). A delayed bounce from an earlier attempt must leave a successful resend intact. Test duplicate and out-of-order notifications with fictional recipients.
+**F6 · Check delivery.** With [SES events configured](smtp.md#invoice-delivery-events), choose **Refresh delivery history** on a numbered document. Open **Email history** for every attempt, newest first. **Refresh invoices** checks all accepted external sends, including earlier attempts and documents outside the current filter. These checks use opaque IDs. A pending attempt still needs **Check send status**.
 
-| [SES event](https://docs.aws.amazon.com/ses/latest/dg/monitor-sending-activity.html) | Proposed display | What it establishes |
+| [SES event](https://docs.aws.amazon.com/ses/latest/dg/monitoring-eventbridge.html) | Display | What it establishes |
 | --- | --- | --- |
 | `Send` | Sent | SES accepted the request. |
 | `DeliveryDelay` | Delayed | A temporary problem interrupted delivery. |
 | `Delivery` | Delivered | The recipient’s mail server accepted the message. Inbox placement remains unknown. |
-| `Bounce` | Bounced | The server rejected the message permanently or retries ended. |
+| `Bounce` | Bounced | SES reported a bounce. Check for rejection, exhausted retries or an automatic reply. |
 
-Keep open tracking off by default. [SES tracks an image request](https://docs.aws.amazon.com/ses/latest/dg/configure-custom-open-click-domains.html). [Mail clients can fetch images in the background](https://support.apple.com/en-euro/guide/mail/mlhlp1205/mac) or block them. Consider an explicit acknowledgement if the sender needs confirmation from the recipient.
+The list and its delivery filters use the most recent accepted attempt for the original number. For example, a 09:00 send can bounce after a 10:00 resend was delivered. The list still shows **Delivered**. The first attempt shows **Bounced** in its own history. [Repeated or reordered reports](architecture.md#delivery-events-and-acknowledgements) do not change this association. Missing reports leave delivery unconfirmed. Manual records and Mailpit captures never acquire provider delivery events.
+
+### Acknowledging receipt
+
+**F7 · Request a reply.** In **Prepare email**, select **Ask for confirmation of receipt by reply** to append a short sentence in the document language. This is optional for each email, including a downloaded draft. Review the exact text and use a sender address where you receive replies. The recipient can answer in their mail app. Freiberio has no inbox access or open tracking.
+
+- For an external email sent through Freiberio, open **Email history** on the document. Check the recipient and time. Choose **Record acknowledgement** on the matching attempt and enter the day the recipient confirmed receipt. Use **Edit acknowledgement** to correct it or clear a mistake.
+- For a message sent through your own mail app, use **Mark as sent** or **Edit send record**, select **I received a reply confirming receipt** and enter the date.
+
+Use the Berlin calendar date from the send day through today. The **Acknowledged by reply** filter includes a current manual mark or the latest accepted email with a recorded confirmation. Previous entries remain in [history and backups](backups.md#invoice-send-history). A reply records what the sender observed. It cannot verify the reader's identity, prove they read the PDF or change payment status. Ignore automatic replies. A missing reply tells you nothing about whether the recipient read the invoice.
 
 ## References
 
